@@ -1,0 +1,41 @@
+﻿using Microsoft.Extensions.DependencyInjection;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
+using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using System.Reflection;
+// using System... (using tidak perlu diubah)
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
+{
+    public static class DependencyInjection
+    {
+        // PERBAIKAN: Ganti DependencyInjection menjadi IServiceCollection
+        public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+        {
+
+            // --- Application & Core Services ---
+            services.AddScoped<IPasswordHasherService, PasswordHasherService>();
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IJwtService, JwtService>();
+            services.AddScoped<IFileStorageService, LocalFileStorageService>();
+            services.AddScoped<IUrlBuilderService, UrlBuilderService>();
+            services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddHttpContextAccessor();
+
+
+            // --- Domain Services ---
+            services.AddScoped<IUserService, UserService>();
+            services.AddScoped<ICustomerService, CustomerService>();
+            services.AddScoped<IRoleService, RoleService>();
+
+
+
+            // --- Repository Registrations ---
+            services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<ICustomerRepository, CustomerRepository>();
+            services.AddScoped<IRoleRepository, RoleRepository>();
+            return services;
+        }
+    }
+}

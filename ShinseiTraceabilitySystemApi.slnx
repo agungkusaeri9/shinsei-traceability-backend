@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="ShinseiTraceabilitySystemApi.Application/ShinseiTraceabilitySystemApi.Application.csproj" />
+  <Project Path="ShinseiTraceabilitySystemApi.Domain/ShinseiTraceabilitySystemApi.Domain.csproj" />
+  <Project Path="ShinseiTraceabilitySystemApi.Infrastructure/ShinseiTraceabilitySystemApi.Infrastructure.csproj" />
+  <Project Path="ShinseiTraceabilitySystemApi.WebApi/ShinseiTraceabilitySystemApi.WebApi.csproj" />
+</Solution>

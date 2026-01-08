@@ -1,0 +1,88 @@
+using Mapster;
+using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Extentions;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
+
+public class CustomerService : ICustomerService
+{
+    private readonly ICustomerRepository _customerRepo;
+
+    public CustomerService(ICustomerRepository customerRepo)
+    {
+        _customerRepo = customerRepo;
+    }
+
+    public async Task<PaginatedList<CustomerDto>> GetAllAsync(Pagination pagination)
+    {
+        var data = await _customerRepo.GetPagedAsync(
+            pagination.Page,
+            pagination.Limit,
+            filter: x => string.IsNullOrEmpty(pagination.Search) ||
+                         x.Name.Contains(pagination.Search) ||
+                         x.Phone.Contains(pagination.Search),
+            orderBy: q => q.OrderBy(x => x.Id)
+        );
+        var dtoList = data.Items.Adapt<List<CustomerDto>>();
+        return new PaginatedList<CustomerDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+    }
+
+
+
+    public async Task<CustomerDto> CreateAsync(CustomerCreateDto dto)
+    {
+        var customerEntity = dto.Adapt<Customer>();
+        var check = await _customerRepo.GetByAsync(x => x.Name == customerEntity.Name && x.Phone == customerEntity.Phone);
+        if (check != null) throw new InvalidCastException("Customer already exists.");
+        var savedEntity = await _customerRepo.AddAsync(customerEntity);
+        var resultDto = savedEntity.Adapt<CustomerDto>();
+
+        return resultDto;
+    }
+
+    public async Task<CustomerDto?> GetByIdAsync(int id)
+    {
+        var result = await _customerRepo.GetByIdAsync(id);
+        if (result == null) throw new KeyNotFoundException("Customer not found.");
+
+        return result.Adapt<CustomerDto?>();
+    }
+
+    public async Task<CustomerDto?> UpdateAsync(int id, CustomerUpdateDto dto)
+    {
+        var existing = await _customerRepo.GetByIdAsync(id);
+        if (existing == null) throw new KeyNotFoundException("Customer not found.");
+        var duplicate = await _customerRepo.GetByAsync(x =>
+            x.Name == dto.Name &&
+            x.Phone == dto.Phone &&
+            x.Id != id);
+        if (duplicate != null)
+            throw new InvalidOperationException("Customer already exists.");
+
+        dto.Adapt(existing);
+        existing.UpdatedAt = DateTime.UtcNow;
+        var updatedEntity = await _customerRepo.UpdateAsync(existing);
+        return updatedEntity.Adapt<CustomerDto>();
+    }
+
+    public async Task<bool> DeleteAsync(int id)
+    {
+        var existing = await _customerRepo.GetByAsync(x => x.Id == id);
+        if (existing == null) throw new KeyNotFoundException("Customer not found.");
+        await _customerRepo.DeleteAsync(existing);
+        return true;
+    }
+
+    public async Task<List<CustomerDto>> GetAllWithoutPagination()
+    {
+        var customers = await _customerRepo.GetAllAsync(
+            orderBy: q => q.OrderBy(x => x.Name)
+        );
+        var customerDtos = customers.Adapt<List<CustomerDto>>();
+        return customerDtos;
+    }
+}

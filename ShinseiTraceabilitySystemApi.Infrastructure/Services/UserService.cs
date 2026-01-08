@@ -1,0 +1,114 @@
+﻿
+using Mapster;
+using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
+{
+    public class UserService : IUserService
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly IPasswordHasherService _passwordHasher;
+        public UserService(IUserRepository userRepository, IPasswordHasherService passwordHasher)
+        {
+            _userRepository = userRepository;
+            _passwordHasher = passwordHasher;
+        }
+
+
+        public async Task<PaginatedList<UserPinSimpleDto>> GetAllAsync(Pagination pagination)
+        {
+            var data = await _userRepository.GetPagedAsync(
+                pagination.Page,
+                pagination.Limit,
+                filter: x => string.IsNullOrEmpty(pagination.Search) ||
+                             x.Name.Contains(pagination.Search) ||
+                             x.Username.Contains(pagination.Search),
+                orderBy: q => q.OrderBy(x => x.Id),
+                includeProperties: "Role"
+            );
+
+            var dtoList = data.Items
+                .Select(u => u.ToUserPinSimpleDto())
+                .ToList();
+
+            // var dtoList = data.Items.Adapt<List<UserPinSimpleDto>>();
+            return new PaginatedList<UserPinSimpleDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+        }
+
+
+        public async Task<UserSimpleDto> CreateAsync(UserCreateDto dto)
+        {
+            var userEntity = dto.Adapt<User>();
+            var check = await _userRepository.GetByAsync(x => x.Username == userEntity.Username);
+            if (check != null) throw new InvalidCastException("User already exists.");
+            userEntity.Password = _passwordHasher.HashPassword(userEntity.Password);
+            var savedEntity = await _userRepository.AddAsync(userEntity);
+            var user = await _userRepository.GetByAsync(x => x.Id == savedEntity.Id, includeProperties: "Role");
+            var resultDto = new UserSimpleDto
+            {
+                Name = user.Name,
+                Username = user.Username,
+                Role = user.Role != null ? user.Role.Name : null
+            };
+
+            return resultDto;
+        }
+
+        public async Task<UserSimpleDto?> GetByIdAsync(int id)
+        {
+            var result = await _userRepository.GetByAsync(u => u.Id == id, includeProperties: "Role");
+            if (result == null) throw new KeyNotFoundException("User not found.");
+            var resultDto = new UserSimpleDto
+            {
+                Name = result.Name,
+                Username = result.Username,
+                Role = result.Role != null ? result.Role.Name : null,
+            };
+
+            return resultDto;
+        }
+
+        public async Task<UserSimpleDto?> UpdateAsync(int id, UserUpdateDto dto)
+        {
+            var existing = await _userRepository.GetByIdAsync(id);
+            if (existing == null) throw new KeyNotFoundException("User not found.");
+            var duplicate = await _userRepository.GetByAsync(x =>
+                x.Username == dto.Username &&
+                x.Id != id);
+            if (duplicate != null)
+                throw new InvalidOperationException("User already exists.");
+
+            dto.Adapt(existing);
+            existing.UpdatedAt = DateTime.UtcNow;
+            if (dto.Password != null && dto.PasswordConfirmation != null)
+            {
+                existing.Password = _passwordHasher.HashPassword(dto.Password);
+            }
+            var updatedEntity = await _userRepository.UpdateAsync(existing);
+
+
+            var user = await _userRepository.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "Role");
+            var resultDto = new UserSimpleDto
+            {
+                Name = user.Name,
+                Username = user.Username,
+                Role = user.Role != null ? user.Role.Name : null
+            };
+
+            return resultDto;
+        }
+
+        public async Task<bool> DeleteAsync(int id)
+        {
+            var existing = await _userRepository.GetByAsync(x => x.Id == id);
+            if (existing == null) throw new KeyNotFoundException("User not found.");
+            await _userRepository.DeleteAsync(existing);
+            return true;
+        }
+    }
+}
