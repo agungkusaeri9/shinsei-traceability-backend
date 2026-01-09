@@ -26,6 +26,7 @@ public class CustomerService : ICustomerService
                          x.Name.Contains(pagination.Search) ||
                          x.Phone.Contains(pagination.Search),
             orderBy: q => q.OrderBy(x => x.Id)
+            
         );
         var dtoList = data.Items.Adapt<List<CustomerDto>>();
         return new PaginatedList<CustomerDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);

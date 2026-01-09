@@ -1,0 +1,18 @@
+services:
+  shinsei-traceability-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shinsei-traceability-api
+    ports:
+      - "5001:5063"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://+:5063"
+      ConnectionStrings__DefaultConnection: "Server=mysql-server;Database=shinsei-traceability;User=root;Password=ftG16WeC+7LKvU6EQDF34"
+    networks:
+      - global-network
+
+networks:
+  global-network:
+    external: true

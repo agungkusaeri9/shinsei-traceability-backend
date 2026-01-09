@@ -1,4 +1,9 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="docker-compose.dev.yml" />
+    <File Path="docker-compose.prod.yml" />
+    <File Path="Dockerfile" />
+  </Folder>
   <Project Path="ShinseiTraceabilitySystemApi.Application/ShinseiTraceabilitySystemApi.Application.csproj" />
   <Project Path="ShinseiTraceabilitySystemApi.Domain/ShinseiTraceabilitySystemApi.Domain.csproj" />
   <Project Path="ShinseiTraceabilitySystemApi.Infrastructure/ShinseiTraceabilitySystemApi.Infrastructure.csproj" />
