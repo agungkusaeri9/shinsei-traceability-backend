@@ -20,11 +20,11 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllAsync([FromQuery] BaseFilter filter)
+    public async Task<IActionResult> GetAllAsync([FromQuery] CustomerFilter filter)
     {
         if (filter.Paginate == false)
         {
-            var data = await _customerService.GetAllWithoutPagination();
+            var data = await _customerService.GetAllWithoutPagination(filter);
             return ResponseFormatter.Success(data, "Customer retrieved successfully");
         }
 
