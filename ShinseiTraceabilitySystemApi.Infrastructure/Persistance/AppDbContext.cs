@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using System;
 using System.Collections.Generic;
@@ -20,6 +20,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<User> Users { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<Customer> Customers { get; set; }
+        public DbSet<Rack> Racks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
