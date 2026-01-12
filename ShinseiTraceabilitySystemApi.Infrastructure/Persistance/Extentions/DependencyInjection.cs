@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
@@ -27,6 +27,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             // --- Domain Services ---
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<ICustomerService, CustomerService>();
+            services.AddScoped<IRackService, RackService>();
             services.AddScoped<IRoleService, RoleService>();
 
 
@@ -34,6 +35,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             // --- Repository Registrations ---
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<ICustomerRepository, CustomerRepository>();
+            services.AddScoped<IRackRepository, RackRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
             return services;
         }

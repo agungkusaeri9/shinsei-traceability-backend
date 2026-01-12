@@ -1,0 +1,22 @@
+namespace ShinseiTraceabilitySystemApi.Application.Dtos;
+
+public class RackDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class RackCreateDto
+{
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+}
+
+public class RackUpdateDto
+{
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+}
