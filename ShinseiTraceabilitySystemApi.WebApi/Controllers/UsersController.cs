@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
@@ -19,9 +20,9 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllAsync([FromQuery] Pagination pagination)
+    public async Task<IActionResult> GetAllAsync([FromQuery] BaseFilter filter)
     {
-        var paginated = await _userService.GetAllAsync(pagination);
+        var paginated = await _userService.GetAllAsync(filter);
         return ResponseFormatter.SuccessWithPagination(paginated, "User retrieved successfully");
     }
 

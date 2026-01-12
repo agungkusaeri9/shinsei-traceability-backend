@@ -2,6 +2,7 @@ using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -17,14 +18,14 @@ public class CustomerService : ICustomerService
         _customerRepo = customerRepo;
     }
 
-    public async Task<PaginatedList<CustomerDto>> GetAllAsync(Pagination pagination)
+    public async Task<PaginatedList<CustomerDto>> GetAllAsync(BaseFilter filter)
     {
         var data = await _customerRepo.GetPagedAsync(
-            pagination.Page,
-            pagination.Limit,
-            filter: x => string.IsNullOrEmpty(pagination.Search) ||
-                         x.Name.Contains(pagination.Search) ||
-                         x.Phone.Contains(pagination.Search),
+            filter.Page,
+            filter.Limit,
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         x.Phone.Contains(filter.Search),
             orderBy: q => q.OrderBy(x => x.Id)
             
         );

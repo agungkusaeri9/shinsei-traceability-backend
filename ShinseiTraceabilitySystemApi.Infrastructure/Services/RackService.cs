@@ -1,6 +1,7 @@
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -16,13 +17,13 @@ public class RackService : IRackService
         _rackRepo = rackRepo;
     }
 
-    public async Task<PaginatedList<RackDto>> GetAllAsync(Pagination pagination)
+    public async Task<PaginatedList<RackDto>> GetAllAsync(RackFilter filter)
     {
         var data = await _rackRepo.GetPagedAsync(
-            pagination.Page,
-            pagination.Limit,
-            filter: x => string.IsNullOrEmpty(pagination.Search) ||
-                         x.Name!.Contains(pagination.Search),
+            filter.Page,
+            filter.Limit,
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name!.Contains(filter.Search),
             orderBy: q => q.OrderBy(x => x.Id)
         );
         var dtoList = data.Items.Adapt<List<RackDto>>();
@@ -73,9 +74,10 @@ public class RackService : IRackService
         return true;
     }
 
-    public async Task<List<RackDto>> GetAllWithoutPagination()
+    public async Task<List<RackDto>> GetAllWithoutPagination(RackFilter filter)
     {
         var racks = await _rackRepo.GetAllAsync(
+            filter: x => string.IsNullOrEmpty(filter.Search) || x.Name!.Contains(filter.Search),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         return racks.Adapt<List<RackDto>>();

@@ -1,6 +1,7 @@
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -20,7 +21,7 @@ public class RackServiceTests
         var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
         var sut = CreateSut(rackRepositoryMock);
 
-        var pagination = new Pagination { Page = 2, Limit = 5, Search = "A" };
+        var filter = new RackFilter { Page = 2, Limit = 5, Search = "A" };
         var entities = new List<Rack>
         {
             new() { Id = 10, Name = "A1", Description = "D1" },
@@ -30,14 +31,14 @@ public class RackServiceTests
 
         rackRepositoryMock
             .Setup(r => r.GetPagedAsync(
-                pagination.Page,
-                pagination.Limit,
+                filter.Page,
+                filter.Limit,
                 It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
                 It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
                 It.IsAny<string>()))
             .ReturnsAsync(repoResult);
 
-        var result = await sut.GetAllAsync(pagination);
+        var result = await sut.GetAllAsync(filter);
 
         Assert.NotNull(result);
         Assert.Equal(2, result.Page);
@@ -58,7 +59,7 @@ public class RackServiceTests
         var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
         var sut = CreateSut(rackRepositoryMock);
 
-        var pagination = new Pagination { Page = 1, Limit = 10, Search = null };
+        var filter = new RackFilter { Page = 1, Limit = 10, Search = null };
         var expected = new InvalidOperationException("repo failed");
 
         rackRepositoryMock
@@ -70,7 +71,7 @@ public class RackServiceTests
                 It.IsAny<string>()))
             .ThrowsAsync(expected);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetAllAsync(pagination));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetAllAsync(filter));
         Assert.Equal("repo failed", ex.Message);
         rackRepositoryMock.VerifyAll();
     }
@@ -81,7 +82,7 @@ public class RackServiceTests
         var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
         var sut = CreateSut(rackRepositoryMock);
 
-        var pagination = new Pagination { Page = 1, Limit = 0 };
+        var filter = new RackFilter { Page = 1, Limit = 0 };
         var expected = new ArgumentOutOfRangeException("limit");
 
         rackRepositoryMock
@@ -93,7 +94,7 @@ public class RackServiceTests
                 It.IsAny<string>()))
             .ThrowsAsync(expected);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.GetAllAsync(pagination));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.GetAllAsync(filter));
         rackRepositoryMock.VerifyAll();
     }
 
@@ -103,6 +104,7 @@ public class RackServiceTests
         var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
         var sut = CreateSut(rackRepositoryMock);
 
+        var filter = new RackFilter();
         var entities = new List<Rack>
         {
             new() { Id = 1, Name = "Rack A", Description = "Desc A" },
@@ -116,7 +118,7 @@ public class RackServiceTests
                 It.IsAny<string>()))
             .ReturnsAsync(entities);
 
-        var result = await sut.GetAllWithoutPagination();
+        var result = await sut.GetAllWithoutPagination(filter);
 
         Assert.NotNull(result);
         Assert.Equal(2, result.Count);
