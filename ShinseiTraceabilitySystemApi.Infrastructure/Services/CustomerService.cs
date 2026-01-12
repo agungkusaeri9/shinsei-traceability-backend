@@ -18,7 +18,7 @@ public class CustomerService : ICustomerService
         _customerRepo = customerRepo;
     }
 
-    public async Task<PaginatedList<CustomerDto>> GetAllAsync(BaseFilter filter)
+    public async Task<PaginatedList<CustomerDto>> GetAllAsync(CustomerFilter filter)
     {
         var data = await _customerRepo.GetPagedAsync(
             filter.Page,
@@ -79,9 +79,12 @@ public class CustomerService : ICustomerService
         return true;
     }
 
-    public async Task<List<CustomerDto>> GetAllWithoutPagination()
+    public async Task<List<CustomerDto>> GetAllWithoutPagination(CustomerFilter filter)
     {
         var customers = await _customerRepo.GetAllAsync(
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         x.Phone.Contains(filter.Search),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         var customerDtos = customers.Adapt<List<CustomerDto>>();
