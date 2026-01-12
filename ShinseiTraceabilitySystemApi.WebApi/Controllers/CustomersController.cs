@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
@@ -19,15 +20,15 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllAsync([FromQuery] Pagination pagination)
+    public async Task<IActionResult> GetAllAsync([FromQuery] BaseFilter filter)
     {
-        if (pagination.Paginate == false)
+        if (filter.Paginate == false)
         {
             var data = await _customerService.GetAllWithoutPagination();
             return ResponseFormatter.Success(data, "Customer retrieved successfully");
         }
 
-        var paginated = await _customerService.GetAllAsync(pagination);
+        var paginated = await _customerService.GetAllAsync(filter);
         return ResponseFormatter.SuccessWithPagination(paginated, "Customer retrieved successfully");
     }
 

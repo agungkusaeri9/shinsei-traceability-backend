@@ -2,6 +2,7 @@
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -20,14 +21,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         }
 
 
-        public async Task<PaginatedList<UserPinSimpleDto>> GetAllAsync(Pagination pagination)
+        public async Task<PaginatedList<UserPinSimpleDto>> GetAllAsync(BaseFilter filter)
         {
             var data = await _userRepository.GetPagedAsync(
-                pagination.Page,
-                pagination.Limit,
-                filter: x => string.IsNullOrEmpty(pagination.Search) ||
-                             x.Name.Contains(pagination.Search) ||
-                             x.Username.Contains(pagination.Search),
+                filter.Page,
+                filter.Limit,
+                filter: x => string.IsNullOrEmpty(filter.Search) ||
+                             x.Name.Contains(filter.Search) ||
+                             x.Username.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Role"
             );

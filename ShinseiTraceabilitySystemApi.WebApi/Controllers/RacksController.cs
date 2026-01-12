@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
@@ -19,15 +20,15 @@ public class RacksController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllAsync([FromQuery] Pagination pagination)
+    public async Task<IActionResult> GetAllAsync([FromQuery] RackFilter filter)
     {
-        if (pagination.Paginate == false)
+        if (filter.Paginate == false)
         {
-            var data = await _rackService.GetAllWithoutPagination();
+            var data = await _rackService.GetAllWithoutPagination(filter);
             return ResponseFormatter.Success(data, "Rack retrieved successfully");
         }
 
-        var paginated = await _rackService.GetAllAsync(pagination);
+        var paginated = await _rackService.GetAllAsync(filter);
         return ResponseFormatter.SuccessWithPagination(paginated, "Rack retrieved successfully");
     }
 

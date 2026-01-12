@@ -1,5 +1,6 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,7 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
 {
     public interface IUserService
     {
-        Task<PaginatedList<UserPinSimpleDto>> GetAllAsync(Pagination pagination);
+        Task<PaginatedList<UserPinSimpleDto>> GetAllAsync(BaseFilter filter);
         Task<UserSimpleDto> CreateAsync(UserCreateDto dto);
         Task<UserSimpleDto?> GetByIdAsync(int id);
         Task<UserSimpleDto?> UpdateAsync(int id, UserUpdateDto dto);

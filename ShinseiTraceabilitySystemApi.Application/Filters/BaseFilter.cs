@@ -1,12 +1,12 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace ShinseiTraceabilitySystemApi.Application.Common
+namespace ShinseiTraceabilitySystemApi.Application.Filters
 {
-    public class Pagination
+    public class BaseFilter
     {
         private int _page = 1;
         private int _limit = 10;
@@ -25,6 +25,5 @@ namespace ShinseiTraceabilitySystemApi.Application.Common
 
         public string? Search { get; set; }
         public bool? Paginate { get; set; } = true;
-
     }
 }
