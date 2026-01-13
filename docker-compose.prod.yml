@@ -9,7 +9,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: "http://+:5063"
-      ConnectionStrings__DefaultConnection: "Server=mysql-server;Database=shinsei-traceability;User=root;Password=ftG16WeC+7LKvU6EQDF34"
+      ConnectionStrings__DefaultConnection: "Server=mysql-server;Database=shinsei_traceability;User=root;Password=ftG16WeC+7LKvU6EQDF34"
     networks:
       - global-network
 
