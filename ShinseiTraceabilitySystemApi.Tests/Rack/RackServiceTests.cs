@@ -296,7 +296,7 @@ public class RackServiceTests
                 x.Id == 10 &&
                 x.Name == "New" &&
                 x.Description == "NewDesc" &&
-                x.UpdatedAt.HasValue)))
+                x.UpdatedAt != default)))
             .ReturnsAsync((Rack r) => r);
 
         var before = DateTime.UtcNow;
