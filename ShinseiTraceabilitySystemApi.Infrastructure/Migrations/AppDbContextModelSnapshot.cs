@@ -47,7 +47,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Customers");
+                    b.ToTable("Customers", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", b =>
@@ -75,7 +75,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Machines");
+                    b.ToTable("Machines", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Maker", b =>
@@ -103,7 +103,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Makers");
+                    b.ToTable("Makers", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>
@@ -130,7 +130,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Models");
+                    b.ToTable("Models", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
@@ -157,7 +157,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Parts");
+                    b.ToTable("Parts", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Rack", b =>
@@ -185,7 +185,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Racks");
+                    b.ToTable("Racks", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.RefreshToken", b =>
@@ -235,7 +235,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("RefreshTokens");
+                    b.ToTable("RefreshTokens", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Role", b =>
@@ -263,7 +263,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Roles");
+                    b.ToTable("Roles", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Supplier", b =>
@@ -291,7 +291,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Suppliers");
+                    b.ToTable("Suppliers", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.User", b =>
@@ -330,7 +330,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", (string)null);
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.RefreshToken", b =>
