@@ -27,8 +27,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             // --- Domain Services ---
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<ICustomerService, CustomerService>();
-            services.AddScoped<ISupplierService, SupplierService>();
             services.AddScoped<IRackService, RackService>();
+            services.AddScoped<ILineService, LineService>();
+            services.AddScoped<ISupplierService, SupplierService>();
             services.AddScoped<IRoleService, RoleService>();
 
 
@@ -36,7 +37,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             // --- Repository Registrations ---
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<ICustomerRepository, CustomerRepository>();
-            services.AddScoped<ISupplierRepository, SupplierRepository>();
             services.AddScoped<IRackRepository, RackRepository>();
             services.AddScoped<IMachineRepository, MachineRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
