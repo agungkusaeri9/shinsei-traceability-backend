@@ -33,7 +33,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var data = await _partRepository.GetAllAsync(
                 filter: x => string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search),
-                orderBy: q => q.OrderBy(x => x.Id)
+                orderBy: q => q.OrderBy(x => x.Name)
             );
             return data.Adapt<List<PartDto>>();
         }
@@ -52,7 +52,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<PartDto?> GetByIdAsync(int id)
         {
             var entity = await _partRepository.GetByIdAsync(id);
-            return entity?.Adapt<PartDto>();
+            if (entity == null) throw new KeyNotFoundException("Part not found.");
+            return entity.Adapt<PartDto>();
         }
 
         public async Task<PartDto?> UpdateAsync(int id, PartUpdateDto dto)
@@ -73,8 +74,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<bool> DeleteAsync(int id)
         {
             var existing = await _partRepository.GetByIdAsync(id);
-            if (existing == null) return false;
-
+            if (existing == null) throw new KeyNotFoundException("Part not found.");
             await _partRepository.DeleteAsync(existing);
             return true;
         }

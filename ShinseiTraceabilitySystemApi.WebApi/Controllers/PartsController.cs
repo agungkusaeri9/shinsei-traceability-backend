@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -6,6 +7,7 @@ using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class PartsController : ControllerBase
@@ -20,22 +22,20 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAllAsync([FromQuery] PartFilter filter)
         {
-            var result = await _partService.GetAllAsync(filter);
-            return ResponseFormatter.Success(result, "Parts retrieved successfully");
-        }
+            if (filter.Paginate == false)
+            {
+                var data = await _partService.GetAllWithoutPagination(filter);
+                return ResponseFormatter.Success(data, "Parts retrieved successfully");
+            }
 
-        [HttpGet("all")]
-        public async Task<IActionResult> GetAllWithoutPagination([FromQuery] PartFilter filter)
-        {
-            var result = await _partService.GetAllWithoutPagination(filter);
-            return ResponseFormatter.Success(result, "Parts retrieved successfully");
+            var paginated = await _partService.GetAllAsync(filter);
+            return ResponseFormatter.SuccessWithPagination(paginated, "Parts retrieved successfully");
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetByIdAsync(int id)
         {
             var result = await _partService.GetByIdAsync(id);
-            if (result == null) return ResponseFormatter.Error("Part not found", 404);
             return ResponseFormatter.Success(result, "Part retrieved successfully");
         }
 
@@ -56,9 +56,8 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteAsync(int id)
         {
-            var result = await _partService.DeleteAsync(id);
-            if (!result) return ResponseFormatter.Error("Part not found", 404);
-            return ResponseFormatter.Success(true, "Part deleted successfully");
+            await _partService.DeleteAsync(id);
+            return ResponseFormatter.Success(null, "Part deleted successfully");
         }
     }
 }

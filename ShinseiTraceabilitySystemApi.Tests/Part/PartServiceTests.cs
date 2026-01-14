@@ -142,7 +142,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         }
 
         [Fact]
-        public async Task GetByIdAsync_WhenNotFound_ReturnsNull()
+        public async Task GetByIdAsync_WhenNotFound_ThrowsKeyNotFoundException()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
@@ -151,9 +151,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.GetByIdAsync(999))
                 .ReturnsAsync((Part?)null);
 
-            var result = await sut.GetByIdAsync(999);
-
-            Assert.Null(result);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));
             partRepositoryMock.VerifyAll();
         }
 
@@ -248,7 +246,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         }
 
         [Fact]
-        public async Task DeleteAsync_WhenNotFound_ReturnsFalse()
+        public async Task DeleteAsync_WhenNotFound_ThrowsKeyNotFoundException()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
@@ -257,9 +255,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.GetByIdAsync(99))
                 .ReturnsAsync((Part?)null);
 
-            var result = await sut.DeleteAsync(99);
-
-            Assert.False(result);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.DeleteAsync(99));
             partRepositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Part>()), Times.Never);
         }
     }
