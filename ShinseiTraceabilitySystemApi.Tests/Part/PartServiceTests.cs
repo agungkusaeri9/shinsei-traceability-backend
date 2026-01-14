@@ -1,0 +1,266 @@
+using Moq;
+using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using System.Linq.Expressions;
+
+namespace ShinseiTraceabilitySystemApi.Tests.Parts
+{
+    public class PartServiceTests
+    {
+        private static PartService CreateSut(Mock<IPartRepository> partRepositoryMock)
+        {
+            return new PartService(partRepositoryMock.Object);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_WhenRepositoryReturnsPagedData_ReturnsMappedPaginatedList()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var filter = new PartFilter { Page = 2, Limit = 5, Search = "A" };
+            var entities = new List<Part>
+            {
+                new() { Id = 10, Name = "A1", Balance = 100 },
+                new() { Id = 11, Name = "A2", Balance = 200 }
+            };
+            var repoResult = new PaginatedList<Part>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
+
+            partRepositoryMock
+                .Setup(r => r.GetPagedAsync(
+                    filter.Page,
+                    filter.Limit,
+                    It.IsAny<Expression<Func<Part, bool>>?>(),
+                    It.IsAny<Func<IQueryable<Part>, IOrderedQueryable<Part>>?>(),
+                    It.IsAny<string>()))
+                .ReturnsAsync(repoResult);
+
+            var result = await sut.GetAllAsync(filter);
+
+            Assert.NotNull(result);
+            Assert.Equal(2, result.Page);
+            Assert.Equal(5, result.Limit);
+            Assert.Equal(3, result.TotalPages);
+            Assert.Equal(12, result.Total);
+            Assert.Equal(2, result.Items.Count);
+            Assert.Equal(10, result.Items[0].Id);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task GetAllWithoutPagination_WhenCalled_ReturnsMappedList()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var filter = new PartFilter { Search = "B" };
+            var entities = new List<Part>
+            {
+                new() { Id = 20, Name = "B1", Balance = 150 },
+                new() { Id = 21, Name = "B2", Balance = 250 }
+            };
+
+            partRepositoryMock
+                .Setup(r => r.GetAllAsync(
+                    It.IsAny<Expression<Func<Part, bool>>?>(),
+                    It.IsAny<Func<IQueryable<Part>, IOrderedQueryable<Part>>?>(),
+                    It.IsAny<string>()))
+                .ReturnsAsync(entities);
+
+            var result = await sut.GetAllWithoutPagination(filter);
+
+            Assert.NotNull(result);
+            Assert.Equal(2, result.Count);
+            Assert.Equal(20, result[0].Id);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task CreateAsync_WhenNameIsUnique_CreatesAndReturnsDto()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var dto = new PartCreateDto { Name = "NewPart", Balance = 500 };
+
+            partRepositoryMock
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync((Part?)null);
+
+            partRepositoryMock
+                .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Balance == 500)))
+                .ReturnsAsync((Part p) => { p.Id = 99; return p; });
+
+            var result = await sut.CreateAsync(dto);
+
+            Assert.NotNull(result);
+            Assert.Equal(99, result.Id);
+            Assert.Equal("NewPart", result.Name);
+            Assert.Equal(500, result.Balance);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task CreateAsync_WhenNameAlreadyExists_ThrowsInvalidOperationException()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var dto = new PartCreateDto { Name = "Existing", Balance = 100 };
+            var existing = new Part { Id = 1, Name = "Existing", Balance = 100 };
+
+            partRepositoryMock
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync(existing);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateAsync(dto));
+            partRepositoryMock.Verify(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()), Times.Once);
+            partRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Part>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_WhenFound_ReturnsDto()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var entity = new Part { Id = 55, Name = "Found", Balance = 55 };
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(55))
+                .ReturnsAsync(entity);
+
+            var result = await sut.GetByIdAsync(55);
+
+            Assert.NotNull(result);
+            Assert.Equal(55, result!.Id);
+            Assert.Equal("Found", result.Name);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_WhenNotFound_ReturnsNull()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(999))
+                .ReturnsAsync((Part?)null);
+
+            var result = await sut.GetByIdAsync(999);
+
+            Assert.Null(result);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task UpdateAsync_WhenPartNotFound_ThrowsKeyNotFoundException()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(10))
+                .ReturnsAsync((Part?)null);
+
+            var dto = new PartUpdateDto { Name = "Update", Balance = 200 };
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(10, dto));
+        }
+
+        [Fact]
+        public async Task UpdateAsync_WhenNameDuplicate_ThrowsInvalidOperationException()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var dto = new PartUpdateDto { Name = "Duplicate", Balance = 300 };
+            var existing = new Part { Id = 10, Name = "Original", Balance = 100 };
+            var other = new Part { Id = 11, Name = "Duplicate", Balance = 300 };
+
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(10))
+                .ReturnsAsync(existing);
+
+            partRepositoryMock
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync(other);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.UpdateAsync(10, dto));
+        }
+
+        [Fact]
+        public async Task UpdateAsync_WhenValid_UpdatesAndReturnsDto()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var dto = new PartUpdateDto { Name = "NewName", Balance = 900 };
+            var existing = new Part { Id = 10, Name = "OldName", Balance = 100, UpdatedAt = DateTime.UtcNow.AddHours(-1) };
+
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(10))
+                .ReturnsAsync(existing);
+
+            partRepositoryMock
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync((Part?)null);
+
+            partRepositoryMock
+                .Setup(r => r.UpdateAsync(It.Is<Part>(x =>
+                    x.Id == 10 &&
+                    x.Name == "NewName" &&
+                    x.Balance == 900 &&
+                    x.UpdatedAt != default)))
+                .ReturnsAsync((Part r) => r);
+
+            var result = await sut.UpdateAsync(10, dto);
+
+            Assert.NotNull(result);
+            Assert.Equal(10, result!.Id);
+            Assert.Equal("NewName", result.Name);
+            Assert.Equal(900, result.Balance);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task DeleteAsync_WhenFound_DeletesAndReturnsTrue()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            var existing = new Part { Id = 5 };
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(5))
+                .ReturnsAsync(existing);
+
+            partRepositoryMock
+                .Setup(r => r.DeleteAsync(existing))
+                .Returns(Task.CompletedTask);
+
+            var result = await sut.DeleteAsync(5);
+
+            Assert.True(result);
+            partRepositoryMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task DeleteAsync_WhenNotFound_ReturnsFalse()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock);
+
+            partRepositoryMock
+                .Setup(r => r.GetByIdAsync(99))
+                .ReturnsAsync((Part?)null);
+
+            var result = await sut.DeleteAsync(99);
+
+            Assert.False(result);
+            partRepositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Part>()), Times.Never);
+        }
+    }
+}

@@ -1,10 +1,16 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using ShinseiTraceabilitySystemApi.Domain.Common;
+
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-public class Customer
+[Table("Customers")]
+public class Customer : BaseEntity<int>
 {
-    public int Id { get; set; }
+    [Required]
+    [MaxLength(100)]
     public string? Name { get; set; }
+
+    [MaxLength(20)]
     public string? Phone { get; set; }
-    public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime? UpdatedAt { get; set; } = DateTime.UtcNow;
 }

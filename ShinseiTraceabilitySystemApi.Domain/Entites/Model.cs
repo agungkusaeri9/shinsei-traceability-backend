@@ -1,0 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using ShinseiTraceabilitySystemApi.Domain.Common;
+
+namespace ShinseiTraceabilitySystemApi.Domain.Entites;
+
+[Table("Models")]
+public class Model : BaseEntity<int>
+{
+    [Required]
+    [MaxLength(100)]
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+}
