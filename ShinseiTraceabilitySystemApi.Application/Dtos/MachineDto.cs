@@ -1,0 +1,22 @@
+namespace ShinseiTraceabilitySystemApi.Application.Dtos;
+
+public class MachineDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class MachineCreateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+}
+
+public class MachineUpdateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+}
