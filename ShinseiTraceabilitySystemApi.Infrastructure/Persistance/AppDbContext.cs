@@ -22,6 +22,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<Customer> Customers { get; set; }
         public DbSet<Rack> Racks { get; set; }
         public DbSet<Supplier> Suppliers { get; set; }
+        public DbSet<Machine> Machines { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

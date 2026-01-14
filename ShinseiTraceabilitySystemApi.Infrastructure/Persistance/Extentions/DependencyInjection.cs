@@ -38,6 +38,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ICustomerRepository, CustomerRepository>();
             services.AddScoped<ISupplierRepository, SupplierRepository>();
             services.AddScoped<IRackRepository, RackRepository>();
+            services.AddScoped<IMachineRepository, MachineRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
             return services;
         }
