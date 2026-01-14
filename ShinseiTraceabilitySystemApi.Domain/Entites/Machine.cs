@@ -3,7 +3,6 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Machines")]
 public class Machine
 {
     [Key]
@@ -13,6 +12,7 @@ public class Machine
     [MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
+    [MaxLength(255)]
     public string? Description { get; set; }
 
     public DateTime? CreatedAt { get; set; }
