@@ -297,7 +297,7 @@ public class MachineServiceTests
                 x.Id == 10 &&
                 x.Name == "New" &&
                 x.Description == "NewDesc" &&
-                x.UpdatedAt.HasValue)))
+                x.UpdatedAt != default)))
             .ReturnsAsync((Machine r) => r);
 
         var before = DateTime.UtcNow;
