@@ -13,8 +13,5 @@ public class Part : BaseEntity<int>
 
     public int Balance { get; set; } = 0;
 
-    public int ModelId { get; set; }
-
-    [ForeignKey(nameof(ModelId))]
-    public Model? Model { get; set; }
+    public ICollection<Model> Models { get; set; } = new List<Model>();
 }
