@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using System.Linq;
@@ -42,7 +42,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
         public async Task<IEnumerable<T>> GetAllAsync(
             Expression<Func<T, bool>>? filter = null,
             Func<IQueryable<T>, IOrderedQueryable<T>>? orderBy = null,
-            string includeProperties = "")
+            string includeProperties = "",
+            bool trackChanges = false)
         {
             IQueryable<T> query = _dbSet;
 
@@ -58,7 +59,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
             if (orderBy != null)
                 query = orderBy(query);
 
-            return await query.AsNoTracking().ToListAsync();
+            if (!trackChanges)
+                query = query.AsNoTracking();
+
+            return await query.ToListAsync();
         }
 
         public async Task<T?> GetByAsync(Expression<Func<T, bool>> predicate, string includeProperties = "")

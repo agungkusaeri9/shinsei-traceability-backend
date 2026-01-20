@@ -68,7 +68,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.GetAllAsync(
                     It.IsAny<Expression<Func<Part, bool>>?>(),
                     It.IsAny<Func<IQueryable<Part>, IOrderedQueryable<Part>>?>(),
-                    It.IsAny<string>()))
+                    It.IsAny<string>(),
+                    It.IsAny<bool>()))
                 .ReturnsAsync(entities);
 
             var result = await sut.GetAllWithoutPagination(filter);
