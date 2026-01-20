@@ -12,4 +12,9 @@ public class Part : BaseEntity<int>
     public string Name { get; set; } = string.Empty;
 
     public int Balance { get; set; } = 0;
+
+    public int ModelId { get; set; }
+
+    [ForeignKey(nameof(ModelId))]
+    public Model? Model { get; set; }
 }
