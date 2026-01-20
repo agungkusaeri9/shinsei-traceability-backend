@@ -50,6 +50,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IMakerRepository, MakerRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
             services.AddScoped<IAuthRepository, AuthRepository>();
+            services.AddScoped<ISubRackRepository, SubRackRepository>();
+
+            services.AddScoped<ISubRackService, SubRackService>();
+
             return services;
         }
     }
