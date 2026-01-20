@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Racks")]
+[Table("racks")]
 public class Rack : BaseEntity<int>
 {
     [Required]

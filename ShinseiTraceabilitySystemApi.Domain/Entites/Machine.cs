@@ -4,6 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
+[Table("machines")]
 public class Machine : BaseEntity<int>
 {
     [Required]
