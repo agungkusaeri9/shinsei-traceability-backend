@@ -13,4 +13,6 @@ public class Rack : BaseEntity<int>
 
     [MaxLength(255)]
     public string? Description { get; set; }
+
+    public ICollection<SubRack> SubRacks { get; set; } = new List<SubRack>();
 }
