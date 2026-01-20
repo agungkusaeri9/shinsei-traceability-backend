@@ -11,9 +11,10 @@ namespace ShinseiTraceabilitySystemApi.Tests.ModelTests;
 
 public class ModelServiceTests
 {
-    private static ModelService CreateSut(Mock<IModelRepository> modelRepositoryMock)
+    private static ModelService CreateSut(Mock<IModelRepository> modelRepositoryMock, Mock<IPartRepository>? partRepositoryMock = null)
     {
-        return new ModelService(modelRepositoryMock.Object);
+        partRepositoryMock ??= new Mock<IPartRepository>();
+        return new ModelService(modelRepositoryMock.Object, partRepositoryMock.Object);
     }
 
     [Fact]
@@ -147,14 +148,18 @@ public class ModelServiceTests
         var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
         var sut = CreateSut(modelRepositoryMock);
 
-        var entity = new Model { Id = 10, Name = "M1" };
-        modelRepositoryMock.Setup(r => r.GetByIdAsync(10)).ReturnsAsync(entity);
+        var entity = new Model { Id = 10, Name = "M1", Parts = new List<Part> { new Part { Id = 1, Name = "P1" } } };
+        modelRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "Parts"))
+            .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(10);
 
         Assert.NotNull(result);
         Assert.Equal(10, result.Id);
         Assert.Equal("M1", result.Name);
+        Assert.Single(result.Parts);
+        Assert.Equal("P1", result.Parts[0].Name);
         modelRepositoryMock.VerifyAll();
     }
 
@@ -164,7 +169,9 @@ public class ModelServiceTests
         var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
         var sut = CreateSut(modelRepositoryMock);
 
-        modelRepositoryMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Model?)null);
+        modelRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "Parts"))
+            .ReturnsAsync((Model?)null);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));
         modelRepositoryMock.VerifyAll();
@@ -181,10 +188,12 @@ public class ModelServiceTests
         var existing = new Model { Id = 5, Name = "OldName", Description = "OldDesc" };
         var updated = new Model { Id = 5, Name = "UpdatedName", Description = "UpdatedDesc", UpdatedAt = DateTime.UtcNow };
 
-        modelRepositoryMock.Setup(r => r.GetByIdAsync(id)).ReturnsAsync(existing);
+        modelRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "Parts"))
+            .ReturnsAsync(existing);
         
         modelRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), It.IsAny<string>()))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), ""))
             .ReturnsAsync((Model?)null); // No duplicate
 
         modelRepositoryMock
@@ -210,10 +219,12 @@ public class ModelServiceTests
         var existing = new Model { Id = 5, Name = "OldName" };
         var duplicate = new Model { Id = 6, Name = "DuplicateName" };
 
-        modelRepositoryMock.Setup(r => r.GetByIdAsync(id)).ReturnsAsync(existing);
+        modelRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "Parts"))
+            .ReturnsAsync(existing);
         
         modelRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), It.IsAny<string>()))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), ""))
             .ReturnsAsync(duplicate);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => sut.UpdateAsync(id, dto));
@@ -226,7 +237,9 @@ public class ModelServiceTests
         var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
         var sut = CreateSut(modelRepositoryMock);
 
-        modelRepositoryMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Model?)null);
+        modelRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "Parts"))
+            .ReturnsAsync((Model?)null);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(999, new ModelUpdateDto()));
         modelRepositoryMock.VerifyAll();
@@ -283,7 +296,8 @@ public class ModelServiceTests
             .Setup(r => r.GetAllAsync(
                 It.IsAny<Expression<Func<Model, bool>>?>(),
                 It.IsAny<Func<IQueryable<Model>, IOrderedQueryable<Model>>?>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);

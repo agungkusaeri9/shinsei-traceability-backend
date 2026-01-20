@@ -1,4 +1,4 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +17,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories
         Task<IEnumerable<T>> GetAllAsync(
             Expression<Func<T, bool>>? filter = null,
             Func<IQueryable<T>, IOrderedQueryable<T>>? orderBy = null,
-            string includeProperties = "");
+            string includeProperties = "",
+            bool trackChanges = false);
 
         Task<T?> GetByAsync(Expression<Func<T, bool>> predicate, string includeProperties = "");
         Task<int> CountAsync(Expression<Func<T, bool>>? predicate = null);

@@ -115,7 +115,8 @@ public class CustomerServiceTests
             .Setup(r => r.GetAllAsync(
                 It.IsAny<System.Linq.Expressions.Expression<Func<Customer, bool>>?>(),
                 It.IsAny<Func<IQueryable<Customer>, IOrderedQueryable<Customer>>?>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);

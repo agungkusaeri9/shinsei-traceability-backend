@@ -23,7 +23,7 @@ public class SubRackServiceTests
         var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
         var sut = CreateSut(subRackRepositoryMock, rackRepositoryMock);
 
-        var filter = new SubRackFilter { Page = 1, Limit = 10, Name = "Sub" };
+        var filter = new SubRackFilter { Page = 1, Limit = 10, Search = "Sub" };
         var entities = new List<SubRack>
         {
             new() { Id = 1, Name = "Sub1", RackId = 1, Rack = new Rack { Id = 1, Name = "Rack1" } },

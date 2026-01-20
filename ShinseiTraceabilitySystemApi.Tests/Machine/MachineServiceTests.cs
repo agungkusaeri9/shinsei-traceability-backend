@@ -114,9 +114,10 @@ public class MachineServiceTests
 
         machineRepositoryMock
             .Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<Machine, bool>>?>(),
-                It.IsAny<Func<IQueryable<Machine>, IOrderedQueryable<Machine>>?>(),
-                It.IsAny<string>()))
+                    It.IsAny<Expression<Func<Machine, bool>>?>(),
+                    It.IsAny<Func<IQueryable<Machine>, IOrderedQueryable<Machine>>?>(),
+                    It.IsAny<string>(),
+                    It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);
