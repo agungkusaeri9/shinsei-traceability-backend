@@ -173,9 +173,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<int>("ModelId")
-                        .HasColumnType("int");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -185,8 +182,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ModelId");
 
                     b.ToTable("parts");
                 });
@@ -397,15 +392,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("users");
                 });
 
-            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
+            modelBuilder.Entity("model_parts", b =>
                 {
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Model", "Model")
-                        .WithMany("Parts")
-                        .HasForeignKey("ModelId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Property<int>("ModelId")
+                        .HasColumnType("int");
 
-                    b.Navigation("Model");
+                    b.Property<int>("PartId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ModelId", "PartId");
+
+                    b.HasIndex("PartId");
+
+                    b.ToTable("model_parts");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.RefreshToken", b =>
@@ -441,9 +440,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Role");
                 });
 
-            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>
+            modelBuilder.Entity("model_parts", b =>
                 {
-                    b.Navigation("Parts");
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Model", null)
+                        .WithMany()
+                        .HasForeignKey("ModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Rack", b =>

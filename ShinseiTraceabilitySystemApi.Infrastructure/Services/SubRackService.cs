@@ -24,7 +24,7 @@ public class SubRackService : ISubRackService
         var data = await _subRackRepo.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => (string.IsNullOrEmpty(filter.Name) || x.Name.Contains(filter.Name)) &&
+            filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
                          (!filter.RackId.HasValue || x.RackId == filter.RackId.Value),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Rack"
@@ -36,7 +36,7 @@ public class SubRackService : ISubRackService
     public async Task<List<SubRackDto>> GetAllWithoutPagination(SubRackFilter filter)
     {
         var data = await _subRackRepo.GetAllAsync(
-            filter: x => (string.IsNullOrEmpty(filter.Name) || x.Name.Contains(filter.Name)) &&
+            filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
                          (!filter.RackId.HasValue || x.RackId == filter.RackId.Value),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Rack"
