@@ -161,7 +161,7 @@ app.UseStaticFiles();
 app.UseRouting(); // Tambahkan routing explisit sebelum CORS & Auth
 app.UseCors("AllowFrontend");
 
-app.UseHttpsRedirection();
+// // app.UseHttpsRedirection();
 
 app.UseAuthentication(); // WAJIB SEBELUM Authorization
 app.UseAuthorization();
