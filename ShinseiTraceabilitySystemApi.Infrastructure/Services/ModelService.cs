@@ -27,7 +27,8 @@ public class ModelService : IModelService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
-            orderBy: q => q.OrderBy(x => x.Id)
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "Parts"
         );
         var dtoList = data.Items.Adapt<List<ModelDto>>();
         return new PaginatedList<ModelDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -110,7 +111,8 @@ public class ModelService : IModelService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
-            orderBy: q => q.OrderBy(x => x.Name)
+            orderBy: q => q.OrderBy(x => x.Name),
+            includeProperties: "Parts"
         );
         return models.Adapt<List<ModelDto>>();
     }
