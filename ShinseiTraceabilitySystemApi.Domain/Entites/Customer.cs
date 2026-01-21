@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Customers")]
+[Table("customers")]
 public class Customer : BaseEntity<int>
 {
     [Required]

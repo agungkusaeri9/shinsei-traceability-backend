@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Models")]
+[Table("models")]
 public class Model : BaseEntity<int>
 {
     [Required]
@@ -12,4 +12,6 @@ public class Model : BaseEntity<int>
     public string Name { get; set; } = string.Empty;
 
     public string? Description { get; set; }
+
+    public virtual ICollection<Part> Parts { get; set; } = new List<Part>();
 }

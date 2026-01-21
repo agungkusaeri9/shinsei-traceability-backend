@@ -115,7 +115,8 @@ public class SupplierServiceTests
             .Setup(r => r.GetAllAsync(
                 It.IsAny<System.Linq.Expressions.Expression<Func<Supplier, bool>>?>(),
                 It.IsAny<Func<IQueryable<Supplier>, IOrderedQueryable<Supplier>>?>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);

@@ -3,19 +3,18 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 using ShinseiTraceabilitySystemApi.Domain.Common;
 
-namespace ShinseiTraceabilitySystemApi.Domain.Entites
+namespace ShinseiTraceabilitySystemApi.Domain.Entites;
+
+[Table("roles")]
+public class Role : BaseEntity<int>
 {
-    [Table("Roles")]
-    public class Role : BaseEntity<int>
-    {
-        [Required]
-        [MaxLength(50)]
-        public string Name { get; set; } = string.Empty;
+    [Required]
+    [MaxLength(50)]
+    public string Name { get; set; } = string.Empty;
 
-        [MaxLength(255)]
-        public string? Description { get; set; }
+    [MaxLength(255)]
+    public string? Description { get; set; }
 
-        [JsonIgnore]
-        public ICollection<User> Users { get; set; } = new List<User>();
-    }
+    [JsonIgnore]
+    public ICollection<User> Users { get; set; } = new List<User>();
 }

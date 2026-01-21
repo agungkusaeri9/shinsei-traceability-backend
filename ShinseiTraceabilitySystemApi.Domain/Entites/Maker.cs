@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Makers")]
+[Table("makers")]
 public class Maker : BaseEntity<int>
 {
     [Required]

@@ -281,9 +281,10 @@ public class RoleServiceTests
 
         roleRepositoryMock
             .Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<Role, bool>>?>(),
-                It.IsAny<Func<IQueryable<Role>, IOrderedQueryable<Role>>?>(),
-                It.IsAny<string>()))
+                    It.IsAny<Expression<Func<Role, bool>>?>(),
+                    It.IsAny<Func<IQueryable<Role>, IOrderedQueryable<Role>>?>(),
+                    It.IsAny<string>(),
+                    It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);

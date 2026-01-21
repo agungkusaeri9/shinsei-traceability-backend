@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Racks")]
+[Table("racks")]
 public class Rack : BaseEntity<int>
 {
     [Required]
@@ -13,4 +13,6 @@ public class Rack : BaseEntity<int>
 
     [MaxLength(255)]
     public string? Description { get; set; }
+
+    public ICollection<SubRack> SubRacks { get; set; } = new List<SubRack>();
 }

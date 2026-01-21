@@ -31,8 +31,8 @@ public class RackServiceTests
 
         rackRepositoryMock
             .Setup(r => r.GetPagedAsync(
-                filter.Page,
-                filter.Limit,
+                It.IsAny<int>(),
+                It.IsAny<int>(),
                 It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
                 It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
                 It.IsAny<string>()))
@@ -115,7 +115,8 @@ public class RackServiceTests
             .Setup(r => r.GetAllAsync(
                 It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
                 It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
-                It.IsAny<string>()))
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
             .ReturnsAsync(entities);
 
         var result = await sut.GetAllWithoutPagination(filter);

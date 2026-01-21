@@ -11,10 +11,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 public class ModelService : IModelService
 {
     private readonly IModelRepository _modelRepo;
+    private readonly IPartRepository _partRepo;
 
-    public ModelService(IModelRepository modelRepo)
+    public ModelService(IModelRepository modelRepo, IPartRepository partRepo)
     {
         _modelRepo = modelRepo;
+        _partRepo = partRepo;
     }
 
     public async Task<PaginatedList<ModelDto>> GetAllAsync(ModelFilter filter)
@@ -25,7 +27,8 @@ public class ModelService : IModelService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
-            orderBy: q => q.OrderBy(x => x.Id)
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "Parts"
         );
         var dtoList = data.Items.Adapt<List<ModelDto>>();
         return new PaginatedList<ModelDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -36,6 +39,18 @@ public class ModelService : IModelService
         var entity = dto.Adapt<Model>();
         var check = await _modelRepo.GetByAsync(x => x.Name == entity.Name);
         if (check != null) throw new InvalidCastException("Model already exists.");
+
+        if (dto.PartIds != null && dto.PartIds.Any())
+        {
+            var parts = await _partRepo.GetAllAsync(x => dto.PartIds.Contains(x.Id), trackChanges: true);
+            if (parts.Count() != dto.PartIds.Count)
+                throw new KeyNotFoundException("One or more parts not found.");
+            
+            foreach (var part in parts)
+            {
+                entity.Parts.Add(part);
+            }
+        }
         
         var savedEntity = await _modelRepo.AddAsync(entity);
         return savedEntity.Adapt<ModelDto>();
@@ -43,7 +58,7 @@ public class ModelService : IModelService
 
     public async Task<ModelDto?> GetByIdAsync(int id)
     {
-        var result = await _modelRepo.GetByIdAsync(id);
+        var result = await _modelRepo.GetByAsync(x => x.Id == id, includeProperties: "Parts");
         if (result == null) throw new KeyNotFoundException("Model not found.");
 
         return result.Adapt<ModelDto?>();
@@ -51,7 +66,7 @@ public class ModelService : IModelService
 
     public async Task<ModelDto?> UpdateAsync(int id, ModelUpdateDto dto)
     {
-        var existing = await _modelRepo.GetByIdAsync(id);
+        var existing = await _modelRepo.GetByAsync(x => x.Id == id, includeProperties: "Parts");
         if (existing == null) throw new KeyNotFoundException("Model not found.");
         
         var duplicate = await _modelRepo.GetByAsync(x =>
@@ -63,6 +78,21 @@ public class ModelService : IModelService
 
         dto.Adapt(existing);
         existing.UpdatedAt = DateTime.UtcNow;
+
+        // Update Parts
+        existing.Parts.Clear();
+        if (dto.PartIds != null && dto.PartIds.Any())
+        {
+            var parts = await _partRepo.GetAllAsync(x => dto.PartIds.Contains(x.Id), trackChanges: true);
+            if (parts.Count() != dto.PartIds.Count)
+                throw new KeyNotFoundException("One or more parts not found.");
+
+            foreach (var part in parts)
+            {
+                existing.Parts.Add(part);
+            }
+        }
+
         var updatedEntity = await _modelRepo.UpdateAsync(existing);
         return updatedEntity.Adapt<ModelDto>();
     }
@@ -81,7 +111,8 @@ public class ModelService : IModelService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
-            orderBy: q => q.OrderBy(x => x.Name)
+            orderBy: q => q.OrderBy(x => x.Name),
+            includeProperties: "Parts"
         );
         return models.Adapt<List<ModelDto>>();
     }

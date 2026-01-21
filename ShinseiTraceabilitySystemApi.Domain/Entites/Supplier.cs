@@ -4,7 +4,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("Suppliers")]
+[Table("suppliers")]
 public class Supplier : BaseEntity<int>
 {
     [Required]

@@ -24,7 +24,8 @@ public class RackService : IRackService
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name!.Contains(filter.Search),
-            orderBy: q => q.OrderBy(x => x.Id)
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "SubRacks"
         );
         var dtoList = data.Items.Adapt<List<RackDto>>();
         return new PaginatedList<RackDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -78,7 +79,8 @@ public class RackService : IRackService
     {
         var racks = await _rackRepo.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) || x.Name!.Contains(filter.Search),
-            orderBy: q => q.OrderBy(x => x.Name)
+            orderBy: q => q.OrderBy(x => x.Name),
+            includeProperties: "SubRacks"
         );
         return racks.Adapt<List<RackDto>>();
     }
