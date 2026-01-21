@@ -7,6 +7,7 @@ public class RackDto
     public string? Description { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public List<SubRackDto> SubRacks { get; set; } = new List<SubRackDto>();
 }
 
 public class RackCreateDto

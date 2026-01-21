@@ -37,7 +37,7 @@ public class ModelServiceTests
                 filter.Limit,
                 It.IsAny<Expression<Func<Model, bool>>?>(),
                 It.IsAny<Func<IQueryable<Model>, IOrderedQueryable<Model>>?>(),
-                It.IsAny<string>()))
+                "Parts"))
             .ReturnsAsync(repoResult);
 
         var result = await sut.GetAllAsync(filter);

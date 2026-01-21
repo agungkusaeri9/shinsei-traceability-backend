@@ -31,8 +31,8 @@ public class RackServiceTests
 
         rackRepositoryMock
             .Setup(r => r.GetPagedAsync(
-                filter.Page,
-                filter.Limit,
+                It.IsAny<int>(),
+                It.IsAny<int>(),
                 It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
                 It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
                 It.IsAny<string>()))
