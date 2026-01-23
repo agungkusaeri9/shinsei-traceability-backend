@@ -22,8 +22,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _partRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                             (!filter.ModelId.HasValue || x.ModelParts.Any(mp => mp.ModelId == filter.ModelId.Value)),
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) ||
+                             (string.IsNullOrEmpty(filter.Search) || x.Code.Contains(filter.Search)) ||
+                             (string.IsNullOrEmpty(filter.Search) || x.OrderSTK.Contains(filter.Search)),
                 orderBy: q => q.OrderBy(x => x.Id)
             );
             var dtoList = data.Items.Adapt<List<PartDto>>();
@@ -33,8 +34,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<List<PartDto>> GetAllWithoutPagination(PartFilter filter)
         {
             var data = await _partRepository.GetAllAsync(
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                             (!filter.ModelId.HasValue || x.ModelParts.Any(mp => mp.ModelId == filter.ModelId.Value)),
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) ||
+                             (string.IsNullOrEmpty(filter.Search) || x.Code.Contains(filter.Search)) ||
+                             (string.IsNullOrEmpty(filter.Search) || x.OrderSTK.Contains(filter.Search)),
                 orderBy: q => q.OrderBy(x => x.Name)
             );
             return data.Adapt<List<PartDto>>();
@@ -42,9 +44,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartDto> CreateAsync(PartCreateDto dto)
         {
-            var duplicate = await _partRepository.GetByAsync(x => x.Name == dto.Name);
+            var duplicate = await _partRepository.GetByAsync(x => x.Name == dto.Name && x.Code == dto.Code && x.OrderSTK == dto.OrderSTK);
             if (duplicate != null)
-                throw new InvalidOperationException("Part with this name already exists.");
+                throw new InvalidOperationException("Part with this name, code, and order STK already exists.");
 
             var entity = dto.Adapt<Part>();
             var result = await _partRepository.AddAsync(entity);
@@ -63,9 +65,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var existing = await _partRepository.GetByIdAsync(id);
             if (existing == null) throw new KeyNotFoundException("Part not found.");
 
-            var duplicate = await _partRepository.GetByAsync(x => x.Name == dto.Name && x.Id != id);
+            var duplicate = await _partRepository.GetByAsync(x => (x.Name == dto.Name && x.Code == dto.Code && x.OrderSTK == dto.OrderSTK) && x.Id != id);
             if (duplicate != null)
-                throw new InvalidOperationException("Part with this name already exists.");
+                throw new InvalidOperationException("Part with this name, code, and order STK already exists.");
 
             dto.Adapt(existing);
             existing.UpdatedAt = DateTime.UtcNow;

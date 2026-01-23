@@ -86,14 +86,14 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartCreateDto { Name = "NewPart", Code = "C500" };
+            var dto = new PartCreateDto { Name = "NewPart", Code = "C500", OrderSTK = "STK1" };
 
             partRepositoryMock
                 .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
                 .ReturnsAsync((Part?)null);
 
             partRepositoryMock
-                .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Code == "C500")))
+                .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Code == "C500" && x.OrderSTK == "STK1")))
                 .ReturnsAsync((Part p) => { p.Id = 99; return p; });
 
             var result = await sut.CreateAsync(dto);
@@ -102,6 +102,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             Assert.Equal(99, result.Id);
             Assert.Equal("NewPart", result.Name);
             Assert.Equal("C500", result.Code);
+            Assert.Equal("STK1", result.OrderSTK);
             partRepositoryMock.VerifyAll();
         }
 
@@ -111,8 +112,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartCreateDto { Name = "Existing", Code = "C100" };
-            var existing = new Part { Id = 1, Name = "Existing", Code = "C100" };
+            var dto = new PartCreateDto { Name = "Existing", Code = "C100", OrderSTK = "STK1" };
+            var existing = new Part { Id = 1, Name = "Existing", Code = "C100", OrderSTK = "STK1" };
 
             partRepositoryMock
                 .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
@@ -166,7 +167,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.GetByIdAsync(10))
                 .ReturnsAsync((Part?)null);
 
-            var dto = new PartUpdateDto { Name = "Update", Code = "C200" };
+            var dto = new PartUpdateDto { Name = "Update", Code = "C200", OrderSTK = "STK1" };
             await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(10, dto));
         }
 
@@ -176,9 +177,9 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartUpdateDto { Name = "Duplicate", Code = "C300" };
-            var existing = new Part { Id = 10, Name = "Original", Code = "C100" };
-            var other = new Part { Id = 11, Name = "Duplicate", Code = "C300" };
+            var dto = new PartUpdateDto { Name = "Duplicate", Code = "C300", OrderSTK = "STK2" };
+            var existing = new Part { Id = 10, Name = "Original", Code = "C100", OrderSTK = "STK1" };
+            var other = new Part { Id = 11, Name = "Duplicate", Code = "C300", OrderSTK = "STK2" };
 
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(10))
@@ -197,8 +198,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartUpdateDto { Name = "NewName", Code = "C900" };
-            var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1) };
+            var dto = new PartUpdateDto { Name = "NewName", Code = "C900", OrderSTK = "STK2" };
+            var existing = new Part { Id = 10, Name = "OldName", Code = "C100", OrderSTK = "STK1", UpdatedAt = DateTime.UtcNow.AddHours(-1) };
 
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(10))
@@ -213,6 +214,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                     x.Id == 10 &&
                     x.Name == "NewName" &&
                     x.Code == "C900" &&
+                    x.OrderSTK == "STK2" &&
                     x.UpdatedAt != default)))
                 .ReturnsAsync((Part r) => r);
 
@@ -222,6 +224,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             Assert.Equal(10, result!.Id);
             Assert.Equal("NewName", result.Name);
             Assert.Equal("C900", result.Code);
+            Assert.Equal("STK2", result.OrderSTK);
             partRepositoryMock.VerifyAll();
         }
 
