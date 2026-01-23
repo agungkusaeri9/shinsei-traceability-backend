@@ -11,7 +11,9 @@ public class Part : BaseEntity<int>
     [MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
-    public int Balance { get; set; } = 0;
+    [Required]
+    [MaxLength(100)]
+    public string Code { get; set; } = string.Empty;
 
-    public ICollection<Model> Models { get; set; } = new List<Model>();
+    public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
 }

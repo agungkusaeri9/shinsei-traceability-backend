@@ -7,19 +7,35 @@ public class ModelDto
     public string? Description { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
-    public List<PartDto> Parts { get; set; } = new List<PartDto>();
+    public List<PartModelDto> Parts { get; set; } = new List<PartModelDto>();
+}
+
+ public class PartModelDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+    public string? Code { get; set; }
+    public int Quantity { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class ModelCreateDto
 {
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public List<int> PartIds { get; set; } = new List<int>();
+    public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
 }
 
 public class ModelUpdateDto
 {
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public List<int> PartIds { get; set; } = new List<int>();
+    public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
+}
+
+public class ModelPartRequestDto
+{
+    public int PartId { get; set; }
+    public int Quantity { get; set; }
 }

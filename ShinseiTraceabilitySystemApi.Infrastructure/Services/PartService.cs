@@ -23,7 +23,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter.Page,
                 filter.Limit,
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                             (!filter.ModelId.HasValue || x.Models.Any(m => m.Id == filter.ModelId.Value)),
+                             (!filter.ModelId.HasValue || x.ModelParts.Any(mp => mp.ModelId == filter.ModelId.Value)),
                 orderBy: q => q.OrderBy(x => x.Id)
             );
             var dtoList = data.Items.Adapt<List<PartDto>>();
@@ -34,7 +34,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var data = await _partRepository.GetAllAsync(
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                             (!filter.ModelId.HasValue || x.Models.Any(m => m.Id == filter.ModelId.Value)),
+                             (!filter.ModelId.HasValue || x.ModelParts.Any(mp => mp.ModelId == filter.ModelId.Value)),
                 orderBy: q => q.OrderBy(x => x.Name)
             );
             return data.Adapt<List<PartDto>>();
