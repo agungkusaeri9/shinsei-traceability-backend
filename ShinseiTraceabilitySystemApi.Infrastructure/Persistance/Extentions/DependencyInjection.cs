@@ -35,6 +35,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IMachineService, MachineService>();
             services.AddScoped<IModelService, ModelService>();
             services.AddScoped<IMakerService, MakerService>();
+            services.AddScoped<IAreaService, AreaService>();
 
 
 
@@ -49,6 +50,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IPartRepository, PartRepository>();
             services.AddScoped<IMakerRepository, MakerRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
+            services.AddScoped<IAreaRepository, AreaRepository>();
             services.AddScoped<IAuthRepository, AuthRepository>();
             services.AddScoped<ISubRackRepository, SubRackRepository>();
 

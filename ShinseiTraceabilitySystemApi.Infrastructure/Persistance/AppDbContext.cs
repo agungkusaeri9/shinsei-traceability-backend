@@ -28,6 +28,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<Maker> Makers { get; set; }
         public DbSet<Part> Parts { get; set; }
         public DbSet<SubRack> SubRacks { get; set; }
+        public DbSet<Area> Areas { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
