@@ -9,13 +9,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
         public void Configure(EntityTypeBuilder<Model> builder)
         {
             builder
-                .HasMany(m => m.Parts)
-                .WithMany(p => p.Models)
-                .UsingEntity<Dictionary<string, object>>(
-                    "model_parts",
-                    j => j.HasOne<Part>().WithMany().HasForeignKey("PartId"),
-                    j => j.HasOne<Model>().WithMany().HasForeignKey("ModelId")
-                );
+                .HasMany(m => m.ModelParts)
+                .WithOne(mp => mp.Model)
+                .HasForeignKey(mp => mp.ModelId);
         }
     }
 }

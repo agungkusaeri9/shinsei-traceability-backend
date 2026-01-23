@@ -13,5 +13,5 @@ public class Model : BaseEntity<int>
 
     public string? Description { get; set; }
 
-    public virtual ICollection<Part> Parts { get; set; } = new List<Part>();
+    public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
 }
