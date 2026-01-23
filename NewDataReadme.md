@@ -69,12 +69,14 @@ public class YourEntityCreateDto
 **Requirements**:
 
 - Inherit from `BaseFilter`.
+- Add foreign keys if filtering by relationship is required (see "Relationship Filtering Logic" below).
 
 ```csharp
 using ShinseiTraceabilitySystemApi.Application.Filters;
 
 public class YourEntityFilter : BaseFilter
 {
+    // Add relation IDs here if needed, e.g., public int? ParentId { get; set; }
 }
 ```
 
@@ -233,11 +235,17 @@ public class YourEntitiesController : ControllerBase
 ### Step 7: Register Dependencies (`Infrastructure`)
 
 **Location**: `ShinseiTraceabilitySystemApi.Infrastructure/Persistance/Extentions/DependencyInjection.cs`
-**Action**: Add lines for Repository and Service.
+**Action**: Add lines for Repository and Service in the `AddApplicationServices` method.
+
+- **Repositories**: Place under `// --- Repository Registrations ---`
+- **Services**: Place under `// --- Domain Services ---`
 
 ```csharp
-services.AddScoped<IYourEntityRepository, YourEntityRepository>();
+// Domain Services
 services.AddScoped<IYourEntityService, YourEntityService>();
+
+// Repository Registrations
+services.AddScoped<IYourEntityRepository, YourEntityRepository>();
 ```
 
 ### Step 8: Update DbContext (`Infrastructure`)
@@ -289,3 +297,51 @@ public DbSet<YourEntity> YourEntities { get; set; }
 - **Tables**: Lowercase plural (e.g., `areas`, `racks`).
 - **Controllers**: Plural (e.g., `AreasController`).
 - **Services/Repos**: Singular (e.g., `AreaService`, `AreaRepository`).
+
+### Relationship Filtering Logic
+
+When an entity has a relationship (One-to-Many or Many-to-Many), you often need to filter by the related entity's ID.
+
+#### 1. One-to-Many (e.g., SubRack belongs to Rack)
+
+**Filter**: Add the foreign key to the filter.
+
+```csharp
+public class SubRackFilter : BaseFilter
+{
+    public int? RackId { get; set; }
+}
+```
+
+**Service**: Apply the filter in `GetAllAsync` and `GetAllWithoutPagination`.
+
+```csharp
+var data = await _repository.GetPagedAsync(
+    // ...
+    filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
+                 (!filter.RackId.HasValue || x.RackId == filter.RackId),
+    // ...
+);
+```
+
+#### 2. Many-to-Many (e.g., Part has many Models)
+
+**Filter**: Add the related entity ID to the filter.
+
+```csharp
+public class PartFilter : BaseFilter
+{
+    public int? ModelId { get; set; }
+}
+```
+
+**Service**: Use `Any()` to check if the collection contains the ID.
+
+```csharp
+var data = await _repository.GetPagedAsync(
+    // ...
+    filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
+                 (!filter.ModelId.HasValue || x.Models.Any(m => m.Id == filter.ModelId)),
+    // ...
+);
+```
