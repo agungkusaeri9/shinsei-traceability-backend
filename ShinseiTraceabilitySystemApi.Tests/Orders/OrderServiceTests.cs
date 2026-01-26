@@ -58,15 +58,16 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
         }
 
         [Fact]
-        public async Task CreateAsync_WhenValid_ReturnsDto()
+        public async Task CreateByPartAsync_WhenValid_ReturnsDto()
         {
             var mockOrderRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
             var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
             var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
             var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
             var mockPartRepo = new Mock<IPartRepository>(MockBehavior.Strict);
+            var mockLogger = new Mock<ILogger<OrderService>>();
 
-            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, mockPartRepo);
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, mockPartRepo, null, mockLogger);
             
             var dto = new OrderCreateByPartDto 
             { 
@@ -94,7 +95,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(x => x.OrderNumber == "ORD1" && x.OrderType == "part")))
                 .ReturnsAsync((Order o) => { o.Id = 1; return o; });
 
-            var result = await sut.CreateAsync(dto);
+            var result = await sut.CreateByPartAsync(dto);
             Assert.Equal("ORD1", result.OrderNumber);
             mockOrderRepo.VerifyAll();
             mockLineRepo.VerifyAll();
@@ -104,19 +105,12 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
         }
 
         [Fact]
-        public async Task CreateAsync_WhenDuplicate_ThrowsException()
+        public async Task CreateByPartAsync_WhenDuplicate_ThrowsException()
         {
             var mockRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
             var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
             var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
             var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
-            
-            // We need to pass mocks because validation logic runs in parallel
-            // If we don't setup them, it might fail or succeed depending on timing if we don't pass them? 
-            // Actually we do pass them.
-            // But if Duplicate check fails, does it wait for others?
-            // Yes, Task.WhenAll waits for all. So all must return.
-            // So we need to setup all lookups even if duplicate check fails.
             
             var sut = CreateSut(mockRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo);
             var dto = new OrderCreateByPartDto 
@@ -135,7 +129,96 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockMachineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Machine, bool>>>())).ReturnsAsync(true);
             mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateAsync(dto));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByPartAsync(dto));
+        }
+
+        [Fact]
+        public async Task CreateByPartAsync_WhenMissingParts_LogsErrorAndThrows()
+        {
+            var mockOrderRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
+            var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
+            var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
+            var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
+            var mockPartRepo = new Mock<IPartRepository>(MockBehavior.Strict);
+            var mockLogger = new Mock<ILogger<OrderService>>();
+
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, mockPartRepo, null, mockLogger);
+            
+            var dto = new OrderCreateByPartDto 
+            { 
+                OrderNumber = "ORD1", 
+                LineId = 1,
+                MachineId = 1,
+                CustomerId = 1,
+                OrderItems = new List<OrderItemCreateDto> { new OrderItemCreateDto { PartId = 999, Quantity = 10 } }
+            };
+
+            mockOrderRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>())).ReturnsAsync(false);
+            mockLineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Line, bool>>>())).ReturnsAsync(true);
+            mockMachineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Machine, bool>>>())).ReturnsAsync(true);
+            mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
+            
+            // Return empty list to simulate missing part
+            mockPartRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<Part, bool>>>(), null, "", false))
+                .ReturnsAsync(new List<Part>());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByPartAsync(dto));
+
+            // Verify LogError was called
+            mockLogger.Verify(
+                x => x.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByPartAsync failed. Missing parts")),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateByModelAsync_WhenModelHasNoParts_LogsErrorAndThrows()
+        {
+            var mockOrderRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
+            var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
+            var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
+            var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
+            var mockModelRepo = new Mock<IModelRepository>(MockBehavior.Strict);
+            var mockModelPartRepo = new Mock<IModelPartRepository>(MockBehavior.Strict);
+            var mockLogger = new Mock<ILogger<OrderService>>();
+
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, mockModelRepo, null, mockModelPartRepo, mockLogger);
+            
+            var dto = new OrderCreateByModelDto 
+            { 
+                OrderNumber = "ORD1", 
+                LineId = 1,
+                MachineId = 1,
+                CustomerId = 1,
+                ModelId = 1,
+                LotQuantity = 10
+            };
+
+            mockOrderRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>())).ReturnsAsync(false);
+            mockLineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Line, bool>>>())).ReturnsAsync(true);
+            mockMachineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Machine, bool>>>())).ReturnsAsync(true);
+            mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
+            mockModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Model, bool>>>())).ReturnsAsync(true);
+            
+            // Return empty list to simulate model having no parts
+            mockModelPartRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<ModelPart, bool>>>(), null, "Part", false))
+                .ReturnsAsync(new List<ModelPart>());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByModelAsync(dto));
+
+            // Verify LogError was called
+            mockLogger.Verify(
+                x => x.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByModelAsync failed")),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
         }
 
         [Fact]
