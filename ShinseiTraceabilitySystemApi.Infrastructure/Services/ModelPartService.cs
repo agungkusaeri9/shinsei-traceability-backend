@@ -27,8 +27,8 @@ public class ModelPartService : IModelPartService
             filter.Page,
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Model.Name.Contains(filter.Search) ||
-                         x.Part.Name.Contains(filter.Search),
+                         (x.Model != null && x.Model.Name.Contains(filter.Search)) ||
+                         (x.Part != null && x.Part.Name.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
             includeProperties: "Model,Part"
         );

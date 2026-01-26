@@ -266,6 +266,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int?>("PCBModelId")
+                        .HasColumnType("int");
+
                     b.Property<string>("PONumber")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -283,6 +286,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("MachineId");
 
                     b.HasIndex("ModelId");
+
+                    b.HasIndex("PCBModelId");
 
                     b.ToTable("orders");
                 });
@@ -635,6 +640,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("ModelId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", "PCBModel")
+                        .WithMany()
+                        .HasForeignKey("PCBModelId");
+
                     b.Navigation("Customer");
 
                     b.Navigation("Line");
@@ -642,6 +651,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Machine");
 
                     b.Navigation("Model");
+
+                    b.Navigation("PCBModel");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderItem", b =>

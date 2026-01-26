@@ -19,6 +19,10 @@ public class Order : BaseEntity<int>
     [ForeignKey("ModelId")]
     public Model? Model { get; set; }
 
+    public int? PCBModelId { get; set; }
+    [ForeignKey("PCBModelId")]
+    public PCBModel? PCBModel { get; set; }
+
     [Required]
     [MaxLength(50)]
     public string OrderNumber { get; set; } = null!;

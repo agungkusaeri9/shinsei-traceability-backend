@@ -18,7 +18,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IModelRepository _modelRepository;
         private readonly IPartRepository _partRepository;
         private readonly IModelPartRepository _modelPartRepository;
+        private readonly IPCBModelRepository _pcbModelRepository;
         private readonly ILogger<OrderService> _logger;
+
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -28,6 +30,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IModelRepository modelRepository,
             IPartRepository partRepository,
             IModelPartRepository modelPartRepository,
+            IPCBModelRepository pcbModelRepository,
             ILogger<OrderService> logger)   
         {
             _orderRepository = orderRepository;
@@ -37,6 +40,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _modelRepository = modelRepository;
             _partRepository = partRepository;
             _modelPartRepository = modelPartRepository;
+            _pcbModelRepository = pcbModelRepository;
             _logger = logger;
         }
 
@@ -55,7 +59,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part"
+                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part,PCBModel"
             );
             var dtoList = data.Items.Adapt<List<OrderDto>>();
             return new PaginatedList<OrderDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -74,7 +78,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part"
+                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part,PCBModel"
             );
             return data.Adapt<List<OrderDto>>();
         }
@@ -92,6 +96,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             if (!await _customerRepository.ExistsAsync(x => x.Id == dto.CustomerId))
                 throw new InvalidOperationException("Customer not found.");
+
+            if (!await _pcbModelRepository.ExistsAsync(x => x.Id == dto.PCBModelId))
+                throw new InvalidOperationException("PCBModel not found.");
         }
 
         public async Task<OrderDto> CreateByPartAsync(OrderCreateByPartDto dto)
@@ -180,7 +187,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var orderItem = new OrderItem
                 {
                     PartId = part.Id,
-                    Quantity = totalQuantity,
+                    Quantity = (int)totalQuantity,
                     LotQuantity = lotQuantity
                 };
 

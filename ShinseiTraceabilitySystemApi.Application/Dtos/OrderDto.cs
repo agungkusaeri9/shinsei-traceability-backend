@@ -8,6 +8,7 @@ public class OrderDto
     public int Id { get; set; }
     public string PONumber { get; set; } = null!;
     public CustomerDto? Customer { get; set; }
+    public PCBModelDto? PCBModel { get; set; }
     public string OrderNumber { get; set; } = null!;
     public string? LotNumber { get; set; }
     public DateTime Date { get; set; }
@@ -30,7 +31,9 @@ public class OrderCreateDto
     [Required]
     public string PONumber { get; set; } = null!;
     [Required]
-    public int CustomerId { get; set; }
+    public int? CustomerId { get; set; }
+    [Required]
+    public int? PCBModelId { get; set; }
     [Required]
     public string OrderNumber { get; set; } = null!;
     [Required]
@@ -38,9 +41,9 @@ public class OrderCreateDto
     [Required]
     public DateTime Date { get; set; }
     [Required]
-    public int LineId { get; set; }
+    public int? LineId { get; set; }
     [Required]
-    public int MachineId { get; set; }
+    public int? MachineId { get; set; }
 }
 
 public class OrderCreateByPartDto: OrderCreateDto
@@ -52,10 +55,10 @@ public class OrderCreateByPartDto: OrderCreateDto
 public class OrderCreateByModelDto: OrderCreateDto
 {
     [Required]
-    public int ModelId { get; set; }
+    public int? ModelId { get; set; }
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
-    public int LotQuantity { get; set; }
+    public int? LotQuantity { get; set; }
 }
 
 public class OrderUpdateDto
@@ -75,9 +78,9 @@ public class OrderUpdateDto
     [Required]
     public DateTime Date { get; set; }
     [Required]
-    public int LineId { get; set; }
+    public int? LineId { get; set; }
     [Required]
-    public int MachineId { get; set; }
+    public int? MachineId { get; set; }
     [Required]
     [RegularExpression("^(part|model)$", ErrorMessage = "OrderType must be 'part' or 'model'.")]
     public string OrderType { get; set; } = null!;
