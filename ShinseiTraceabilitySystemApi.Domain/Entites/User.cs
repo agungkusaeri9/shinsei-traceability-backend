@@ -8,16 +8,16 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 public class User : BaseEntity<int>
 {
     [Required]
-    [MaxLength(100)]
-    public string Name { get; set; } = string.Empty;
+    [MaxLength(50)]
+    public string Name { get; set; } = null!;
 
     [Required]
     [MaxLength(50)]
-    public string Username { get; set; } = string.Empty;
+    public string Username { get; set; } = null!;
 
     [Required]
     [MaxLength(255)]
-    public string Password { get; set; } = string.Empty;
+    public string Password { get; set; } = null!;
 
     public Role? Role { get; set; }
     public int RoleId { get; set; }

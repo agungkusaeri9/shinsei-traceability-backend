@@ -11,10 +11,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     public class PartService : IPartService
     {
         private readonly IPartRepository _partRepository;
+        private readonly IModelPartRepository _modelPartRepository;
+        private readonly IOrderItemRepository _orderItemRepository;
 
-        public PartService(IPartRepository partRepository)
+        public PartService(
+            IPartRepository partRepository,
+            IModelPartRepository modelPartRepository,
+            IOrderItemRepository orderItemRepository)
         {
             _partRepository = partRepository;
+            _modelPartRepository = modelPartRepository;
+            _orderItemRepository = orderItemRepository;
         }
 
         public async Task<PaginatedList<PartDto>> GetAllAsync(PartFilter filter)
@@ -79,6 +86,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var existing = await _partRepository.GetByIdAsync(id);
             if (existing == null) throw new KeyNotFoundException("Part not found.");
+
+            if (await _modelPartRepository.ExistsAsync(x => x.PartId == id))
+                throw new InvalidOperationException("Part cannot be deleted because it is associated with one or more Models.");
+
+            if (await _orderItemRepository.ExistsAsync(x => x.PartId == id))
+                throw new InvalidOperationException("Part cannot be deleted because it is used in one or more Orders.");
+
             await _partRepository.DeleteAsync(existing);
             return true;
         }

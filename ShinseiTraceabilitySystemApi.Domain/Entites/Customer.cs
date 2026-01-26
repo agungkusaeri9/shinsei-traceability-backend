@@ -8,8 +8,8 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 public class Customer : BaseEntity<int>
 {
     [Required]
-    [MaxLength(100)]
-    public string? Name { get; set; }
+    [MaxLength(50)]
+    public string Name { get; set; } = null!;
 
     [MaxLength(20)]
     public string? Phone { get; set; }
