@@ -8,6 +8,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string Name { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public string OrderSTK { get; set; } = string.Empty;
+        public int QuantityPerUnit { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
@@ -25,6 +26,9 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         [MaxLength(30)]
         public string OrderSTK { get; set; } = string.Empty;
+
+        [Required]
+        public int QuantityPerUnit { get; set; }
     }
 
     public class PartUpdateDto
@@ -40,5 +44,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         [MaxLength(30)]
         public string OrderSTK { get; set; } = string.Empty;
+
+        [Required]
+        public int QuantityPerUnit { get; set; }
     }
 }

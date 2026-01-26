@@ -16,12 +16,29 @@ using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Text;
 
+using Serilog;
+using Serilog.Events;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Logger & Core Services
-builder.Logging.ClearProviders();
-builder.Logging.AddConsole();
-builder.Logging.AddDebug();
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Information)
+        .WriteTo.File("logs/info-.txt", rollingInterval: RollingInterval.Day))
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Warning)
+        .WriteTo.File("logs/warning-.txt", rollingInterval: RollingInterval.Day))
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Error || e.Level == LogEventLevel.Fatal)
+        .WriteTo.File("logs/error-.txt", rollingInterval: RollingInterval.Day))
+    .CreateLogger();
+
+builder.Host.UseSerilog();
 
 builder.Services.AddHttpContextAccessor();
 

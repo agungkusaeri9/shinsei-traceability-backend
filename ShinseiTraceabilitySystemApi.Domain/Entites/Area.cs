@@ -8,7 +8,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 public class Area : BaseEntity<int>
 {
     [Required]
-    [MaxLength(100)]
+    [MaxLength(50)]
     public string Name { get; set; } = null!;
 
     [MaxLength(255)]

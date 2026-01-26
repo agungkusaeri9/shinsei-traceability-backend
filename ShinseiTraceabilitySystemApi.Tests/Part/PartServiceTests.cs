@@ -11,9 +11,16 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 {
     public class PartServiceTests
     {
-        private static PartService CreateSut(Mock<IPartRepository> partRepositoryMock)
+        private static PartService CreateSut(
+            Mock<IPartRepository> partRepositoryMock,
+            Mock<IModelPartRepository>? modelPartRepoMock = null,
+            Mock<IOrderItemRepository>? orderItemRepoMock = null)
         {
-            return new PartService(partRepositoryMock.Object);
+            return new PartService(
+                partRepositoryMock.Object,
+                modelPartRepoMock?.Object ?? new Mock<IModelPartRepository>().Object,
+                orderItemRepoMock?.Object ?? new Mock<IOrderItemRepository>().Object
+            );
         }
 
         [Fact]
@@ -232,12 +239,22 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         public async Task DeleteAsync_WhenFound_DeletesAndReturnsTrue()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
-            var sut = CreateSut(partRepositoryMock);
+            var modelPartRepoMock = new Mock<IModelPartRepository>(MockBehavior.Strict);
+            var orderItemRepoMock = new Mock<IOrderItemRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock, modelPartRepoMock, orderItemRepoMock);
 
             var existing = new Part { Id = 5 };
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(5))
                 .ReturnsAsync(existing);
+
+            modelPartRepoMock
+                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<ModelPart, bool>>>()))
+                .ReturnsAsync(false);
+
+            orderItemRepoMock
+                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<OrderItem, bool>>>()))
+                .ReturnsAsync(false);
 
             partRepositoryMock
                 .Setup(r => r.DeleteAsync(existing))
@@ -247,6 +264,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             Assert.True(result);
             partRepositoryMock.VerifyAll();
+            modelPartRepoMock.VerifyAll();
+            orderItemRepoMock.VerifyAll();
         }
 
         [Fact]

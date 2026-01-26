@@ -36,8 +36,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IModelService, ModelService>();
             services.AddScoped<IMakerService, MakerService>();
             services.AddScoped<IAreaService, AreaService>();
+            services.AddScoped<IOrderService, OrderService>();
+            services.AddScoped<IOrderItemService, OrderItemService>();
             services.AddScoped<IModelPartService, ModelPartService>();
-
+            services.AddScoped<IPCBModelService, PCBModelService>();
 
 
             // --- Repository Registrations ---
@@ -48,13 +50,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ILineRepository, LineRepository>();
             services.AddScoped<IMachineRepository, MachineRepository>();
             services.AddScoped<IModelRepository, ModelRepository>();
+            services.AddScoped<IModelPartRepository, ModelPartRepository>();
             services.AddScoped<IPartRepository, PartRepository>();
             services.AddScoped<IMakerRepository, MakerRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
             services.AddScoped<IAreaRepository, AreaRepository>();
-            services.AddScoped<IModelPartRepository, ModelPartRepository>();
             services.AddScoped<IAuthRepository, AuthRepository>();
             services.AddScoped<ISubRackRepository, SubRackRepository>();
+            services.AddScoped<IOrderRepository, OrderRepository>();
+            services.AddScoped<IOrderItemRepository, OrderItemRepository>();
+            services.AddScoped<IPCBModelRepository, PCBModelRepository>();
 
             services.AddScoped<ISubRackService, SubRackService>();
 

@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories
@@ -22,6 +21,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories
 
         Task<T?> GetByAsync(Expression<Func<T, bool>> predicate, string includeProperties = "");
         Task<int> CountAsync(Expression<Func<T, bool>>? predicate = null);
+        Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate);
 
         Task<PaginatedList<T>> GetPagedAsync(
             int page = 1,
