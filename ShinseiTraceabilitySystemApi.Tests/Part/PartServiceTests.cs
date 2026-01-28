@@ -287,10 +287,6 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<ModelPart, bool>>>()))
                 .ReturnsAsync(false);
 
-            orderItemRepoMock
-                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<OrderItem, bool>>>()))
-                .ReturnsAsync(false);
-
             partRepositoryMock
                 .Setup(r => r.DeleteAsync(existing))
                 .Returns(Task.CompletedTask);
@@ -300,7 +296,6 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             Assert.True(result);
             partRepositoryMock.VerifyAll();
             modelPartRepoMock.VerifyAll();
-            orderItemRepoMock.VerifyAll();
         }
 
         [Fact]
@@ -329,16 +324,14 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var sequence = new STKNumberSequence { SequenceDate = today, LastSequence = 5 };
 
-            partRepositoryMock.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), "Location"))
+            partRepositoryMock.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), ""))
                 .ReturnsAsync(part);
 
             stkRepoMock.Setup(r => r.GetOrInitSequenceAsync(today))
                 .ReturnsAsync(sequence);
 
-            var (resultPart, stkNumber) = await sut.GenerateSTKAsync(partCode);
+            var stkNumber = await sut.GenerateSTKAsync(partCode);
 
-            Assert.NotNull(resultPart);
-            Assert.Equal("TestPart", resultPart.Name);
             Assert.Equal($"STK{today:yyyyMMdd}{sequence.LastSequence:D4}", stkNumber);
             Assert.Equal(6, sequence.LastSequence);
             

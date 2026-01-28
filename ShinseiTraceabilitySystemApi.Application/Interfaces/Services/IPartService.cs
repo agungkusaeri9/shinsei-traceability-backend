@@ -13,5 +13,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task<PartDto?> UpdateAsync(int id, PartUpdateDto dto);
         Task<bool> DeleteAsync(int id);
         Task<string> GenerateSTKAsync(string partCode);
+
+        Task<PartDto?> GetByCodeAsync(string code);
     }
 }

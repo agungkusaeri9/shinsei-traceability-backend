@@ -1,4 +1,5 @@
 using Moq;
+using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -14,7 +15,17 @@ public class ModelServiceTests
     private static ModelService CreateSut(Mock<IModelRepository> modelRepositoryMock, Mock<IPartRepository>? partRepositoryMock = null)
     {
         partRepositoryMock ??= new Mock<IPartRepository>();
-        return new ModelService(modelRepositoryMock.Object, partRepositoryMock.Object);
+        var modelPartRepoMock = new Mock<IModelPartRepository>();
+        var partBatchRepoMock = new Mock<IPartBatchRepository>();
+        var loggerMock = new Mock<ILogger<ModelService>>();
+        
+        return new ModelService(
+            modelRepositoryMock.Object, 
+            partRepositoryMock.Object, 
+            modelPartRepoMock.Object, 
+            partBatchRepoMock.Object, 
+            loggerMock.Object
+        );
     }
 
     [Fact]

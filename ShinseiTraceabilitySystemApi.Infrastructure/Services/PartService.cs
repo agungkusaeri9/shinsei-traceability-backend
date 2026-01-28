@@ -100,8 +100,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             using var tx = await _dbContext.Database.BeginTransactionAsync();
 
             var part = await _partRepository.GetByAsync(
-                x => x.Code == partCode,
-                includeProperties: "Location"
+                x => x.Code == partCode
             );
 
             if (part == null)
@@ -118,6 +117,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var stkNumber = $"STK{today:yyyyMMdd}{seq.LastSequence:D4}";
             return stkNumber;
         }
+
+        public async Task<PartDto?> GetByCodeAsync(string code)
+        {
+            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location");
+            if (entity == null) throw new KeyNotFoundException("Part not found.");
+            return entity.Adapt<PartDto>();
+        }
+
 
 
         public async Task<PartDto?> UpdateAsync(int id, PartUpdateDto dto)
