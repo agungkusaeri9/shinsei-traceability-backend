@@ -1,0 +1,24 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
+{
+    public class PartAcceptanceConfiguration : IEntityTypeConfiguration<PartAcceptance>
+    {
+        public void Configure(EntityTypeBuilder<PartAcceptance> builder)
+        {
+            // Relationship: PartAcceptance (1) -> PartBatch (1)
+            builder.HasOne(pa => pa.PartBatch)
+                .WithOne(pb => pb.PartAcceptance)
+                .HasForeignKey<PartAcceptance>(pa => pa.PartBatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Relationship: PartAcceptance (*) -> Worker (1)
+            builder.HasOne(pa => pa.Worker)
+                .WithMany() // User (Worker) might not have a collection of Acceptances explicitly defined
+                .HasForeignKey(pa => pa.WorkerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        }
+    }
+}

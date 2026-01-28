@@ -22,7 +22,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _pcbModelRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
+                filter: x => string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id)
             );
             var dtoList = data.Items.Adapt<List<PCBModelDto>>();
@@ -32,7 +32,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<List<PCBModelDto>> GetAllWithoutPagination(PCBModelFilter filter)
         {
             var data = await _pcbModelRepository.GetAllAsync(
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
+                filter: x => string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Name)
             );
             return data.Adapt<List<PCBModelDto>>();

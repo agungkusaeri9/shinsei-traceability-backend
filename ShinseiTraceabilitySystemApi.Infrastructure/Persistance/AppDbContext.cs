@@ -1,17 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
 {
     public class AppDbContext : DbContext
     {
-        public AppDbContext(DbContextOptions<AppDbContext> options)
-            : base(options)
+        public AppDbContext(DbContextOptions<AppDbContext> options): base(options)
         {
 
         }
@@ -33,6 +27,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<PCBModel> PCBModels { get; set; }
+        public DbSet<PartBatch> PartBatches { get; set; }
+        public DbSet<PartAcceptance> PartAcceptances { get; set; }
+        public DbSet<Location> Locations { get; set; }
+
+        public DbSet<STKNumberSequence> STKNumberSequences { get; set; }
+
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -13,7 +13,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
             builder
                 .HasOne(oi => oi.Part)
                 .WithMany() // Part does not have a navigation collection for OrderItems
-                .HasForeignKey(oi => oi.PartId)
+                .HasForeignKey(oi => oi.PartBatchId)
                 .OnDelete(DeleteBehavior.Restrict); 
                 // Restrict: Cannot delete a Part if it is referenced in an OrderItem
 

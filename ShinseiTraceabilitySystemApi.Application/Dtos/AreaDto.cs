@@ -8,3 +8,15 @@ public class AreaDto
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
+
+public class AreaCreateDto
+{
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+}
+
+public class AreaUpdateDto
+{
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+}

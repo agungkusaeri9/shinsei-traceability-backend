@@ -6,38 +6,38 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
+using Xunit;
 
 namespace ShinseiTraceabilitySystemApi.Tests.SubRacks;
 
 public class SubRackServiceTests
 {
-    private static SubRackService CreateSut(Mock<ISubRackRepository> subRackRepositoryMock, Mock<IRackRepository> rackRepositoryMock)
+    private static SubRackService CreateSut(Mock<ILocationRepository> locationRepositoryMock)
     {
-        return new SubRackService(subRackRepositoryMock.Object, rackRepositoryMock.Object);
+        return new SubRackService(locationRepositoryMock.Object);
     }
 
     [Fact]
     public async Task GetAllAsync_WhenRepositoryReturnsPagedData_ReturnsMappedPaginatedList()
     {
-        var subRackRepositoryMock = new Mock<ISubRackRepository>(MockBehavior.Strict);
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(subRackRepositoryMock, rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var filter = new SubRackFilter { Page = 1, Limit = 10, Search = "Sub" };
-        var entities = new List<SubRack>
+        var entities = new List<Location>
         {
-            new() { Id = 1, Name = "Sub1", RackId = 1, Rack = new Rack { Id = 1, Name = "Rack1" } },
-            new() { Id = 2, Name = "Sub2", RackId = 1, Rack = new Rack { Id = 1, Name = "Rack1" } }
+            new() { Id = 10, Name = "Sub1", ParentLocationId = 1, ParentLocation = new Location { Id = 1, Name = "Rack1", Level = "RACK" }, Level = "SUBRACK" },
+            new() { Id = 11, Name = "Sub2", ParentLocationId = 1, ParentLocation = new Location { Id = 1, Name = "Rack1", Level = "RACK" }, Level = "SUBRACK" }
         };
-        var repoResult = new PaginatedList<SubRack>(entities, page: 1, limit: 10, totalPages: 1, total: 2);
+        var repoResult = new PaginatedList<Location>(entities, page: 1, limit: 10, totalPages: 1, total: 2);
 
-        subRackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                It.IsAny<Expression<Func<SubRack, bool>>?>(),
-                It.IsAny<Func<IQueryable<SubRack>, IOrderedQueryable<SubRack>>?>(),
-                "Rack"))
+                It.IsAny<Expression<Func<Location, bool>>?>(),
+                It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
+                "ParentLocation"))
             .ReturnsAsync(repoResult);
 
         var result = await sut.GetAllAsync(filter);
@@ -46,73 +46,69 @@ public class SubRackServiceTests
         Assert.Equal(2, result.Items.Count);
         Assert.Equal("Sub1", result.Items[0].Name);
         
-        subRackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenRackNotFound_ThrowsKeyNotFoundException()
     {
-        var subRackRepositoryMock = new Mock<ISubRackRepository>(MockBehavior.Strict);
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(subRackRepositoryMock, rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new SubRackCreateDto { Name = "NewSub", RackId = 99 };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(dto.RackId))
-            .ReturnsAsync((Rack?)null);
+            .ReturnsAsync((Location?)null);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.CreateAsync(dto));
         
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenNameExists_ThrowsInvalidCastException()
     {
-        var subRackRepositoryMock = new Mock<ISubRackRepository>(MockBehavior.Strict);
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(subRackRepositoryMock, rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new SubRackCreateDto { Name = "ExistingSub", RackId = 1 };
-        var rack = new Rack { Id = 1, Name = "Rack1" };
-        var existingSub = new SubRack { Id = 1, Name = "ExistingSub", RackId = 1 };
+        var rack = new Location { Id = 1, Name = "Rack1", Level = "RACK" };
+        var existingSub = new Location { Id = 10, Name = "ExistingSub", ParentLocationId = 1, Level = "SUBRACK" };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(dto.RackId))
             .ReturnsAsync(rack);
 
-        subRackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<SubRack, bool>>>(), ""))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), ""))
             .ReturnsAsync(existingSub);
 
         await Assert.ThrowsAsync<InvalidCastException>(() => sut.CreateAsync(dto));
         
-        rackRepositoryMock.VerifyAll();
-        subRackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenValid_ReturnsDto()
     {
-        var subRackRepositoryMock = new Mock<ISubRackRepository>(MockBehavior.Strict);
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(subRackRepositoryMock, rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new SubRackCreateDto { Name = "NewSub", RackId = 1 };
-        var rack = new Rack { Id = 1, Name = "Rack1" };
-        var newSub = new SubRack { Id = 10, Name = "NewSub", RackId = 1 };
+        var rack = new Location { Id = 1, Name = "Rack1", Level = "RACK" };
+        var newSub = new Location { Id = 10, Name = "NewSub", ParentLocationId = 1, Level = "SUBRACK" };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(dto.RackId))
             .ReturnsAsync(rack);
 
-        subRackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<SubRack, bool>>>(), ""))
-            .ReturnsAsync((SubRack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), ""))
+            .ReturnsAsync((Location?)null);
 
-        subRackRepositoryMock
-            .Setup(r => r.AddAsync(It.IsAny<SubRack>()))
+        locationRepositoryMock
+            .Setup(r => r.AddAsync(It.IsAny<Location>()))
             .ReturnsAsync(newSub);
 
         var result = await sut.CreateAsync(dto);
@@ -121,7 +117,6 @@ public class SubRackServiceTests
         Assert.Equal("NewSub", result.Name);
         Assert.Equal(10, result.Id);
         
-        rackRepositoryMock.VerifyAll();
-        subRackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 }

@@ -129,23 +129,23 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
 
             var entity = dto.Adapt<Order>();
-            entity.OrderType = "part";
+            entity.OrderType = "PART";
 
             var partMap = existingParts.ToDictionary(x => x.Id);
             
             foreach (var item in entity.OrderItems)
             {
-                if (!partMap.TryGetValue(item.PartId, out var part))
-                    throw new InvalidOperationException($"Part not found: {item.PartId}");
+                if (!partMap.TryGetValue(item.PartBatchId, out var part))
+                    throw new InvalidOperationException($"Part not found: {item.PartBatchId}");
 
-                if (part.QuantityPerUnit <= 0)
-                    throw new InvalidOperationException(
-                        $"Invalid QuantityPerUnit for Part {part.Id}"
-                    );
+                // if (part.QuantityPerUnit <= 0)
+                //     throw new InvalidOperationException(
+                //         $"Invalid QuantityPerUnit for Part {part.Id}"
+                //     );
 
-                item.LotQuantity = (int)Math.Ceiling(
-                    (double)item.Quantity / part.QuantityPerUnit
-                );
+                // item.LotQuantity = (int)Math.Ceiling(
+                //     (double)item.Quantity / part.QuantityPerUnit
+                // );
             }
 
             var result = await _orderRepository.AddAsync(entity);
@@ -168,7 +168,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
 
             var entity = dto.Adapt<Order>();
-            entity.OrderType = "model";
+            entity.OrderType = "MODEL";
             entity.OrderItems = new List<OrderItem>();
 
             foreach (var modelPart in modelParts)
@@ -176,17 +176,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var part = modelPart.Part;
                 if (part == null) continue; // Should not happen if data integrity is maintained
 
-                if (part.QuantityPerUnit <= 0)
-                    throw new InvalidOperationException(
-                        $"Invalid QuantityPerUnit for Part {part.Id}"
-                    );
+                // if (part.QuantityPerUnit <= 0)
+                //     throw new InvalidOperationException(
+                //         $"Invalid QuantityPerUnit for Part {part.Id}"
+                //     );
 
-                var totalQuantity = dto.LotQuantity * modelPart.Quantity;
-                var lotQuantity = (int)Math.Ceiling((double)totalQuantity / part.QuantityPerUnit);
+                if (dto.LotQuantity == null) throw new InvalidOperationException("LotQuantity is required.");
+                var totalQuantity = dto.LotQuantity.Value * modelPart.Quantity;
+                // var lotQuantity = (int)Math.Ceiling((double)totalQuantity / part.QuantityPerUnit);
+                var lotQuantity = (int)Math.Ceiling((double)totalQuantity / modelPart.Quantity);
 
                 var orderItem = new OrderItem
                 {
-                    PartId = part.Id,
+                    PartBatchId = part.Id,
                     Quantity = (int)totalQuantity,
                     LotQuantity = lotQuantity
                 };

@@ -7,6 +7,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Middlewares;
@@ -159,12 +160,12 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 
 // 9. Mapster Configurations
+LocationMappingConfig.Register();
 
 
 var app = builder.Build();
 
 // --- MIDDLEWARE PIPELINE ---
-
 app.UseMiddleware<ErrorHandlingMiddleware>();
 DebugHelper.Init(app.Services.GetRequiredService<ILoggerFactory>());
 

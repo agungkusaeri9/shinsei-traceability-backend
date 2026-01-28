@@ -1,4 +1,5 @@
 using Mapster;
+using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -13,11 +14,18 @@ public class ModelService : IModelService
 {
     private readonly IModelRepository _modelRepo;
     private readonly IPartRepository _partRepo;
+    private readonly IModelPartRepository _modelPartRepo;
+    private readonly IPartBatchRepository _partBatchRepo;
 
-    public ModelService(IModelRepository modelRepo, IPartRepository partRepo)
+    private readonly ILogger<ModelService> _logger;
+
+    public ModelService(IModelRepository modelRepo, IPartRepository partRepo, IModelPartRepository modelPartRepository, IPartBatchRepository partBatchRepo, ILogger<ModelService> logger)
     {
         _modelRepo = modelRepo;
         _partRepo = partRepo;
+        _modelPartRepo = modelPartRepository;
+        _partBatchRepo = partBatchRepo;
+        _logger = logger;
     }
 
     public async Task<PaginatedList<ModelDto>> GetAllAsync(ModelFilter filter)
@@ -203,14 +211,18 @@ public class ModelService : IModelService
     }
 
     public async Task<List<ModelDto>> GetAllWithoutPagination(ModelFilter filter)
-        {
-            var data = await _modelRepo.GetAllAsync(
-                filter: x => string.IsNullOrEmpty(filter.Search) ||
-                             x.Name.Contains(filter.Search) ||
-                             (x.Description != null && x.Description.Contains(filter.Search)),
-                orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "ModelParts.Part"
-            );
-            return data.Adapt<List<ModelDto>>();
-        }
+    {
+        var data = await _modelRepo.GetAllAsync(
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                            x.Name.Contains(filter.Search) ||
+                            (x.Description != null && x.Description.Contains(filter.Search)),
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "ModelParts.Part"
+        );
+        return data.Adapt<List<ModelDto>>();
+    }
+
+
+    
+
 }

@@ -97,7 +97,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 null, "", false))
                 .ReturnsAsync(new List<Part> { new Part { Id = 1, QuantityPerUnit = 1 } }); // Set QuantityPerUnit to avoid div by zero
 
-            mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(x => x.OrderNumber == "ORD1" && x.OrderType == "part")))
+            mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(x => x.OrderNumber == "ORD1" && x.OrderType == "PART")))
                 .ReturnsAsync((Order o) => { o.Id = 1; return o; });
 
             var result = await sut.CreateByPartAsync(dto);

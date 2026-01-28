@@ -1,0 +1,164 @@
+using Mapster;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
+using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Domain.Common;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
+
+public class PartBatchService : IPartBatchService
+{
+    private readonly IPartBatchRepository _repository;
+    private readonly IPartRepository _partRepository;
+    private readonly IModelPartRepository _modelPartRepository;
+
+
+
+    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IModelPartRepository modelPartRepository)
+    {
+        _repository = repository;
+        _partRepository = partRepository;
+        _modelPartRepository = modelPartRepository; 
+    }
+
+    public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
+    {
+        var data = await _repository.GetPagedAsync(
+            filter.Page,
+            filter.Limit,
+            filter: x => string.IsNullOrEmpty(filter.Search) || x.StkNumber.Contains(filter.Search),
+            orderBy: q => q.OrderByDescending(x => x.Id)
+        );
+        var dtoList = data.Items.Adapt<List<PartBatchDto>>();
+        return new PaginatedList<PartBatchDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+    }
+
+    public async Task<List<PartBatchDto>> GetAllWithoutPagination(PartBatchFilter filter)
+    {
+        var data = await _repository.GetAllAsync(
+            filter: x => string.IsNullOrEmpty(filter.Search) || x.StkNumber.Contains(filter.Search),
+            orderBy: q => q.OrderByDescending(x => x.Id)
+        );
+        return data.Adapt<List<PartBatchDto>>();
+    }
+
+    public async Task<PartBatchDto> GetByIdAsync(int id)
+    {
+        var entity = await _repository.GetByIdAsync(id);
+        if (entity == null) throw new KeyNotFoundException("PartBatch not found.");
+        return entity.Adapt<PartBatchDto>();
+    }
+
+    public async Task<PartBatchDto> CreateAsync(PartBatchCreateDto dto)
+    {
+        var part = await _partRepository.GetByIdAsync(dto.PartId);
+        if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
+
+        var entity = dto.Adapt<PartBatch>();
+        var check = await _repository.GetByAsync(x => x.StkNumber == entity.StkNumber);
+        if (check != null) throw new InvalidCastException("PartBatch with this STKNumber already exists.");
+
+        var saved = await _repository.AddAsync(entity);
+        return saved.Adapt<PartBatchDto>();
+    }
+
+    public async Task<PartBatchDto?> UpdateAsync(int id, PartBatchUpdateDto dto)
+    {
+        var existing = await _repository.GetByIdAsync(id);
+        if (existing == null) throw new KeyNotFoundException("PartBatch not found.");
+
+        var part = await _partRepository.GetByIdAsync(dto.PartId);
+        if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
+
+        var duplicate = await _repository.GetByAsync(x => x.StkNumber == dto.StkNumber && x.Id != id);
+        if (duplicate != null) throw new InvalidOperationException("PartBatch with this STKNumber already exists.");
+
+        dto.Adapt(existing);
+        existing.UpdatedAt = DateTime.UtcNow;
+        var updated = await _repository.UpdateAsync(existing);
+        return updated.Adapt<PartBatchDto>();
+    }
+
+    public async Task<bool> DeleteAsync(int id)
+    {
+        var entity = await _repository.GetByIdAsync(id);
+        if (entity == null) throw new KeyNotFoundException("PartBatch not found.");
+
+        await _repository.DeleteAsync(entity);
+        return true;
+    }
+
+    public async Task<List<PartBatchDto>> GetAllPartBatchesByModelLotQuantity(
+    int modelId,
+    int quantity)
+    {
+        if (quantity <= 0)
+            throw new ArgumentException("Quantity must be greater than zero.");
+
+        // 1. Ambil kebutuhan part per model
+        var modelParts = await _modelPartRepository.GetAllAsync(
+            filter: x => x.ModelId == modelId,
+            orderBy: q => q.OrderBy(x => x.Id)
+        );
+
+        if (!modelParts.Any())
+            throw new KeyNotFoundException(
+                $"Model with ID {modelId} does not have any parts."
+            );
+
+        // 2. Hitung total kebutuhan per PartId
+        var requiredMap = modelParts.ToDictionary(
+            x => x.PartId,
+            x => x.Quantity * quantity
+        );
+
+        var partIds = requiredMap.Keys.ToList();
+
+        // 3. Ambil batch part yang available
+        var partBatches = await _repository.GetAllAsync(
+            filter: x =>
+                partIds.Contains(x.PartId) &&
+                x.Status == "Available",
+            orderBy: q => q.OrderBy(x => x.StkNumber)
+        );
+
+        if (!partBatches.Any())
+            throw new InvalidOperationException(
+                $"Model with ID {modelId} does not have any available part batches."
+            );
+
+        // 4. Siapkan penampung hasil
+        var collectedMap = partIds.ToDictionary(id => id, _ => 0);
+        var selectedPartBatches = new List<PartBatch>();
+
+        // 5. Pilih batch sampai kebutuhan terpenuhi
+        foreach (var batch in partBatches)
+        {
+            if (!requiredMap.ContainsKey(batch.PartId))
+                continue;
+
+            if (collectedMap[batch.PartId] >= requiredMap[batch.PartId])
+                continue;
+
+            collectedMap[batch.PartId] += batch.Quantity;
+            selectedPartBatches.Add(batch);
+        }
+
+        // 6. Validasi stok mencukupi
+        var notEnoughPartIds = requiredMap
+            .Where(x => collectedMap[x.Key] < x.Value)
+            .Select(x => x.Key)
+            .ToList();
+
+        if (notEnoughPartIds.Any())
+            throw new InvalidOperationException(
+                $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
+            );
+
+        return selectedPartBatches.Adapt<List<PartBatchDto>>();
+    }
+
+}

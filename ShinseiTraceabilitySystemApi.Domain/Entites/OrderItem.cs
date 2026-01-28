@@ -11,9 +11,9 @@ public class OrderItem : BaseEntity<int>
     [ForeignKey("OrderId")]
     public Order? Order { get; set; }
 
-    public int PartId { get; set; }
-    [ForeignKey("PartId")]
-    public Part? Part { get; set; }
+    public int PartBatchId { get; set; }
+    [ForeignKey("PartBatchId")]
+    public PartBatch? Part { get; set; }
 
     public int Quantity { get; set; }
 

@@ -82,6 +82,6 @@ public class OrderUpdateDto
     [Required]
     public int? MachineId { get; set; }
     [Required]
-    [RegularExpression("^(part|model)$", ErrorMessage = "OrderType must be 'part' or 'model'.")]
+    [RegularExpression("^(PART|MODEL)$", ErrorMessage = "OrderType must be 'part' or 'model'.")]
     public string OrderType { get; set; } = null!;
 }

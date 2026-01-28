@@ -23,7 +23,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter.Page,
                 filter.Limit,
                 filter: x => (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                             (!filter.PartId.HasValue || x.PartId == filter.PartId),
+                             (!filter.PartBatchId.HasValue || x.PartBatchId == filter.PartBatchId),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Order,Part"
             );
@@ -35,7 +35,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var data = await _orderItemRepository.GetAllAsync(
                 filter: x => (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                             (!filter.PartId.HasValue || x.PartId == filter.PartId),
+                             (!filter.PartBatchId.HasValue || x.PartBatchId == filter.PartBatchId),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Order,Part"
             );

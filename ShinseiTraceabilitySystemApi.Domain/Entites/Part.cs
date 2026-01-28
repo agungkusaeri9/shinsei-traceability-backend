@@ -14,13 +14,12 @@ public class Part : BaseEntity<int>
     [Required]
     [MaxLength(30)]
     public string Code { get; set; } = null!;
-
-    [Required]
-    [MaxLength(30)]
-    public string OrderSTK { get; set; } = null!;
-
-    [Required]
-    public int QuantityPerUnit { get; set; }
+    
+    public int? LocationId { get; set; }
+    [ForeignKey("LocationId")]
+    public Location? Location { get; set; }
 
     public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
+
+    public virtual ICollection<PartBatch> PartBatches { get; set; } = new List<PartBatch>();
 }

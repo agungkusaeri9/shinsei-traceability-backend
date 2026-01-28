@@ -1,0 +1,31 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+using ShinseiTraceabilitySystemApi.Domain.Common;
+
+namespace ShinseiTraceabilitySystemApi.Domain.Entites;
+
+[Table("locations")]
+public class Location : BaseEntity<int>
+{
+    [Required]
+    [MaxLength(50)]
+    public string Name { get; set; } = null!;
+
+    [MaxLength(255)]
+    public string? Description { get; set; }
+
+    [MaxLength(20)]
+    public string? Level { get; set; }
+
+    public int? ParentLocationId { get; set; }
+
+    [ForeignKey(nameof(ParentLocationId))]
+    [JsonIgnore]
+    public Location? ParentLocation { get; set; }
+
+    public Part? Part { get; set; }
+
+    public ICollection<Location> ChildLocations { get; set; } = new List<Location>();
+}
+

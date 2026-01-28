@@ -11,7 +11,7 @@ public class Order : BaseEntity<int>
     [MaxLength(50)]
     public string PONumber { get; set; } = null!;
 
-    public int CustomerId { get; set; }
+    public int? CustomerId { get; set; }
     [ForeignKey("CustomerId")]
     public Customer? Customer { get; set; }
 
@@ -20,8 +20,12 @@ public class Order : BaseEntity<int>
     public Model? Model { get; set; }
 
     public int? PCBModelId { get; set; }
+    
     [ForeignKey("PCBModelId")]
     public PCBModel? PCBModel { get; set; }
+
+    [Required]
+    public char PCBModelFace { get; set; }
 
     [Required]
     [MaxLength(50)]
@@ -34,11 +38,11 @@ public class Order : BaseEntity<int>
 
     public DateTime Date { get; set; }
 
-    public int LineId { get; set; }
+    public int? LineId { get; set; }
     [ForeignKey("LineId")]
     public Line? Line { get; set; }
 
-    public int MachineId { get; set; }
+    public int? MachineId { get; set; }
     [ForeignKey("MachineId")]
     public Machine? Machine { get; set; }
 
