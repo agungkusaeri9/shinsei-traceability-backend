@@ -15,13 +15,16 @@ public class PartBatchService : IPartBatchService
     private readonly IPartRepository _partRepository;
     private readonly IModelPartRepository _modelPartRepository;
 
+    private readonly IModelRepository _modelRepository;
 
 
-    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IModelPartRepository modelPartRepository)
+
+    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IModelPartRepository modelPartRepository, IModelRepository modelRepository)
     {
         _repository = repository;
         _partRepository = partRepository;
         _modelPartRepository = modelPartRepository; 
+        _modelRepository = modelRepository;
     }
 
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
@@ -91,10 +94,13 @@ public class PartBatchService : IPartBatchService
         return true;
     }
 
-    public async Task<List<PartBatchDto>> GetAllPartBatchesByModelLotQuantity(
+    public async Task<List<SelectedPartBatchDto>> GetAllPartBatchesByModelLotQuantity(
     int modelId,
     int quantity)
     {
+        var model = await _modelRepository.GetByIdAsync(modelId);
+        if (model == null) throw new KeyNotFoundException($"Model with ID {modelId} not found.");
+
         if (quantity <= 0)
             throw new ArgumentException("Quantity must be greater than zero.");
 
@@ -106,7 +112,7 @@ public class PartBatchService : IPartBatchService
 
         if (!modelParts.Any())
             throw new KeyNotFoundException(
-                $"Model with ID {modelId} does not have any parts."
+                $"Model {model.Name} with ID {modelId} does not have any parts."
             );
 
         // 2. Hitung total kebutuhan per PartId
@@ -121,9 +127,13 @@ public class PartBatchService : IPartBatchService
         var partBatches = await _repository.GetAllAsync(
             filter: x =>
                 partIds.Contains(x.PartId) &&
-                x.Status == "Available",
-            orderBy: q => q.OrderBy(x => x.StkNumber)
+                x.Status == "AVAILABLE" &&
+                x.ExpiredDate >= DateTime.UtcNow,
+            orderBy: q => q
+                .OrderBy(x => x.ExpiredDate)
+                .ThenBy(x => x.StkNumber)
         );
+
 
         if (!partBatches.Any())
             throw new InvalidOperationException(
@@ -155,10 +165,21 @@ public class PartBatchService : IPartBatchService
 
         if (notEnoughPartIds.Any())
             throw new InvalidOperationException(
-                $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
+                $"Model {model.Name} with ID {modelId} does not have enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
             );
 
-        return selectedPartBatches.Adapt<List<PartBatchDto>>();
+        var formattedResult = selectedPartBatches.Select(batch => new SelectedPartBatchDto
+        {
+            Id = batch.Id,
+            ModelName = model.Name,
+            PartNumber = batch.Part?.Code ?? "Unknown",
+            StkNumber = batch.StkNumber,
+            Quantity = batch.Quantity,
+            Status = batch.Status,
+            ReceivedDate = batch.ReceivedDate
+        }).ToList();
+
+        return formattedResult;
     }
 
 }

@@ -6,6 +6,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
@@ -19,7 +20,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPartRepository _partRepository;
         private readonly IModelPartRepository _modelPartRepository;
         private readonly IPCBModelRepository _pcbModelRepository;
+        private readonly IPartBatchRepository _partBatchRepository;
         private readonly ILogger<OrderService> _logger;
+        private readonly AppDbContext _dbContext;
 
 
         public OrderService(
@@ -31,7 +34,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPartRepository partRepository,
             IModelPartRepository modelPartRepository,
             IPCBModelRepository pcbModelRepository,
-            ILogger<OrderService> logger)   
+            IPartBatchRepository partBatchRepository,
+            ILogger<OrderService> logger,
+            AppDbContext dbContext)   
         {
             _orderRepository = orderRepository;
             _lineRepository = lineRepository;
@@ -41,7 +46,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _partRepository = partRepository;
             _modelPartRepository = modelPartRepository;
             _pcbModelRepository = pcbModelRepository;
+            _partBatchRepository = partBatchRepository;
             _logger = logger;
+            _dbContext = dbContext;
         }
 
         public async Task<PaginatedList<OrderDto>> GetAllAsync(OrderFilter filter)
@@ -108,44 +115,39 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (dto.OrderItems == null || dto.OrderItems.Count == 0)
                 throw new InvalidOperationException("Order must have at least one OrderItem.");
 
-            var partIds = dto.OrderItems
-                .Select(x => x.PartId)
+            var partBatchIds = dto.OrderItems
+                .Select(x => x.PartBatchId)
                 .Distinct()
                 .ToList();
 
-            var existingParts = await _partRepository.GetAllAsync(x => partIds.Contains(x.Id));
-            var existingPartIds = existingParts.Select(x => x.Id).ToHashSet();
+            var existingPartBatches = await _partBatchRepository.GetAllAsync(x => partBatchIds.Contains(x.Id));
+            var existingPartBatchIds = existingPartBatches.Select(x => x.Id).ToHashSet();
 
-            var missingPartIds = partIds
-                .Where(id => !existingPartIds.Contains(id))
+            var missingPartBatchIds = partBatchIds
+                .Where(id => !existingPartBatchIds.Contains(id))
                 .ToList();
 
-            if (missingPartIds.Any())
+            if (missingPartBatchIds.Any())
             {
-                _logger.LogError("CreateByPartAsync failed. Missing parts: {MissingParts}", string.Join(", ", missingPartIds));
+                _logger.LogError("CreateByPartAsync failed. Missing part batches: {MissingPartBatches}", string.Join(", ", missingPartBatchIds));
                 throw new InvalidOperationException(
-                    $"Part not found: {string.Join(", ", missingPartIds)}"
+                    $"Part batch not found: {string.Join(", ", missingPartBatchIds)}"
                 );
             }
 
             var entity = dto.Adapt<Order>();
             entity.OrderType = "PART";
 
-            var partMap = existingParts.ToDictionary(x => x.Id);
+            // Manually map PartId from DTO to PartBatchId in Entity for OrderItems
+            // This assumes dto.OrderItems and entity.OrderItems are in the same order
+            var partMap = existingPartBatches.ToDictionary(x => x.Id);
             
             foreach (var item in entity.OrderItems)
             {
                 if (!partMap.TryGetValue(item.PartBatchId, out var part))
                     throw new InvalidOperationException($"Part not found: {item.PartBatchId}");
 
-                // if (part.QuantityPerUnit <= 0)
-                //     throw new InvalidOperationException(
-                //         $"Invalid QuantityPerUnit for Part {part.Id}"
-                //     );
-
-                // item.LotQuantity = (int)Math.Ceiling(
-                //     (double)item.Quantity / part.QuantityPerUnit
-                // );
+                item.Quantity = part.Quantity;
             }
 
             var result = await _orderRepository.AddAsync(entity);
@@ -156,48 +158,108 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             await ValidateOrder(dto);
 
-             if (!await _modelRepository.ExistsAsync(x => x.Id == dto.ModelId))
-                throw new InvalidOperationException("Model not found.");
+            var model = await _modelRepository.GetByAsync(x => x.Id == dto.ModelId);
 
-            var modelParts = await _modelPartRepository.GetAllAsync(filter: x => x.ModelId == dto.ModelId, includeProperties: "Part");
+            if (model == null)
+                throw new InvalidOperationException($"Model with ID {dto.ModelId} not found.");
 
-            if (modelParts == null || !modelParts.Any())
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            try
             {
-                _logger.LogError("CreateByModelAsync failed. Model {ModelId} has no parts.", dto.ModelId);
-                throw new InvalidOperationException("Model has no parts.");
-            }
+                // 1. Ambil kebutuhan part per model
+                var modelParts = await _modelPartRepository.GetAllAsync(
+                    filter: x => x.ModelId == dto.ModelId,
+                    orderBy: q => q.OrderBy(x => x.Id),
+                    trackChanges: false
+                );
 
-            var entity = dto.Adapt<Order>();
-            entity.OrderType = "MODEL";
-            entity.OrderItems = new List<OrderItem>();
+                if (!modelParts.Any())
+                    throw new KeyNotFoundException(
+                        $"Model with ID {dto.ModelId} does not have any parts."
+                    );
 
-            foreach (var modelPart in modelParts)
-            {
-                var part = modelPart.Part;
-                if (part == null) continue; // Should not happen if data integrity is maintained
+                // 2. Hitung total kebutuhan per part
+                var requiredMap = modelParts.ToDictionary(
+                    x => x.PartId,
+                    x => x.Quantity * dto.LotQuantity
+                );
 
-                // if (part.QuantityPerUnit <= 0)
-                //     throw new InvalidOperationException(
-                //         $"Invalid QuantityPerUnit for Part {part.Id}"
-                //     );
+                var partIds = requiredMap.Keys.ToList();
 
-                if (dto.LotQuantity == null) throw new InvalidOperationException("LotQuantity is required.");
-                var totalQuantity = dto.LotQuantity.Value * modelPart.Quantity;
-                // var lotQuantity = (int)Math.Ceiling((double)totalQuantity / part.QuantityPerUnit);
-                var lotQuantity = (int)Math.Ceiling((double)totalQuantity / modelPart.Quantity);
+                // 3. Ambil batch part yang available (FIFO)
+                var partBatches = await _partBatchRepository.GetAllAsync(
+                    filter: x =>
+                        partIds.Contains(x.PartId) &&
+                        x.Status == "AVAILABLE",
+                    orderBy: q => q.OrderBy(x => x.StkNumber),
+                    trackChanges: true // WAJIB true karena akan di-update
+                );
 
-                var orderItem = new OrderItem
+                if (!partBatches.Any())
+                    throw new InvalidOperationException(
+                        $"Model with ID {dto.ModelId} does not have any available part batches."
+                    );
+
+                // 4. Penampung hasil
+                var collectedMap = partIds.ToDictionary(id => id, _ => 0);
+                var selectedPartBatches = new List<PartBatch>();
+
+                // 5. Seleksi batch + reservasi stok
+                foreach (var batch in partBatches)
                 {
-                    PartBatchId = part.Id,
-                    Quantity = (int)totalQuantity,
-                    LotQuantity = lotQuantity
-                };
+                    if (!requiredMap.ContainsKey(batch.PartId))
+                        continue;
 
-                entity.OrderItems.Add(orderItem);
+                    if (collectedMap[batch.PartId] >= requiredMap[batch.PartId])
+                        continue;
+
+                    collectedMap[batch.PartId] += batch.Quantity;
+
+                    // Contoh: langsung reserve batch
+                    batch.Status = "RESERVED";
+                    batch.UpdatedAt = DateTime.UtcNow;
+
+                    selectedPartBatches.Add(batch);
+                }
+
+                // 6. Validasi stok cukup
+                var notEnoughPartIds = requiredMap
+                    .Where(x => collectedMap[x.Key] < x.Value)
+                    .Select(x => x.Key)
+                    .ToList();
+
+                if (notEnoughPartIds.Any())
+                    throw new InvalidOperationException(
+                        $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
+                    );
+
+                // 7. Buat Order
+                var order = dto.Adapt<Order>();
+                order.OrderType = "MODEL";
+                order.OrderItems = new List<OrderItem>();
+
+                foreach (var batch in selectedPartBatches)
+                {
+                    order.OrderItems.Add(new OrderItem
+                    {
+                        PartBatchId = batch.Id,
+                        Quantity = batch.Quantity
+                    });
+                }
+
+                await _orderRepository.AddAsync(order);
+                await _dbContext.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return order.Adapt<OrderDto>();
             }
-
-            var result = await _orderRepository.AddAsync(entity);
-            return result.Adapt<OrderDto>();
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "CreateByModelAsync failed for ModelId: {ModelId}", dto.ModelId);
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
 
         public async Task<OrderDto> GetByIdAsync(int id)

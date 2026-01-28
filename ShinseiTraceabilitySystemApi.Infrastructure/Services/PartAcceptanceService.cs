@@ -100,7 +100,7 @@ public class PartAcceptanceService : IPartAcceptanceService
                 Quantity = dto.Quantity,
                 ExpiredDate = dto.ExpiredDate,
                 ReceivedDate = DateTime.UtcNow,
-                Status = "Available"
+                Status = "AVAILABLE"
             };
 
             var savedEntityPartBatch = await _partBatchRepository.AddAsync(entityPartBatch);
@@ -146,7 +146,7 @@ public class PartAcceptanceService : IPartAcceptanceService
             var partBatch = await _partBatchRepository.GetByAsync(x => x.Id == existing.PartBatchId);
             if (partBatch == null) throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} not found.");
 
-            // if (partBatch.Status != "Available") throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} is not available.");
+            // if (partBatch.Status != "AVAILABLE") throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} is not available.");
             
 
             // Update PartAcceptance properties
@@ -163,15 +163,15 @@ public class PartAcceptanceService : IPartAcceptanceService
             partBatch.SupplierId = dto.SupplierId ?? partBatch.SupplierId;
             partBatch.Quantity = dto.Quantity;
             partBatch.ExpiredDate = dto.ExpiredDate;
-            if (partBatch.ExpiredDate != dto.ExpiredDate && partBatch.Status != "Used")
+            if (partBatch.ExpiredDate != dto.ExpiredDate && partBatch.Status != "USED")
             {
                 if (partBatch.ExpiredDate <= DateTime.UtcNow)
                 {
-                    partBatch.Status = "Expired";
+                    partBatch.Status = "EXPIRED";
                 }
                 else
                 {
-                    partBatch.Status = "Available";
+                    partBatch.Status = "AVAILABLE";
                 }
             }
             

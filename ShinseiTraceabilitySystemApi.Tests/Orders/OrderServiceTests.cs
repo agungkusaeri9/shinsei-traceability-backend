@@ -6,6 +6,9 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Linq.Expressions;
 using Xunit;
 
@@ -22,8 +25,19 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             Mock<IPartRepository>? partRepo = null,
             Mock<IModelPartRepository>? modelPartRepo = null,
             Mock<IPCBModelRepository>? pcbModelRepo = null,
-            Mock<ILogger<OrderService>>? loggerMock = null)
+            Mock<IPartBatchRepository>? partBatchRepo = null,
+            Mock<ILogger<OrderService>>? loggerMock = null,
+            AppDbContext? dbContext = null)
         {
+            if (dbContext == null)
+            {
+                var options = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                    .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+                    .Options;
+                dbContext = new AppDbContext(options);
+            }
+
             return new OrderService(
                 orderRepo.Object,
                 lineRepo?.Object ?? new Mock<ILineRepository>().Object,
@@ -33,7 +47,9 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 partRepo?.Object ?? new Mock<IPartRepository>().Object,
                 modelPartRepo?.Object ?? new Mock<IModelPartRepository>().Object,
                 pcbModelRepo?.Object ?? new Mock<IPCBModelRepository>().Object,
-                loggerMock?.Object ?? new Mock<ILogger<OrderService>>().Object
+                partBatchRepo?.Object ?? new Mock<IPartBatchRepository>().Object,
+                loggerMock?.Object ?? new Mock<ILogger<OrderService>>().Object,
+                dbContext
             );
         }
 
@@ -66,11 +82,11 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
             var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
             var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
-            var mockPartRepo = new Mock<IPartRepository>(MockBehavior.Strict);
+            var mockPartBatchRepo = new Mock<IPartBatchRepository>(MockBehavior.Strict);
             var mockPcbModelRepo = new Mock<IPCBModelRepository>(MockBehavior.Strict);
             var mockLogger = new Mock<ILogger<OrderService>>();
 
-            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, mockPartRepo, null, mockPcbModelRepo, mockLogger);
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, null, null, mockPcbModelRepo, mockPartBatchRepo, mockLogger);
             
             var dto = new OrderCreateByPartDto 
             { 
@@ -80,7 +96,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 MachineId = 1,
                 CustomerId = 1,
                 PCBModelId = 1,
-                OrderItems = new List<OrderItemCreateDto> { new OrderItemCreateDto { PartId = 1, Quantity = 10 } }
+                OrderItems = new List<OrderItemCreateDto> { new OrderItemCreateDto { PartBatchId = 1 } }
             };
 
             // Setup existence checks
@@ -92,10 +108,10 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
             mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
             
-            mockPartRepo.Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<Part, bool>>>(),
+            mockPartBatchRepo.Setup(r => r.GetAllAsync(
+                It.IsAny<Expression<Func<PartBatch, bool>>>(),
                 null, "", false))
-                .ReturnsAsync(new List<Part> { new Part { Id = 1 } }); // Set QuantityPerUnit to avoid div by zero
+                .ReturnsAsync(new List<PartBatch> { new PartBatch { Id = 1, Quantity = 100 } });
 
             mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(x => x.OrderNumber == "ORD1" && x.OrderType == "PART")))
                 .ReturnsAsync((Order o) => { o.Id = 1; return o; });
@@ -106,7 +122,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockLineRepo.VerifyAll();
             mockMachineRepo.VerifyAll();
             mockCustomerRepo.VerifyAll();
-            mockPartRepo.VerifyAll();
+            mockPartBatchRepo.VerifyAll();
         }
 
         [Fact]
@@ -144,11 +160,11 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
             var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
             var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
-            var mockPartRepo = new Mock<IPartRepository>(MockBehavior.Strict);
+            var mockPartBatchRepo = new Mock<IPartBatchRepository>(MockBehavior.Strict);
             var mockPcbModelRepo = new Mock<IPCBModelRepository>(MockBehavior.Strict);
             var mockLogger = new Mock<ILogger<OrderService>>();
 
-            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, mockPartRepo, null, mockPcbModelRepo, mockLogger);
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, null, null, null, mockPcbModelRepo, mockPartBatchRepo, mockLogger);
             
             var dto = new OrderCreateByPartDto 
             { 
@@ -157,7 +173,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 MachineId = 1,
                 CustomerId = 1,
                 PCBModelId = 1,
-                OrderItems = new List<OrderItemCreateDto> { new OrderItemCreateDto { PartId = 999, Quantity = 10 } }
+                OrderItems = new List<OrderItemCreateDto> { new OrderItemCreateDto { PartBatchId = 999 } }
             };
 
             mockOrderRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>())).ReturnsAsync(false);
@@ -167,8 +183,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
             
             // Return empty list to simulate missing part
-            mockPartRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<Part, bool>>>(), null, "", false))
-                .ReturnsAsync(new List<Part>());
+            mockPartBatchRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<PartBatch, bool>>>(), null, "", false))
+                .ReturnsAsync(new List<PartBatch>());
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByPartAsync(dto));
 
@@ -177,7 +193,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 x => x.Log(
                     LogLevel.Error,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByPartAsync failed. Missing parts")),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByPartAsync failed. Missing part batches")),
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
@@ -195,7 +211,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             var mockPcbModelRepo = new Mock<IPCBModelRepository>(MockBehavior.Strict);
             var mockLogger = new Mock<ILogger<OrderService>>();
 
-            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, mockModelRepo, null, mockModelPartRepo, mockPcbModelRepo, mockLogger);
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, mockModelRepo, null, mockModelPartRepo, mockPcbModelRepo, null, mockLogger);
             
             var dto = new OrderCreateByModelDto 
             { 
@@ -213,13 +229,13 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockMachineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Machine, bool>>>())).ReturnsAsync(true);
             mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
             mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
-            mockModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Model, bool>>>())).ReturnsAsync(true);
+            mockModelRepo.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "")).ReturnsAsync(new Model { Id = 1 });
             
             // Return empty list to simulate model having no parts
-            mockModelPartRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<ModelPart, bool>>>(), null, "Part", false))
+            mockModelPartRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<ModelPart, bool>>>(), It.IsAny<Func<IQueryable<ModelPart>, IOrderedQueryable<ModelPart>>>(), "", false))
                 .ReturnsAsync(new List<ModelPart>());
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByModelAsync(dto));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.CreateByModelAsync(dto));
 
             // Verify LogError was called
             mockLogger.Verify(

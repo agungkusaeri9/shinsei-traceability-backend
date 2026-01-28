@@ -16,6 +16,4 @@ public class OrderItem : BaseEntity<int>
     public PartBatch? Part { get; set; }
 
     public int Quantity { get; set; }
-
-    public int LotQuantity { get; set; }
 }

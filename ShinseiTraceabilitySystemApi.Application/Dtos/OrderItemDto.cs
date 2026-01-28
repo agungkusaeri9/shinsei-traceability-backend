@@ -7,8 +7,7 @@ public class OrderItemDto
 {
     public int Id { get; set; }
     public int OrderId { get; set; }
-    public int PartId { get; set; }
-    public PartDto? Part { get; set; }
+    public PartBatchDto? Part { get; set; }
     public int Quantity { get; set; }
     public int LotQuantity { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -18,19 +17,15 @@ public class OrderItemDto
 public class OrderItemCreateDto
 {
     [Required]
-    public int PartId { get; set; }
+    public int PartBatchId { get; set; }
 
-    [Required]
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
-    public int Quantity { get; set; }
+    // [Required]
+    // [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
+    // public int Quantity { get; set; }
 }
 
 public class OrderItemUpdateDto
 {
     [Required]
-    public int PartId { get; set; }
-
-    [Required]
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
-    public int Quantity { get; set; }
+    public int PartBatchId { get; set; }
 }

@@ -36,3 +36,14 @@ public class PartBatchUpdateDto
     public string Status { get; set; } = null!;
     public DateTime ReceivedDate { get; set; }
 }
+
+public class SelectedPartBatchDto
+{
+    public int Id { get; set; }
+    public string ModelName { get; set; } = null!;
+    public string PartNumber { get; set; } = null!;
+    public string StkNumber { get; set; } = null!;
+    public int Quantity { get; set; }
+    public string Status { get; set; } = null!;
+    public DateTime ReceivedDate { get; set; }
+}
