@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -5,36 +6,37 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using System.Linq.Expressions;
 
 namespace ShinseiTraceabilitySystemApi.Tests.Racks;
 
 public class RackServiceTests
 {
-    private static RackService CreateSut(Mock<IRackRepository> rackRepositoryMock)
+    private static RackService CreateSut(Mock<ILocationRepository> locationRepositoryMock)
     {
-        return new RackService(rackRepositoryMock.Object);
+        return new RackService(locationRepositoryMock.Object);
     }
 
     [Fact]
     public async Task GetAllAsync_WhenRepositoryReturnsPagedData_ReturnsMappedPaginatedList()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var filter = new RackFilter { Page = 2, Limit = 5, Search = "A" };
-        var entities = new List<Rack>
+        var entities = new List<Location>
         {
-            new() { Id = 10, Name = "A1", Description = "D1" },
-            new() { Id = 11, Name = "A2", Description = "D2" }
+            new() { Id = 10, Name = "A1", Description = "D1", Level = "RACK" },
+            new() { Id = 11, Name = "A2", Description = "D2", Level = "RACK" }
         };
-        var repoResult = new PaginatedList<Rack>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
+        var repoResult = new PaginatedList<Location>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetPagedAsync(
                 It.IsAny<int>(),
                 It.IsAny<int>(),
-                It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
-                It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
+                It.IsAny<Expression<Func<Location, bool>>?>(),
+                It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
                 It.IsAny<string>()))
             .ReturnsAsync(repoResult);
 
@@ -50,71 +52,71 @@ public class RackServiceTests
         Assert.Equal("A1", result.Items[0].Name);
         Assert.Equal("D1", result.Items[0].Description);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task GetAllAsync_WhenRepositoryThrows_PropagatesException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var filter = new RackFilter { Page = 1, Limit = 10, Search = null };
         var expected = new InvalidOperationException("repo failed");
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetPagedAsync(
                 It.IsAny<int>(),
                 It.IsAny<int>(),
-                It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
-                It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
+                It.IsAny<Expression<Func<Location, bool>>?>(),
+                It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
                 It.IsAny<string>()))
             .ThrowsAsync(expected);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetAllAsync(filter));
         Assert.Equal("repo failed", ex.Message);
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task GetAllAsync_WhenPaginationLimitIsInvalid_PropagatesException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var filter = new RackFilter { Page = 1, Limit = 0 };
         var expected = new ArgumentOutOfRangeException("limit");
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetPagedAsync(
                 It.IsAny<int>(),
                 It.IsAny<int>(),
-                It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
-                It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
+                It.IsAny<Expression<Func<Location, bool>>?>(),
+                It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
                 It.IsAny<string>()))
             .ThrowsAsync(expected);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.GetAllAsync(filter));
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task GetAllWithoutPagination_WhenRepositoryReturnsData_ReturnsMappedList()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var filter = new RackFilter();
-        var entities = new List<Rack>
+        var entities = new List<Location>
         {
-            new() { Id = 1, Name = "Rack A", Description = "Desc A" },
-            new() { Id = 2, Name = "Rack B", Description = null }
+            new() { Id = 1, Name = "Rack A", Description = "Desc A", Level = "RACK" },
+            new() { Id = 2, Name = "Rack B", Description = null, Level = "RACK" }
         };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetAllAsync(
-                It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>?>(),
-                It.IsAny<Func<IQueryable<Rack>, IOrderedQueryable<Rack>>?>(),
+                It.IsAny<Expression<Func<Location, bool>>?>(),
+                It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>()))
             .ReturnsAsync(entities);
@@ -127,24 +129,24 @@ public class RackServiceTests
         Assert.Equal("Rack A", result[0].Name);
         Assert.Equal("Desc A", result[0].Description);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenNoDuplicate_CreatesAndReturnsDto()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new RackCreateDto { Name = "Rack X", Description = "Desc" };
-        var saved = new Rack { Id = 123, Name = "Rack X", Description = "Desc" };
+        var saved = new Location { Id = 123, Name = "Rack X", Description = "Desc", Level = "RACK" };
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((Rack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((Location?)null);
 
-        rackRepositoryMock
-            .Setup(r => r.AddAsync(It.Is<Rack>(x => x.Name == "Rack X" && x.Description == "Desc")))
+        locationRepositoryMock
+            .Setup(r => r.AddAsync(It.Is<Location>(x => x.Name == "Rack X" && x.Description == "Desc")))
             .ReturnsAsync(saved);
 
         var result = await sut.CreateAsync(dto);
@@ -154,57 +156,57 @@ public class RackServiceTests
         Assert.Equal("Rack X", result.Name);
         Assert.Equal("Desc", result.Description);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenDuplicateExists_ThrowsInvalidCastException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new RackCreateDto { Name = "Rack X", Description = "Desc" };
-        var existing = new Rack { Id = 1, Name = "Rack X" };
+        var existing = new Location { Id = 1, Name = "Rack X", Level = "RACK" };
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(existing);
 
         var ex = await Assert.ThrowsAsync<InvalidCastException>(() => sut.CreateAsync(dto));
         Assert.Equal("Rack already exists.", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task CreateAsync_WhenRepositoryThrows_PropagatesException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
         var dto = new RackCreateDto { Name = "Rack X" };
         var expected = new Exception("boom");
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
             .ThrowsAsync(expected);
 
         var ex = await Assert.ThrowsAsync<Exception>(() => sut.CreateAsync(dto));
         Assert.Equal("boom", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task GetByIdAsync_WhenFound_ReturnsMappedDto()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var entity = new Rack { Id = 5, Name = "R5", Description = "D5" };
+        var entity = new Location { Id = 5, Name = "R5", Description = "D5", Level = "RACK" };
 
-        rackRepositoryMock
-            .Setup(r => r.GetByIdAsync(5))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(5);
@@ -214,91 +216,91 @@ public class RackServiceTests
         Assert.Equal("R5", result.Name);
         Assert.Equal("D5", result.Description);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task GetByIdAsync_WhenNotFound_ThrowsKeyNotFoundException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        rackRepositoryMock
-            .Setup(r => r.GetByIdAsync(999))
-            .ReturnsAsync((Rack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations"))
+            .ReturnsAsync((Location?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));
         Assert.Equal("Rack not found.", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task UpdateAsync_WhenNotFound_ThrowsKeyNotFoundException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
-            .ReturnsAsync((Rack?)null);
+            .ReturnsAsync((Location?)null);
 
         var dto = new RackUpdateDto { Name = "New", Description = "NewDesc" };
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(10, dto));
         Assert.Equal("Rack not found.", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task UpdateAsync_WhenDuplicateExists_ThrowsInvalidOperationException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var existing = new Rack { Id = 10, Name = "Old", Description = "OldDesc", UpdatedAt = DateTime.UtcNow.AddDays(-1) };
-        var duplicate = new Rack { Id = 11, Name = "New" };
+        var existing = new Location { Id = 10, Name = "Old", Description = "OldDesc", UpdatedAt = DateTime.UtcNow.AddDays(-1), Level = "RACK" };
+        var duplicate = new Location { Id = 11, Name = "New", Level = "RACK" };
         var dto = new RackUpdateDto { Name = "New", Description = "NewDesc" };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(existing);
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(duplicate);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.UpdateAsync(10, dto));
         Assert.Equal("Rack with this name already exists.", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task UpdateAsync_WhenValid_UpdatesAndReturnsDtoWithUpdatedAtSet()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var existing = new Rack { Id = 10, Name = "Old", Description = "OldDesc", UpdatedAt = DateTime.UtcNow.AddDays(-1) };
+        var existing = new Location { Id = 10, Name = "Old", Description = "OldDesc", UpdatedAt = DateTime.UtcNow.AddDays(-1), Level = "RACK" };
         var dto = new RackUpdateDto { Name = "New", Description = "NewDesc" };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(existing);
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((Rack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((Location?)null);
 
-        rackRepositoryMock
-            .Setup(r => r.UpdateAsync(It.Is<Rack>(x =>
+        locationRepositoryMock
+            .Setup(r => r.UpdateAsync(It.Is<Location>(x =>
                 x.Id == 10 &&
                 x.Name == "New" &&
                 x.Description == "NewDesc" &&
                 x.UpdatedAt != default)))
-            .ReturnsAsync((Rack r) => r);
+            .ReturnsAsync((Location r) => r);
 
         var before = DateTime.UtcNow;
         var result = await sut.UpdateAsync(10, dto);
@@ -311,94 +313,93 @@ public class RackServiceTests
         Assert.NotNull(result.UpdatedAt);
         Assert.InRange(result.UpdatedAt!.Value, before.AddSeconds(-1), after.AddSeconds(1));
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task UpdateAsync_WhenRepositoryThrows_PropagatesException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var existing = new Rack { Id = 10, Name = "Old" };
+        var existing = new Location { Id = 10, Name = "Old", Level = "RACK" };
         var dto = new RackUpdateDto { Name = "New" };
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(existing);
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((Rack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((Location?)null);
 
-        rackRepositoryMock
-            .Setup(r => r.UpdateAsync(It.IsAny<Rack>()))
+        locationRepositoryMock
+            .Setup(r => r.UpdateAsync(It.IsAny<Location>()))
             .ThrowsAsync(new InvalidOperationException("update failed"));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.UpdateAsync(10, dto));
         Assert.Equal("update failed", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task DeleteAsync_WhenNotFound_ThrowsKeyNotFoundException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((Rack?)null);
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((Location?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.DeleteAsync(10));
         Assert.Equal("Rack not found.", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task DeleteAsync_WhenValid_DeletesAndReturnsTrue()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var existing = new Rack { Id = 10, Name = "Rack 10" };
+        var existing = new Location { Id = 10, Name = "Rack 10", Level = "RACK" };
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(existing);
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.DeleteAsync(existing))
             .Returns(Task.CompletedTask);
 
         var result = await sut.DeleteAsync(10);
 
         Assert.True(result);
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 
     [Fact]
     public async Task DeleteAsync_WhenRepositoryThrows_PropagatesException()
     {
-        var rackRepositoryMock = new Mock<IRackRepository>(MockBehavior.Strict);
-        var sut = CreateSut(rackRepositoryMock);
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        var sut = CreateSut(locationRepositoryMock);
 
-        var existing = new Rack { Id = 10, Name = "Rack 10" };
+        var existing = new Location { Id = 10, Name = "Rack 10", Level = "RACK" };
 
-        rackRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Rack, bool>>>(), It.IsAny<string>()))
+        locationRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(existing);
 
-        rackRepositoryMock
+        locationRepositoryMock
             .Setup(r => r.DeleteAsync(existing))
             .ThrowsAsync(new Exception("delete failed"));
 
         var ex = await Assert.ThrowsAsync<Exception>(() => sut.DeleteAsync(10));
         Assert.Equal("delete failed", ex.Message);
 
-        rackRepositoryMock.VerifyAll();
+        locationRepositoryMock.VerifyAll();
     }
 }
-

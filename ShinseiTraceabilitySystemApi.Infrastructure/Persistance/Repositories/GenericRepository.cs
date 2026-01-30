@@ -117,5 +117,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
 
             return new PaginatedList<T>(items, page, limit, totalPages, total);
         }
+
+        public async Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate)
+        {
+            return await _dbSet.AnyAsync(predicate);
+        }
     }
+
+
+    
 }

@@ -25,7 +25,7 @@ public class CustomerService : ICustomerService
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
-                         x.Phone.Contains(filter.Search),
+                         (x.Phone != null && x.Phone.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id)
             
         );
@@ -84,7 +84,7 @@ public class CustomerService : ICustomerService
         var customers = await _customerRepo.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
-                         x.Phone.Contains(filter.Search),
+                         (x.Phone != null && x.Phone.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         var customerDtos = customers.Adapt<List<CustomerDto>>();

@@ -1,9 +1,12 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
 
@@ -11,9 +14,31 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 {
     public class PartServiceTests
     {
-        private static PartService CreateSut(Mock<IPartRepository> partRepositoryMock)
+        private static PartService CreateSut(
+            Mock<IPartRepository> partRepositoryMock,
+            Mock<IModelPartRepository>? modelPartRepoMock = null,
+            Mock<IOrderItemRepository>? orderItemRepoMock = null,
+            Mock<ILocationRepository>? locationRepoMock = null,
+            Mock<ISTKNumberSequenceRepository>? stkRepoMock = null,
+            AppDbContext? dbContext = null)
         {
-            return new PartService(partRepositoryMock.Object);
+            if (dbContext == null)
+            {
+                var options = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                    .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+                    .Options;
+                dbContext = new AppDbContext(options);
+            }
+
+            return new PartService(
+                dbContext,
+                partRepositoryMock.Object,
+                modelPartRepoMock?.Object ?? new Mock<IModelPartRepository>().Object,
+                orderItemRepoMock?.Object ?? new Mock<IOrderItemRepository>().Object,
+                locationRepoMock?.Object ?? new Mock<ILocationRepository>().Object,
+                stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object
+            );
         }
 
         [Fact]
@@ -25,8 +50,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var filter = new PartFilter { Page = 2, Limit = 5, Search = "A" };
             var entities = new List<Part>
             {
-                new() { Id = 10, Name = "A1", Balance = 100 },
-                new() { Id = 11, Name = "A2", Balance = 200 }
+                new() { Id = 10, Name = "A1", Code = "C100" },
+                new() { Id = 11, Name = "A2", Code = "C200" }
             };
             var repoResult = new PaginatedList<Part>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
@@ -60,8 +85,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var filter = new PartFilter { Search = "B" };
             var entities = new List<Part>
             {
-                new() { Id = 20, Name = "B1", Balance = 150 },
-                new() { Id = 21, Name = "B2", Balance = 250 }
+                new() { Id = 20, Name = "B1", Code = "C150" },
+                new() { Id = 21, Name = "B2", Code = "C250" }
             };
 
             partRepositoryMock
@@ -84,25 +109,35 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         public async Task CreateAsync_WhenNameIsUnique_CreatesAndReturnsDto()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
-            var sut = CreateSut(partRepositoryMock);
+            var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartCreateDto { Name = "NewPart", Balance = 500 };
+            var dto = new PartCreateDto { Name = "NewPart", Code = "C500", LocationId = 1 };
+            var location = new Location { Id = 1, Name = "Loc1" };
 
             partRepositoryMock
                 .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
                 .ReturnsAsync((Part?)null);
 
+            locationRepoMock.Setup(r => r.GetByIdAsync(1))
+                .ReturnsAsync(location);
+
             partRepositoryMock
-                .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Balance == 500)))
-                .ReturnsAsync((Part p) => { p.Id = 99; return p; });
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync((Part?)null); // For location check
+
+            partRepositoryMock
+                .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Code == "C500")))
+                .ReturnsAsync((Part p) => { p.Id = 99; p.Location = location; return p; });
 
             var result = await sut.CreateAsync(dto);
 
             Assert.NotNull(result);
             Assert.Equal(99, result.Id);
             Assert.Equal("NewPart", result.Name);
-            Assert.Equal(500, result.Balance);
+            Assert.Equal("C500", result.Code);
             partRepositoryMock.VerifyAll();
+            locationRepoMock.VerifyAll();
         }
 
         [Fact]
@@ -111,8 +146,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartCreateDto { Name = "Existing", Balance = 100 };
-            var existing = new Part { Id = 1, Name = "Existing", Balance = 100 };
+            var dto = new PartCreateDto { Name = "Existing", Code = "C100" };
+            var existing = new Part { Id = 1, Name = "Existing", Code = "C100" };
 
             partRepositoryMock
                 .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
@@ -129,9 +164,9 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var entity = new Part { Id = 55, Name = "Found", Balance = 55 };
+            var entity = new Part { Id = 55, Name = "Found", Code = "C55" };
             partRepositoryMock
-                .Setup(r => r.GetByIdAsync(55))
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), "Location"))
                 .ReturnsAsync(entity);
 
             var result = await sut.GetByIdAsync(55);
@@ -149,7 +184,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var sut = CreateSut(partRepositoryMock);
 
             partRepositoryMock
-                .Setup(r => r.GetByIdAsync(999))
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), "Location"))
                 .ReturnsAsync((Part?)null);
 
             await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));
@@ -166,7 +201,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 .Setup(r => r.GetByIdAsync(10))
                 .ReturnsAsync((Part?)null);
 
-            var dto = new PartUpdateDto { Name = "Update", Balance = 200 };
+            var dto = new PartUpdateDto { Name = "Update", Code = "C200" };
             await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(10, dto));
         }
 
@@ -176,9 +211,9 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock);
 
-            var dto = new PartUpdateDto { Name = "Duplicate", Balance = 300 };
-            var existing = new Part { Id = 10, Name = "Original", Balance = 100 };
-            var other = new Part { Id = 11, Name = "Duplicate", Balance = 300 };
+            var dto = new PartUpdateDto { Name = "Duplicate", Code = "C300" };
+            var existing = new Part { Id = 10, Name = "Original", Code = "C100" };
+            var other = new Part { Id = 11, Name = "Duplicate", Code = "C300" };
 
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(10))
@@ -195,10 +230,12 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         public async Task UpdateAsync_WhenValid_UpdatesAndReturnsDto()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
-            var sut = CreateSut(partRepositoryMock);
+            var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartUpdateDto { Name = "NewName", Balance = 900 };
-            var existing = new Part { Id = 10, Name = "OldName", Balance = 100, UpdatedAt = DateTime.UtcNow.AddHours(-1) };
+            var dto = new PartUpdateDto { Name = "NewName", Code = "C900", LocationId = 1 };
+            var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1), LocationId = 1 };
+            var location = new Location { Id = 1, Name = "Loc1" };
 
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(10))
@@ -206,35 +243,49 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             partRepositoryMock
                 .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
-                .ReturnsAsync((Part?)null);
+                .ReturnsAsync((Part?)null); // Name duplicate check
+
+            locationRepoMock.Setup(r => r.GetByIdAsync(1))
+                .ReturnsAsync(location);
+
+            partRepositoryMock
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
+                .ReturnsAsync((Part?)null); // Location assigned check
 
             partRepositoryMock
                 .Setup(r => r.UpdateAsync(It.Is<Part>(x =>
                     x.Id == 10 &&
                     x.Name == "NewName" &&
-                    x.Balance == 900 &&
+                    x.Code == "C900" &&
                     x.UpdatedAt != default)))
-                .ReturnsAsync((Part r) => r);
+                .ReturnsAsync((Part r) => { r.Location = location; return r; });
 
             var result = await sut.UpdateAsync(10, dto);
 
             Assert.NotNull(result);
             Assert.Equal(10, result!.Id);
             Assert.Equal("NewName", result.Name);
-            Assert.Equal(900, result.Balance);
+            Assert.Equal("C900", result.Code);
             partRepositoryMock.VerifyAll();
+            locationRepoMock.VerifyAll();
         }
 
         [Fact]
         public async Task DeleteAsync_WhenFound_DeletesAndReturnsTrue()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
-            var sut = CreateSut(partRepositoryMock);
+            var modelPartRepoMock = new Mock<IModelPartRepository>(MockBehavior.Strict);
+            var orderItemRepoMock = new Mock<IOrderItemRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock, modelPartRepoMock, orderItemRepoMock);
 
             var existing = new Part { Id = 5 };
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(5))
                 .ReturnsAsync(existing);
+
+            modelPartRepoMock
+                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<ModelPart, bool>>>()))
+                .ReturnsAsync(false);
 
             partRepositoryMock
                 .Setup(r => r.DeleteAsync(existing))
@@ -244,6 +295,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             Assert.True(result);
             partRepositoryMock.VerifyAll();
+            modelPartRepoMock.VerifyAll();
         }
 
         [Fact]
@@ -258,6 +310,33 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.DeleteAsync(99));
             partRepositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Part>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GenerateSTKAsync_WhenCalled_GeneratesNextSequenceAndReturnsResult()
+        {
+            var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+            var stkRepoMock = new Mock<ISTKNumberSequenceRepository>(MockBehavior.Strict);
+            var sut = CreateSut(partRepositoryMock, stkRepoMock: stkRepoMock);
+
+            var partCode = "C1";
+            var part = new Part { Id = 1, Name = "TestPart", Code = partCode, LocationId = 1, Location = new Location { Name = "Loc1" } };
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var sequence = new STKNumberSequence { SequenceDate = today, LastSequence = 5 };
+
+            partRepositoryMock.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), ""))
+                .ReturnsAsync(part);
+
+            stkRepoMock.Setup(r => r.GetOrInitSequenceAsync(today))
+                .ReturnsAsync(sequence);
+
+            var stkNumber = await sut.GenerateSTKAsync(partCode);
+
+            Assert.Equal($"STK{today:yyyyMMdd}{sequence.LastSequence:D4}", stkNumber);
+            Assert.Equal(6, sequence.LastSequence);
+            
+            partRepositoryMock.VerifyAll();
+            stkRepoMock.VerifyAll();
         }
     }
 }

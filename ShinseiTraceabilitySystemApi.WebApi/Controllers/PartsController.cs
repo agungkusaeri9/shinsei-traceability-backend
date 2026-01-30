@@ -39,6 +39,24 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "Part retrieved successfully");
         }
 
+        [HttpGet("Code/{code}")]
+        public async Task<IActionResult> GetByCodeAsync(string code)
+        {
+            var result = await _partService.GetByCodeAsync(code);
+            return ResponseFormatter.Success(result, "Part retrieved successfully");
+        }
+
+        
+
+
+
+        [HttpPost("GenerateSTK")]
+        public async Task<IActionResult> GenerateSTKAsync([FromBody] PartGenerateSTKDto dto)
+        {
+            var stkNumber = await _partService.GenerateSTKAsync(dto.PartCode);
+            return ResponseFormatter.Success(new { StkNumber = stkNumber }, "STK generated successfully");
+        }
+
         [HttpPost]
         public async Task<IActionResult> CreateAsync([FromBody] PartCreateDto dto)
         {

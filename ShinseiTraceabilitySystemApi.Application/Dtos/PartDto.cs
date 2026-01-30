@@ -6,7 +6,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
-        public int Balance { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public LocationDto? Location { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
@@ -14,18 +15,36 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class PartCreateDto
     {
         [Required]
-        [MaxLength(100)]
+        [MaxLength(30)]
         public string Name { get; set; } = string.Empty;
 
-        public int Balance { get; set; } = 0;
+        [Required]
+        [MaxLength(30)]
+        public string Code { get; set; } = string.Empty;
+
+        [Required]
+        public int LocationId { get; set; }
     }
 
     public class PartUpdateDto
     {
         [Required]
-        [MaxLength(100)]
+        [MaxLength(30)]
         public string Name { get; set; } = string.Empty;
 
-        public int Balance { get; set; }
+        [Required]
+        [MaxLength(30)]
+        public string Code { get; set; } = string.Empty;
+
+        [Required]
+        public int LocationId { get; set; }
+
+    }
+
+    public class PartGenerateSTKDto
+    {
+        [Required]
+        [MaxLength(30)]
+        public string PartCode { get; set; } = string.Empty;
     }
 }

@@ -8,14 +8,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
     {
         public void Configure(EntityTypeBuilder<Model> builder)
         {
+            // Relationship: Model -> ModelParts (One-to-Many)
             builder
-                .HasMany(m => m.Parts)
-                .WithMany(p => p.Models)
-                .UsingEntity<Dictionary<string, object>>(
-                    "model_parts",
-                    j => j.HasOne<Part>().WithMany().HasForeignKey("PartId"),
-                    j => j.HasOne<Model>().WithMany().HasForeignKey("ModelId")
-                );
+                .HasMany(m => m.ModelParts)
+                .WithOne(mp => mp.Model)
+                .HasForeignKey(mp => mp.ModelId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Relationship: Model -> Orders (One-to-Many)
+            // Note: Model does not have a navigation property for Orders, but Order has ModelId
+            builder
+                .HasMany<Order>()
+                .WithOne(o => o.Model)
+                .HasForeignKey(o => o.ModelId)
+                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

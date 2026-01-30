@@ -7,6 +7,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Middlewares;
@@ -16,12 +17,29 @@ using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Text;
 
+using Serilog;
+using Serilog.Events;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Logger & Core Services
-builder.Logging.ClearProviders();
-builder.Logging.AddConsole();
-builder.Logging.AddDebug();
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Information)
+        .WriteTo.File("logs/info-.txt", rollingInterval: RollingInterval.Day))
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Warning)
+        .WriteTo.File("logs/warning-.txt", rollingInterval: RollingInterval.Day))
+    .WriteTo.Logger(l => l
+        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Error || e.Level == LogEventLevel.Fatal)
+        .WriteTo.File("logs/error-.txt", rollingInterval: RollingInterval.Day))
+    .CreateLogger();
+
+builder.Host.UseSerilog();
 
 builder.Services.AddHttpContextAccessor();
 
@@ -142,12 +160,12 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 
 // 9. Mapster Configurations
+LocationMappingConfig.Register();
 
 
 var app = builder.Build();
 
 // --- MIDDLEWARE PIPELINE ---
-
 app.UseMiddleware<ErrorHandlingMiddleware>();
 DebugHelper.Init(app.Services.GetRequiredService<ILoggerFactory>());
 

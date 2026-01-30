@@ -1,4 +1,4 @@
-﻿
+
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -50,6 +50,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             userEntity.Password = _passwordHasher.HashPassword(userEntity.Password);
             var savedEntity = await _userRepository.AddAsync(userEntity);
             var user = await _userRepository.GetByAsync(x => x.Id == savedEntity.Id, includeProperties: "Role");
+            if (user == null) throw new InvalidOperationException("User creation failed.");
             var resultDto = new UserSimpleDto
             {
                 Name = user.Name,
@@ -94,6 +95,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
 
             var user = await _userRepository.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "Role");
+            if (user == null) throw new InvalidOperationException("User update failed.");
             var resultDto = new UserSimpleDto
             {
                 Name = user.Name,

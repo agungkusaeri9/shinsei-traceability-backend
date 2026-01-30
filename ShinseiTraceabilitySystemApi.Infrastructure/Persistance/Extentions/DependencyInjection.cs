@@ -35,6 +35,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IMachineService, MachineService>();
             services.AddScoped<IModelService, ModelService>();
             services.AddScoped<IMakerService, MakerService>();
+            services.AddScoped<IAreaService, AreaService>();
+            services.AddScoped<IOrderService, OrderService>();
+            services.AddScoped<IOrderItemService, OrderItemService>();
+            services.AddScoped<IModelPartService, ModelPartService>();
+            services.AddScoped<IPCBModelService, PCBModelService>();
+            services.AddScoped<IPartBatchService, PartBatchService>();
+            services.AddScoped<IPartAcceptanceService, PartAcceptanceService>();
+            services.AddScoped<IMaterialFeedingService, MaterialFeedingService>();
+            
 
 
 
@@ -46,13 +55,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ILineRepository, LineRepository>();
             services.AddScoped<IMachineRepository, MachineRepository>();
             services.AddScoped<IModelRepository, ModelRepository>();
+            services.AddScoped<IModelPartRepository, ModelPartRepository>();
             services.AddScoped<IPartRepository, PartRepository>();
             services.AddScoped<IMakerRepository, MakerRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
+            services.AddScoped<IAreaRepository, AreaRepository>();
             services.AddScoped<IAuthRepository, AuthRepository>();
             services.AddScoped<ISubRackRepository, SubRackRepository>();
-
+            services.AddScoped<IOrderRepository, OrderRepository>();
+            services.AddScoped<IOrderItemRepository, OrderItemRepository>();
+            services.AddScoped<IPCBModelRepository, PCBModelRepository>();
+            services.AddScoped<IPartBatchRepository, PartBatchRepository>();
+            services.AddScoped<ILocationRepository, LocationRepository>();
             services.AddScoped<ISubRackService, SubRackService>();
+            services.AddScoped<IPartAcceptanceRepository, PartAcceptanceRepository>();
+            services.AddScoped<IMaterialFeedingRepository, MaterialFeedingRepository>();
+            services.AddScoped<ISTKNumberSequenceRepository, STKNumberSequenceRepository>();
 
             return services;
         }

@@ -8,10 +8,18 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 public class Part : BaseEntity<int>
 {
     [Required]
-    [MaxLength(100)]
-    public string Name { get; set; } = string.Empty;
+    [MaxLength(50)]
+    public string Name { get; set; } = null!;
 
-    public int Balance { get; set; } = 0;
+    [Required]
+    [MaxLength(30)]
+    public string Code { get; set; } = null!;
+    
+    public int? LocationId { get; set; }
+    [ForeignKey("LocationId")]
+    public Location? Location { get; set; }
 
-    public ICollection<Model> Models { get; set; } = new List<Model>();
+    public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
+
+    public virtual ICollection<PartBatch> PartBatches { get; set; } = new List<PartBatch>();
 }
