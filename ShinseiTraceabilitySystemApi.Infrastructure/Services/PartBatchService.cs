@@ -191,4 +191,28 @@ public class PartBatchService : IPartBatchService
         return formattedResult;
     }
 
+    public async Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId)
+    {
+        var part = await _partRepository.GetByIdAsync(partId);
+        if (part == null)
+            throw new KeyNotFoundException($"Part with ID {partId} not found.");
+
+        var partBatches = await _repository.GetAllAsync(
+            filter: x => x.PartId == partId 
+                         && x.Status == "Available" 
+                         && (x.ExpiredDate == null || x.ExpiredDate >= DateTime.Now),
+            orderBy: q => q.OrderBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber)
+        );
+
+        return partBatches.Select(batch => new SelectedPartBatchDto
+        {
+            Id = batch.Id,
+            PartCode = part.Code,
+            PartName = part.Name,
+            StkNumber = batch.StkNumber,
+            Quantity = batch.Quantity,
+            Status = batch.Status,
+            ReceivedDate = batch.ReceivedDate
+        }).ToList();
+    }
 }

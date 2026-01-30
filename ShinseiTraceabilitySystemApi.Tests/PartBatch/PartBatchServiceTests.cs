@@ -1,0 +1,85 @@
+using Moq;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using System.Linq.Expressions;
+using Xunit;
+
+namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
+{
+    public class PartBatchServiceTests
+    {
+        private readonly Mock<IPartBatchRepository> _mockRepo;
+        private readonly Mock<IPartRepository> _mockPartRepo;
+        private readonly Mock<IModelPartRepository> _mockModelPartRepo;
+        private readonly Mock<IModelRepository> _mockModelRepo;
+        private readonly PartBatchService _service;
+
+        public PartBatchServiceTests()
+        {
+            _mockRepo = new Mock<IPartBatchRepository>();
+            _mockPartRepo = new Mock<IPartRepository>();
+            _mockModelPartRepo = new Mock<IModelPartRepository>();
+            _mockModelRepo = new Mock<IModelRepository>();
+
+            _service = new PartBatchService(
+                _mockRepo.Object,
+                _mockPartRepo.Object,
+                _mockModelPartRepo.Object,
+                _mockModelRepo.Object
+            );
+        }
+
+        [Fact]
+        public async Task GetAvailableByPartIdAsync_ShouldReturnMappedDtos()
+        {
+            // Arrange
+            int partId = 1;
+            var part = new Part { Id = partId, Code = "P001", Name = "Part 1" };
+
+            var batch1 = new PartBatch 
+            { 
+                Id = 1, 
+                PartId = partId, 
+                Status = "Available", 
+                ExpiredDate = DateTime.Now.AddDays(10), 
+                StkNumber = "STK002", 
+                Quantity = 10,
+                ReceivedDate = DateTime.Now 
+            };
+            
+            _mockPartRepo.Setup(x => x.GetByIdAsync(partId)).ReturnsAsync(part);
+            
+            var returnedBatches = new List<PartBatch> { batch1 };
+
+            _mockRepo.Setup(x => x.GetAllAsync(
+                It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>()
+            )).ReturnsAsync(returnedBatches);
+
+            // Act
+            var result = await _service.GetAvailableByPartIdAsync(partId);
+
+            // Assert
+            Assert.NotNull(result);
+            Assert.Single(result);
+            Assert.Equal("P001", result[0].PartCode);
+            Assert.Equal("Part 1", result[0].PartName);
+            Assert.Equal("-", result[0].ModelName);
+            Assert.Equal("STK002", result[0].StkNumber);
+        }
+        
+        [Fact]
+        public async Task GetAvailableByPartIdAsync_ShouldThrowKeyNotFound_WhenPartNotFound()
+        {
+            // Arrange
+            int partId = 99;
+            _mockPartRepo.Setup(x => x.GetByIdAsync(partId)).ReturnsAsync((Part?)null);
+
+            // Act & Assert
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.GetAvailableByPartIdAsync(partId));
+        }
+    }
+}

@@ -14,4 +14,5 @@ public interface IPartBatchService
     Task<PartBatchDto?> UpdateAsync(int id, PartBatchUpdateDto dto);
     Task<bool> DeleteAsync(int id);
     Task<List<SelectedPartBatchDto>> GetAllPartBatchesByModelLotQuantity(int ModelId, int Quantity);
+    Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId);
 }

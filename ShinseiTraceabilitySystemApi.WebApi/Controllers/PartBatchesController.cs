@@ -39,11 +39,18 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "Part Batch retrieved successfully");
         }
 
-        [HttpGet("ModelLotQuantity")]
-        public async Task<IActionResult> GetAllPartBatchesByModelLotQuantity([FromQuery] int ModelId, [FromQuery] int Quantity)
+        [HttpGet("allocation-preview")]
+        public async Task<IActionResult> GetAllocationPreviewAsync([FromQuery] int modelId, [FromQuery] int quantity)
         {
-            var result = await _partBatchService.GetAllPartBatchesByModelLotQuantity(ModelId, Quantity);
+            var result = await _partBatchService.GetAllPartBatchesByModelLotQuantity(modelId, quantity);
             return ResponseFormatter.Success(result, "Part Batches retrieved successfully");
+        }
+
+        [HttpGet("available")]
+        public async Task<IActionResult> GetAvailableByPartIdAsync([FromQuery] int partId)
+        {
+            var result = await _partBatchService.GetAvailableByPartIdAsync(partId);
+            return ResponseFormatter.Success(result, "Available Part Batches retrieved successfully");
         }
 
         // [HttpPost]
