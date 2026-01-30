@@ -54,6 +54,70 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
         }
 
         [Fact]
+        public async Task CreateByModelAsync_WhenValid_CreatesOrder()
+        {
+            var mockOrderRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
+            var mockLineRepo = new Mock<ILineRepository>(MockBehavior.Strict);
+            var mockMachineRepo = new Mock<IMachineRepository>(MockBehavior.Strict);
+            var mockCustomerRepo = new Mock<ICustomerRepository>(MockBehavior.Strict);
+            var mockModelRepo = new Mock<IModelRepository>(MockBehavior.Strict);
+            var mockModelPartRepo = new Mock<IModelPartRepository>(MockBehavior.Strict);
+            var mockPcbModelRepo = new Mock<IPCBModelRepository>(MockBehavior.Strict);
+            var mockPartBatchRepo = new Mock<IPartBatchRepository>(MockBehavior.Strict);
+            var mockLogger = new Mock<ILogger<OrderService>>();
+
+            var sut = CreateSut(mockOrderRepo, mockLineRepo, mockMachineRepo, mockCustomerRepo, mockModelRepo, null, mockModelPartRepo, mockPcbModelRepo, mockPartBatchRepo, mockLogger);
+            
+            var dto = new OrderCreateByModelDto 
+            { 
+                OrderNumber = "ORD_MODEL", 
+                LineId = 1,
+                MachineId = 1,
+                CustomerId = 1,
+                PCBModelId = 1,
+                ModelId = 1,
+                LotQuantity = 1
+            };
+
+            // Validations
+            mockOrderRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>())).ReturnsAsync(false);
+            mockLineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Line, bool>>>())).ReturnsAsync(true);
+            mockMachineRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Machine, bool>>>())).ReturnsAsync(true);
+            mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
+            mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
+            mockModelRepo.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "")).ReturnsAsync(new Model { Id = 1 });
+
+            // Model Parts
+            mockModelPartRepo.Setup(r => r.GetAllAsync(
+                It.IsAny<Expression<Func<ModelPart, bool>>>(), 
+                It.IsAny<Func<IQueryable<ModelPart>, IOrderedQueryable<ModelPart>>>(), 
+                "", false))
+                .ReturnsAsync(new List<ModelPart> { new ModelPart { PartId = 10, Quantity = 5 } });
+
+            // Candidate Batches (Snapshot Read)
+            var batch = new PartBatch { Id = 100, PartId = 10, Quantity = 50, Status = "AVAILABLE", ExpiredDate = DateTime.UtcNow.AddDays(10), StkNumber = "STK1" };
+            
+            mockPartBatchRepo.Setup(r => r.GetAllAsync(
+                It.IsAny<Expression<Func<PartBatch, bool>>>(), 
+                It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(), 
+                "", false))
+                .ReturnsAsync(new List<PartBatch> { batch });
+
+            // Locked Batches
+            mockPartBatchRepo.Setup(r => r.GetByIdsWithLockAsync(It.Is<List<int>>(ids => ids.Contains(100))))
+                .ReturnsAsync(new List<PartBatch> { batch });
+
+            // Order Creation
+            mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(o => o.OrderNumber == "ORD_MODEL" && o.OrderType == "MODEL")))
+                .ReturnsAsync((Order o) => { o.Id = 1; return o; });
+
+            var result = await sut.CreateByModelAsync(dto);
+
+            Assert.Equal("ORD_MODEL", result.OrderNumber);
+            Assert.Equal("RESERVED", batch.Status);
+        }
+
+        [Fact]
         public async Task GetAllAsync_WhenCalled_ReturnsPaginatedList()
         {
             var mockRepo = new Mock<IOrderRepository>(MockBehavior.Strict);
@@ -67,7 +131,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 filter.Limit,
                 It.IsAny<Expression<Func<Order, bool>>>(),
                 It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
-                "Customer,Model,Line,Machine,OrderItems,OrderItems.Part,PCBModel"))
+                "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel"))
                 .ReturnsAsync(paged);
 
             var result = await sut.GetAllAsync(filter);
@@ -108,10 +172,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockCustomerRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>())).ReturnsAsync(true);
             mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
             
-            mockPartBatchRepo.Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<PartBatch, bool>>>(),
-                null, "", false))
-                .ReturnsAsync(new List<PartBatch> { new PartBatch { Id = 1, Quantity = 100 } });
+            mockPartBatchRepo.Setup(r => r.GetByIdsWithLockAsync(It.IsAny<List<int>>()))
+                .ReturnsAsync(new List<PartBatch> { new PartBatch { Id = 1, Quantity = 100, Status = "AVAILABLE", ExpiredDate = DateTime.UtcNow.AddDays(1) } });
 
             mockOrderRepo.Setup(r => r.AddAsync(It.Is<Order>(x => x.OrderNumber == "ORD1" && x.OrderType == "PART")))
                 .ReturnsAsync((Order o) => { o.Id = 1; return o; });
@@ -183,7 +245,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
             mockPcbModelRepo.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<PCBModel, bool>>>())).ReturnsAsync(true);
             
             // Return empty list to simulate missing part
-            mockPartBatchRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<PartBatch, bool>>>(), null, "", false))
+            mockPartBatchRepo.Setup(r => r.GetByIdsWithLockAsync(It.IsAny<List<int>>()))
                 .ReturnsAsync(new List<PartBatch>());
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByPartAsync(dto));
@@ -193,7 +255,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Orders
                 x => x.Log(
                     LogLevel.Error,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByPartAsync failed. Missing part batches")),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("CreateByPartAsync failed. Missing or unavailable part batches")),
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);

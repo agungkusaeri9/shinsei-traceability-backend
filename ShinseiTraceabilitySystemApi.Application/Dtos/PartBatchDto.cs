@@ -41,7 +41,8 @@ public class SelectedPartBatchDto
 {
     public int Id { get; set; }
     public string ModelName { get; set; } = null!;
-    public string PartNumber { get; set; } = null!;
+    public string PartCode { get; set; } = null!;
+    public string PartName { get; set; } = null!;
     public string StkNumber { get; set; } = null!;
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;

@@ -168,11 +168,20 @@ public class PartBatchService : IPartBatchService
                 $"Model {model.Name} with ID {modelId} does not have enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
             );
 
+        var parts = await _partRepository.GetAllAsync(
+            filter: x => partIds.Contains(x.Id),
+            orderBy: q => q.OrderBy(x => x.Id)
+        );
+
+
+        var partMap = parts.ToDictionary(x => x.Id);
+
         var formattedResult = selectedPartBatches.Select(batch => new SelectedPartBatchDto
         {
             Id = batch.Id,
             ModelName = model.Name,
-            PartNumber = batch.Part?.Code ?? "Unknown",
+            PartCode = partMap[batch.PartId]?.Code ?? "Unknown",
+            PartName = partMap[batch.PartId]?.Name ?? "Unknown",
             StkNumber = batch.StkNumber,
             Quantity = batch.Quantity,
             Status = batch.Status,

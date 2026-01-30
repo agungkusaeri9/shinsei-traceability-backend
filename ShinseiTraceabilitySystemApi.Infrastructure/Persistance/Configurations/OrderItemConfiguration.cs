@@ -11,7 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
             // Relationship: OrderItem -> Part (One-to-Many inverted)
             // One Part can be in many OrderItems
             builder
-                .HasOne(oi => oi.Part)
+                .HasOne(oi => oi.PartBatch)
                 .WithMany() // Part does not have a navigation collection for OrderItems
                 .HasForeignKey(oi => oi.PartBatchId)
                 .OnDelete(DeleteBehavior.Restrict); 

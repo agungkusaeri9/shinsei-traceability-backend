@@ -163,7 +163,7 @@ public class PartAcceptanceService : IPartAcceptanceService
             partBatch.SupplierId = dto.SupplierId ?? partBatch.SupplierId;
             partBatch.Quantity = dto.Quantity;
             partBatch.ExpiredDate = dto.ExpiredDate;
-            if (partBatch.ExpiredDate != dto.ExpiredDate && partBatch.Status != "USED")
+            if (partBatch.ExpiredDate != dto.ExpiredDate && partBatch.Status != "RESERVED")
             {
                 if (partBatch.ExpiredDate <= DateTime.UtcNow)
                 {

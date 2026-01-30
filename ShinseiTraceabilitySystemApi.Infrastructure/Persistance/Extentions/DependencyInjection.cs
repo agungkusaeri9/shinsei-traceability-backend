@@ -42,6 +42,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IPCBModelService, PCBModelService>();
             services.AddScoped<IPartBatchService, PartBatchService>();
             services.AddScoped<IPartAcceptanceService, PartAcceptanceService>();
+            services.AddScoped<IMaterialFeedingService, MaterialFeedingService>();
             
 
 
@@ -68,6 +69,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ILocationRepository, LocationRepository>();
             services.AddScoped<ISubRackService, SubRackService>();
             services.AddScoped<IPartAcceptanceRepository, PartAcceptanceRepository>();
+            services.AddScoped<IMaterialFeedingRepository, MaterialFeedingRepository>();
             services.AddScoped<ISTKNumberSequenceRepository, STKNumberSequenceRepository>();
 
             return services;

@@ -9,9 +9,7 @@ public class OrderDto
     public string PONumber { get; set; } = null!;
     public CustomerDto? Customer { get; set; }
     public PCBModelDto? PCBModel { get; set; }
-    
     public char PCBModelFace { get; set; }
-
     public string OrderNumber { get; set; } = null!;
     public string? LotNumber { get; set; }
     public DateTime Date { get; set; }

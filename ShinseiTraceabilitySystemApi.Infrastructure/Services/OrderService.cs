@@ -66,7 +66,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part,PCBModel"
+                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel"
             );
             var dtoList = data.Items.Adapt<List<OrderDto>>();
             return new PaginatedList<OrderDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -120,38 +120,54 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 .Distinct()
                 .ToList();
 
-            var existingPartBatches = await _partBatchRepository.GetAllAsync(x => partBatchIds.Contains(x.Id));
-            var existingPartBatchIds = existingPartBatches.Select(x => x.Id).ToHashSet();
-
-            var missingPartBatchIds = partBatchIds
-                .Where(id => !existingPartBatchIds.Contains(id))
-                .ToList();
-
-            if (missingPartBatchIds.Any())
+            // Start database transaction
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try 
             {
-                _logger.LogError("CreateByPartAsync failed. Missing part batches: {MissingPartBatches}", string.Join(", ", missingPartBatchIds));
-                throw new InvalidOperationException(
-                    $"Part batch not found: {string.Join(", ", missingPartBatchIds)}"
-                );
+                // Lock the part batches to prevent race conditions
+                var existingPartBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
+                
+                // Filter availability in memory after locking
+                var validPartBatches = existingPartBatches
+                    .Where(x => x.Status == "AVAILABLE" && x.ExpiredDate >= DateTime.UtcNow)
+                    .ToList();
+
+                var validPartBatchIds = validPartBatches.Select(x => x.Id).ToHashSet();
+
+                var missingPartBatchIds = partBatchIds
+                    .Where(id => !validPartBatchIds.Contains(id))
+                    .ToList();
+
+                if (missingPartBatchIds.Any())
+                {
+                    _logger.LogError("CreateByPartAsync failed. Missing or unavailable part batches: {MissingPartBatches}", string.Join(", ", missingPartBatchIds));
+                    throw new InvalidOperationException(
+                        $"Part batch not found or not available: {string.Join(", ", missingPartBatchIds)}"
+                    );
+                }
+
+                var entity = dto.Adapt<Order>();
+                entity.OrderType = "PART";
+
+                // Manually map PartId from DTO to PartBatchId in Entity for OrderItems
+                var partMap = validPartBatches.ToDictionary(x => x.Id);
+                
+                foreach (var item in entity.OrderItems)
+                {
+                    if (!partMap.TryGetValue(item.PartBatchId, out var part))
+                        throw new InvalidOperationException($"Part not found: {item.PartBatchId}");
+                }
+
+                var result = await _orderRepository.AddAsync(entity);
+                await transaction.CommitAsync();
+                
+                return result.Adapt<OrderDto>();
             }
-
-            var entity = dto.Adapt<Order>();
-            entity.OrderType = "PART";
-
-            // Manually map PartId from DTO to PartBatchId in Entity for OrderItems
-            // This assumes dto.OrderItems and entity.OrderItems are in the same order
-            var partMap = existingPartBatches.ToDictionary(x => x.Id);
-            
-            foreach (var item in entity.OrderItems)
+            catch
             {
-                if (!partMap.TryGetValue(item.PartBatchId, out var part))
-                    throw new InvalidOperationException($"Part not found: {item.PartBatchId}");
-
-                item.Quantity = part.Quantity;
+                await transaction.RollbackAsync();
+                throw;
             }
-
-            var result = await _orderRepository.AddAsync(entity);
-            return result.Adapt<OrderDto>();
         }
 
         public async Task<OrderDto> CreateByModelAsync(OrderCreateByModelDto dto)
@@ -187,25 +203,44 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 var partIds = requiredMap.Keys.ToList();
 
-                // 3. Ambil batch part yang available (FIFO)
-                var partBatches = await _partBatchRepository.GetAllAsync(
+                // 3. Ambil candidate batch part yang available (FIFO) - Snapshot Read
+                var candidateBatches = await _partBatchRepository.GetAllAsync(
                     filter: x =>
                         partIds.Contains(x.PartId) &&
                         x.Status == "AVAILABLE",
-                    orderBy: q => q.OrderBy(x => x.StkNumber),
-                    trackChanges: true // WAJIB true karena akan di-update
+                    orderBy: q => q
+                            .OrderBy(x => x.ExpiredDate)
+                            .ThenBy(x => x.StkNumber),
+                    trackChanges: false
                 );
 
-                if (!partBatches.Any())
+                if (!candidateBatches.Any())
                     throw new InvalidOperationException(
                         $"Model with ID {dto.ModelId} does not have any available part batches."
                     );
 
-                // 4. Penampung hasil
+                var candidateIds = candidateBatches.Select(x => x.Id).Distinct().ToList();
+
+                // 4. Lock batch (Pessimistic Lock)
+                var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(candidateIds);
+
+                // 5. Re-filter & Re-sort setelah lock (untuk memastikan status masih AVAILABLE)
+                var partBatches = lockedBatches
+                    .Where(x => x.Status == "AVAILABLE")
+                    .OrderBy(x => x.ExpiredDate)
+                    .ThenBy(x => x.StkNumber)
+                    .ToList();
+
+                if (!partBatches.Any())
+                    throw new InvalidOperationException(
+                        $"Model with ID {dto.ModelId} does not have any available part batches after locking."
+                    );
+
+                // 6. Penampung hasil
                 var collectedMap = partIds.ToDictionary(id => id, _ => 0);
                 var selectedPartBatches = new List<PartBatch>();
 
-                // 5. Seleksi batch + reservasi stok
+                // 7. Seleksi batch + reservasi stok
                 foreach (var batch in partBatches)
                 {
                     if (!requiredMap.ContainsKey(batch.PartId))
@@ -223,7 +258,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     selectedPartBatches.Add(batch);
                 }
 
-                // 6. Validasi stok cukup
+                // 8. Validasi stok cukup
                 var notEnoughPartIds = requiredMap
                     .Where(x => collectedMap[x.Key] < x.Value)
                     .Select(x => x.Key)
@@ -234,7 +269,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
                     );
 
-                // 7. Buat Order
+                // 9. Buat Order
                 var order = dto.Adapt<Order>();
                 order.OrderType = "MODEL";
                 order.OrderItems = new List<OrderItem>();
@@ -244,7 +279,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     order.OrderItems.Add(new OrderItem
                     {
                         PartBatchId = batch.Id,
-                        Quantity = batch.Quantity
+                        // Quantity = requiredMap[batch.PartId] ?? 0
                     });
                 }
 

@@ -35,14 +35,45 @@ public class YourEntity : BaseEntity<int>
 }
 ```
 
-### Step 2: Create DTOs (`Application`)
+### Step 2: Create DTO (`Application`)
 
 **Location**: `ShinseiTraceabilitySystemApi.Application/Dtos/`
-**Files to Create**:
 
-1.  `YourEntityDto.cs`: For responses. Include `Id`, `CreatedAt`, `UpdatedAt`.
-2.  `YourEntityCreateDto.cs`: For creation. No `Id` or timestamps. Remove DataAnnotations (handled in Entity/Service).
-3.  `YourEntityUpdateDto.cs`: For updates. No `Id` or timestamps.
+**File to Create**:
+
+- `YourEntityDto.cs`
+
+**Description**:
+
+All DTOs related to `YourEntity` are consolidated into a single file for better organization and maintainability. This file contains separate DTO classes for response, creation, and update use cases.
+
+**DTO Definitions**:
+
+- **`YourEntityDto`**  
+  Used for **responses**.  
+  Includes:
+  - `Id`
+  - `CreatedAt`
+  - `UpdatedAt`
+  - Other properties required by the client
+
+- **`YourEntityCreateDto`**  
+  Used for **create operations**.  
+  Excludes:
+  - `Id`
+  - `CreatedAt`
+  - `UpdatedAt`  
+    Notes:
+  - No DataAnnotations (validation is handled in the Entity or Service layer)
+
+- **`YourEntityUpdateDto`**  
+  Used for **update operations**.  
+  Excludes:
+  - `Id`
+  - `CreatedAt`
+  - `UpdatedAt`  
+    Notes:
+  - No DataAnnotations
 
 ```csharp
 // YourEntityDto.cs

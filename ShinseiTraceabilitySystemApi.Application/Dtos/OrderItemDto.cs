@@ -7,9 +7,7 @@ public class OrderItemDto
 {
     public int Id { get; set; }
     public int OrderId { get; set; }
-    public PartBatchDto? Part { get; set; }
-    public int Quantity { get; set; }
-    public int LotQuantity { get; set; }
+    public PartBatchDto? PartBatch { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

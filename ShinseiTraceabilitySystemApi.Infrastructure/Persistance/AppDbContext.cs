@@ -30,6 +30,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<PartBatch> PartBatches { get; set; }
         public DbSet<PartAcceptance> PartAcceptances { get; set; }
         public DbSet<Location> Locations { get; set; }
+        public DbSet<MaterialFeeding> MaterialFeedings { get; set; }
 
         public DbSet<STKNumberSequence> STKNumberSequences { get; set; }
 

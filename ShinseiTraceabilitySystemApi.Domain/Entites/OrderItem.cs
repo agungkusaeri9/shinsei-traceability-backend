@@ -13,7 +13,6 @@ public class OrderItem : BaseEntity<int>
 
     public int PartBatchId { get; set; }
     [ForeignKey("PartBatchId")]
-    public PartBatch? Part { get; set; }
+    public PartBatch? PartBatch { get; set; }
 
-    public int Quantity { get; set; }
 }
