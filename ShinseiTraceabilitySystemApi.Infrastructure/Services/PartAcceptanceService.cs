@@ -63,7 +63,7 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     public async Task<PartAcceptanceDto> GetByIdAsync(int id)
     {
-        var entity = await _partAcceptanceRepository.GetByIdAsync(id);
+        var entity = await _partAcceptanceRepository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier");
         if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
         return entity.Adapt<PartAcceptanceDto>();
     }

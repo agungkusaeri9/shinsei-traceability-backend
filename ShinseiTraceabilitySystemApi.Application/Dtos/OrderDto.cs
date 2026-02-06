@@ -17,6 +17,7 @@ public class OrderDto
     public MachineDto? Machine { get; set; }
     public string OrderType { get; set; } = null!;
     public List<OrderItemDto> OrderItems { get; set; } = new();
+    public List<MaterialFeedingDto> MaterialFeedings { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

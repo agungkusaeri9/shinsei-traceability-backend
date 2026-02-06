@@ -43,7 +43,8 @@ public class MaterialFeedingService : IMaterialFeedingService
             filter: x => (!filter.PartBatchId.HasValue || x.PartBatchId == filter.PartBatchId) &&
                          (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                          (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
-            orderBy: q => q.OrderByDescending(x => x.Id)
+            orderBy: q => q.OrderByDescending(x => x.Id),
+            includeProperties: "Worker,PartBatch,PartBatch.Part,Order"
         );
         var dtoList = data.Items.Adapt<List<MaterialFeedingDto>>();
         return new PaginatedList<MaterialFeedingDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -62,7 +63,7 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task<MaterialFeedingDto> GetByIdAsync(int id)
     {
-        var entity = await _repository.GetByIdAsync(id);
+        var entity = await _repository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,Order");
         if (entity == null) throw new KeyNotFoundException("MaterialFeeding not found.");
         return entity.Adapt<MaterialFeedingDto>();
     }

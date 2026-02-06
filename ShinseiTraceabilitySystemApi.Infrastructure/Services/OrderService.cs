@@ -299,8 +299,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<OrderDto> GetByIdAsync(int id)
         {
-            var data = await _orderRepository.GetAllAsync(x => x.Id == id, includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part");
-            var entity = data.FirstOrDefault();
+            var entity = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
         }
