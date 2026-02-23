@@ -134,6 +134,11 @@ public class PartAcceptanceService : IPartAcceptanceService
             var part = await _partRepository.GetByAsync(x => x.Id == dto.PartId);
             if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
 
+            var partBatch = await _partBatchRepository.GetByAsync(x => x.Id == existing.PartBatchId);
+            if (partBatch == null) throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} not found.");
+
+            if (partBatch.Status == "RESERVED") throw new InvalidOperationException($"PartBatch with STK Number {partBatch.StkNumber} is reserved.");
+
             var maker = await _makerRepository.GetByAsync(x => x.Id == dto.MakerId);
             if (maker == null) throw new InvalidOperationException($"Maker with ID {dto.MakerId} not found.");
 
@@ -143,10 +148,7 @@ public class PartAcceptanceService : IPartAcceptanceService
             var worker = await _workerRepository.GetByAsync(x => x.Id == dto.WorkerId);
             if (worker == null) throw new InvalidOperationException($"Worker with ID {dto.WorkerId} not found.");
 
-            var partBatch = await _partBatchRepository.GetByAsync(x => x.Id == existing.PartBatchId);
-            if (partBatch == null) throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} not found.");
-
-            // if (partBatch.Status != "AVAILABLE") throw new InvalidOperationException($"PartBatch with ID {existing.PartBatchId} is not available.");
+            
             
 
             // Update PartAcceptance properties
@@ -154,25 +156,17 @@ public class PartAcceptanceService : IPartAcceptanceService
             existing.UpdatedAt = DateTime.UtcNow;
             var updatedAcceptance = await _partAcceptanceRepository.UpdateAsync(existing);
 
-            // Update PartBatch properties (Critical fix: PartBatch was not being updated)
             dto.Adapt(partBatch);
-            // Ensure PartId is updated in PartBatch
             partBatch.PartId = dto.PartId ?? partBatch.PartId; 
-            // Ensure other FKs are updated
             partBatch.MakerId = dto.MakerId ?? partBatch.MakerId;
             partBatch.SupplierId = dto.SupplierId ?? partBatch.SupplierId;
             partBatch.Quantity = dto.Quantity;
+
+            var originalExpiredDate = partBatch.ExpiredDate;
             partBatch.ExpiredDate = dto.ExpiredDate;
-            if (partBatch.ExpiredDate != dto.ExpiredDate && partBatch.Status != "RESERVED")
+            if (partBatch.Status != "RESERVED" && originalExpiredDate != partBatch.ExpiredDate)
             {
-                if (partBatch.ExpiredDate <= DateTime.UtcNow)
-                {
-                    partBatch.Status = "EXPIRED";
-                }
-                else
-                {
-                    partBatch.Status = "AVAILABLE";
-                }
+                partBatch.Status = "AVAILABLE";
             }
             
             await _partBatchRepository.UpdateAsync(partBatch);
@@ -198,7 +192,6 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             var partBatch = await _partBatchRepository.GetByIdAsync(partAcceptance.PartBatchId);
             if (partBatch == null) throw new InvalidOperationException($"PartBatch with ID {partAcceptance.PartBatchId} not found.");
-
             // Delete PartBatch, which will cascade delete PartAcceptance due to OnDelete(Cascade) configuration
             // This ensures both are removed and no orphaned batch remains.
             await _partBatchRepository.DeleteAsync(partBatch);
