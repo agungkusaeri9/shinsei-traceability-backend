@@ -16,6 +16,8 @@ public class ModelDto
     public string? Name { get; set; }
     public string? Code { get; set; }
     public int Quantity { get; set; }
+
+    public int JetNumber { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
@@ -38,4 +40,5 @@ public class ModelPartRequestDto
 {
     public int PartId { get; set; }
     public int Quantity { get; set; }
+    public int JetNumber { get; set; }
 }

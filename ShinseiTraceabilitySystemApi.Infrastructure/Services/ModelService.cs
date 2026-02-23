@@ -52,6 +52,7 @@ public class ModelService : IModelService
                     Id = mp.PartId,
                     Name = mp.Part?.Name,
                     Code = mp.Part?.Code,
+                    JetNumber = mp.JetNumber,
                     Quantity = mp.Quantity,
                     CreatedAt = mp.Part?.CreatedAt,
                     UpdatedAt = mp.Part?.UpdatedAt
@@ -80,7 +81,8 @@ public class ModelService : IModelService
                 entity.ModelParts.Add(new ModelPart
                 {
                     PartId = item.PartId,
-                    Quantity = item.Quantity
+                    Quantity = item.Quantity,
+                    JetNumber = item.JetNumber
                 });
             }
         }
@@ -102,6 +104,7 @@ public class ModelService : IModelService
                  Name = mp.Part?.Name,
                  Code = mp.Part?.Code,
                  Quantity = mp.Quantity,
+                 JetNumber = mp.JetNumber,
                  CreatedAt = mp.Part?.CreatedAt,
                  UpdatedAt = mp.Part?.UpdatedAt
              };
@@ -117,6 +120,7 @@ public class ModelService : IModelService
                 Name = mp.Part?.Name,
                 Code = mp.Part?.Code,
                 Quantity = mp.Quantity,
+                JetNumber = mp.JetNumber,
                 CreatedAt = mp.Part?.CreatedAt,
                 UpdatedAt = mp.Part?.UpdatedAt
             }).ToList();
@@ -139,6 +143,7 @@ public class ModelService : IModelService
                 Name = mp.Part?.Name,
                 Code = mp.Part?.Code,
                 Quantity = mp.Quantity,
+                JetNumber = mp.JetNumber,
                 CreatedAt = mp.Part?.CreatedAt,
                 UpdatedAt = mp.Part?.UpdatedAt
             }).ToList();
@@ -175,7 +180,8 @@ public class ModelService : IModelService
                 existing.ModelParts.Add(new ModelPart
                 {
                     PartId = item.PartId,
-                    Quantity = item.Quantity
+                    Quantity = item.Quantity,
+                    JetNumber = item.JetNumber
                 });
             }
         }
@@ -194,6 +200,7 @@ public class ModelService : IModelService
                 Name = mp.Part?.Name,
                 Code = mp.Part?.Code,
                 Quantity = mp.Quantity,
+                JetNumber = mp.JetNumber,
                 CreatedAt = mp.CreatedAt,
                 UpdatedAt = mp.UpdatedAt
             }).ToList();

@@ -21,4 +21,7 @@ public class ModelPart : BaseEntity<int>
 
     [Required]
     public int Quantity { get; set; }
+
+    [Required]
+    public int JetNumber { get; set; }
 }
