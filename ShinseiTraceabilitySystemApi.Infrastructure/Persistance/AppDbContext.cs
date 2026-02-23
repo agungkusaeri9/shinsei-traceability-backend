@@ -37,6 +37,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
 
         // SMT Area
         public DbSet<PartHistory> PartHistories { get; set; }
+        //public DbSet<SmtPartRegister> SmtPartRegisters { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)

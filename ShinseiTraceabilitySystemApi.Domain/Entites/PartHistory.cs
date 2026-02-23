@@ -8,8 +8,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
     public class PartHistory : BaseEntity<int>
     {
         [Required]
-        [MaxLength(50)]
-        public string StkNumber { get; set; } = null!;
+        public int PartBatchId { get; set; }
 
         [Required]
         public int AreaId { get; set; }
