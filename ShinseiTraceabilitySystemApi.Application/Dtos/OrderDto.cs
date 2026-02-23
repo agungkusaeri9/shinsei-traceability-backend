@@ -12,6 +12,8 @@ public class OrderDto
     public char PCBModelFace { get; set; }
     public string OrderNumber { get; set; } = null!;
     public string? LotNumber { get; set; }
+    public int LotQuantity { get; set; }
+    public ModelDto? Model { get; set; }
     public DateTime Date { get; set; }
     public LineDto? Line { get; set; }
     public MachineDto? Machine { get; set; }
@@ -22,11 +24,6 @@ public class OrderDto
     public DateTime UpdatedAt { get; set; }
 }
 
-public class OrderByModelDto : OrderDto
-{
-    public ModelDto? Model { get; set; }
-    public int LotQuantity { get; set; }
-}
 
 public class OrderCreateDto
 {
@@ -70,22 +67,34 @@ public class OrderUpdateDto
     [Required]
     public string PONumber { get; set; } = null!;
     [Required]
-    public int CustomerId { get; set; }
-    public int? ModelId { get; set; }
+    public int? CustomerId { get; set; }
+    [Required]
+    public int? PCBModelId { get; set; }
+    [Required]
+    public char PCBModelFace { get; set; }
     [Required]
     public string OrderNumber { get; set; } = null!;
     [Required]
     public string? LotNumber { get; set; }
-    [Required]
-    [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
-    public int LotQuantity { get; set; }
     [Required]
     public DateTime Date { get; set; }
     [Required]
     public int? LineId { get; set; }
     [Required]
     public int? MachineId { get; set; }
+}
+
+public class OrderUpdateByPartDto: OrderCreateDto
+{
     [Required]
-    [RegularExpression("^(PART|MODEL)$", ErrorMessage = "OrderType must be 'part' or 'model'.")]
-    public string OrderType { get; set; } = null!;
+    public List<OrderItemCreateDto> OrderItems { get; set; } = new();
+}
+
+public class OrderUpdateByModelDto: OrderCreateDto
+{
+    [Required]
+    public int? ModelId { get; set; }
+    [Required]
+    [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
+    public int? LotQuantity { get; set; }
 }

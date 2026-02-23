@@ -12,4 +12,5 @@ public class OrderFilter : BaseFilter
     public DateTime? DateTo { get; set; }
     public string? PONumber { get; set; }
     public string? OrderNumber { get; set; }
+    public string? OrderType { get; set; }
 }

@@ -58,6 +58,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter.Limit,
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
+                             (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (!filter.ModelId.HasValue || x.ModelId == filter.ModelId) &&
                              (!filter.LineId.HasValue || x.LineId == filter.LineId) &&
                              (!filter.MachineId.HasValue || x.MachineId == filter.MachineId) &&
@@ -76,7 +77,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var data = await _orderRepository.GetAllAsync(
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
+                             (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
+                             (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (!filter.ModelId.HasValue || x.ModelId == filter.ModelId) &&
                              (!filter.LineId.HasValue || x.LineId == filter.LineId) &&
                              (!filter.MachineId.HasValue || x.MachineId == filter.MachineId) &&
@@ -93,6 +96,24 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private async Task ValidateOrder(OrderCreateDto dto)
         {
              if (await _orderRepository.ExistsAsync(x => x.OrderNumber == dto.OrderNumber))
+                throw new InvalidOperationException("OrderNumber already exists.");
+
+            if (!await _lineRepository.ExistsAsync(x => x.Id == dto.LineId))
+                throw new InvalidOperationException("Line not found.");
+
+            if (!await _machineRepository.ExistsAsync(x => x.Id == dto.MachineId))
+                throw new InvalidOperationException("Machine not found.");
+
+            if (!await _customerRepository.ExistsAsync(x => x.Id == dto.CustomerId))
+                throw new InvalidOperationException("Customer not found.");
+
+            if (!await _pcbModelRepository.ExistsAsync(x => x.Id == dto.PCBModelId))
+                throw new InvalidOperationException("PCBModel not found.");
+        }
+
+        private async Task ValidateOrderForUpdate(int id, OrderCreateDto dto)
+        {
+            if (await _orderRepository.ExistsAsync(x => x.OrderNumber == dto.OrderNumber && x.Id != id))
                 throw new InvalidOperationException("OrderNumber already exists.");
 
             if (!await _lineRepository.ExistsAsync(x => x.Id == dto.LineId))
@@ -162,6 +183,95 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 await transaction.CommitAsync();
                 
                 return result.Adapt<OrderDto>();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
+
+        public async Task<OrderDto> UpdateByPartAsync(int id, OrderUpdateByPartDto dto)
+        {
+            await ValidateOrderForUpdate(id, dto);
+
+            if (dto.OrderItems == null || dto.OrderItems.Count == 0)
+                throw new InvalidOperationException("Order must have at least one OrderItem.");
+
+            var existingOrder = await _orderRepository.GetByAsync(
+                x => x.Id == id,
+                includeProperties: "OrderItems,MaterialFeedings");
+
+            if (existingOrder == null)
+                throw new KeyNotFoundException("Order not found.");
+
+            if (existingOrder.MaterialFeedings.Any())
+                throw new InvalidOperationException("Order with material feeding cannot be updated.");
+
+            var partBatchIds = dto.OrderItems
+                .Select(x => x.PartBatchId)
+                .Distinct()
+                .ToList();
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try
+            {
+                var existingPartBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
+
+                var validPartBatches = existingPartBatches
+                    .Where(x => x.Status == "AVAILABLE" && x.ExpiredDate >= DateTime.UtcNow)
+                    .ToList();
+
+                var validPartBatchIds = validPartBatches.Select(x => x.Id).ToHashSet();
+
+                var missingPartBatchIds = partBatchIds
+                    .Where(partBatchId => !validPartBatchIds.Contains(partBatchId))
+                    .ToList();
+
+                if (missingPartBatchIds.Any())
+                {
+                    _logger.LogError("UpdateByPartAsync failed. Missing or unavailable part batches: {MissingPartBatches}", string.Join(", ", missingPartBatchIds));
+                    throw new InvalidOperationException(
+                        $"Part batch not found or not available: {string.Join(", ", missingPartBatchIds)}"
+                    );
+                }
+
+                existingOrder.PONumber = dto.PONumber;
+                existingOrder.CustomerId = dto.CustomerId;
+                existingOrder.PCBModelId = dto.PCBModelId;
+                existingOrder.PCBModelFace = dto.PCBModelFace;
+                existingOrder.OrderNumber = dto.OrderNumber;
+                existingOrder.LotNumber = dto.LotNumber ?? existingOrder.LotNumber;
+                existingOrder.Date = dto.Date;
+                existingOrder.LineId = dto.LineId;
+                existingOrder.MachineId = dto.MachineId;
+                existingOrder.ModelId = null;
+                existingOrder.LotQuantity = null;
+                existingOrder.OrderType = "PART";
+                existingOrder.UpdatedAt = DateTime.UtcNow;
+
+                existingOrder.OrderItems.Clear();
+
+                var partMap = validPartBatches.ToDictionary(x => x.Id);
+
+                foreach (var itemDto in dto.OrderItems)
+                {
+                    if (!partMap.TryGetValue(itemDto.PartBatchId, out var batch))
+                        throw new InvalidOperationException($"Part not found: {itemDto.PartBatchId}");
+
+                    var orderItem = new OrderItem
+                    {
+                        PartBatchId = batch.Id
+                    };
+
+                    existingOrder.OrderItems.Add(orderItem);
+                }
+
+                var updated = await _orderRepository.UpdateAsync(existingOrder);
+                await transaction.CommitAsync();
+
+                return updated.Adapt<OrderDto>();
             }
             catch
             {
@@ -297,26 +407,167 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
+        public async Task<OrderDto> UpdateByModelAsync(int id, OrderUpdateByModelDto dto)
+        {
+            await ValidateOrderForUpdate(id, dto);
+
+            var model = await _modelRepository.GetByAsync(x => x.Id == dto.ModelId);
+
+            if (model == null)
+                throw new InvalidOperationException($"Model with ID {dto.ModelId} not found.");
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            try
+            {
+                var existingOrder = await _orderRepository.GetByAsync(
+                    x => x.Id == id,
+                    includeProperties: "OrderItems,MaterialFeedings");
+
+                if (existingOrder == null)
+                    throw new KeyNotFoundException("Order not found.");
+
+                if (existingOrder.MaterialFeedings.Any())
+                    throw new InvalidOperationException("Order with material feeding cannot be updated.");
+
+                var previousBatchIds = existingOrder.OrderItems
+                    .Select(x => x.PartBatchId)
+                    .Distinct()
+                    .ToList();
+
+                if (previousBatchIds.Any())
+                {
+                    var previousBatches = await _partBatchRepository.GetByIdsWithLockAsync(previousBatchIds);
+
+                    foreach (var batch in previousBatches)
+                    {
+                        if (batch.Status == "RESERVED")
+                        {
+                            batch.Status = "AVAILABLE";
+                            batch.UpdatedAt = DateTime.UtcNow;
+                        }
+                    }
+                }
+
+                var modelParts = await _modelPartRepository.GetAllAsync(
+                    filter: x => x.ModelId == dto.ModelId,
+                    orderBy: q => q.OrderBy(x => x.Id),
+                    trackChanges: false
+                );
+
+                if (!modelParts.Any())
+                    throw new KeyNotFoundException(
+                        $"Model with ID {dto.ModelId} does not have any parts."
+                    );
+
+                var requiredMap = modelParts.ToDictionary(
+                    x => x.PartId,
+                    x => x.Quantity * dto.LotQuantity
+                );
+
+                var partIds = requiredMap.Keys.ToList();
+
+                var candidateBatches = await _partBatchRepository.GetAllAsync(
+                    filter: x =>
+                        partIds.Contains(x.PartId) &&
+                        x.Status == "AVAILABLE",
+                    orderBy: q => q
+                            .OrderBy(x => x.ExpiredDate)
+                            .ThenBy(x => x.StkNumber),
+                    trackChanges: false
+                );
+
+                if (!candidateBatches.Any())
+                    throw new InvalidOperationException(
+                        $"Model with ID {dto.ModelId} does not have any available part batches."
+                    );
+
+                var candidateIds = candidateBatches.Select(x => x.Id).Distinct().ToList();
+
+                var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(candidateIds);
+
+                var partBatches = lockedBatches
+                    .Where(x => x.Status == "AVAILABLE")
+                    .OrderBy(x => x.ExpiredDate)
+                    .ThenBy(x => x.StkNumber)
+                    .ToList();
+
+                if (!partBatches.Any())
+                    throw new InvalidOperationException(
+                        $"Model with ID {dto.ModelId} does not have any available part batches after locking."
+                    );
+
+                var collectedMap = partIds.ToDictionary(partId => partId, _ => 0);
+                var selectedPartBatches = new List<PartBatch>();
+
+                foreach (var batch in partBatches)
+                {
+                    if (!requiredMap.ContainsKey(batch.PartId))
+                        continue;
+
+                    if (collectedMap[batch.PartId] >= requiredMap[batch.PartId])
+                        continue;
+
+                    collectedMap[batch.PartId] += batch.Quantity;
+
+                    batch.Status = "RESERVED";
+                    batch.UpdatedAt = DateTime.UtcNow;
+
+                    selectedPartBatches.Add(batch);
+                }
+
+                var notEnoughPartIds = requiredMap
+                    .Where(x => collectedMap[x.Key] < x.Value)
+                    .Select(x => x.Key)
+                    .ToList();
+
+                if (notEnoughPartIds.Any())
+                    throw new InvalidOperationException(
+                        $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
+                    );
+
+                existingOrder.PONumber = dto.PONumber;
+                existingOrder.CustomerId = dto.CustomerId;
+                existingOrder.PCBModelId = dto.PCBModelId;
+                existingOrder.PCBModelFace = dto.PCBModelFace;
+                existingOrder.OrderNumber = dto.OrderNumber;
+                existingOrder.LotNumber = dto.LotNumber;
+                existingOrder.Date = dto.Date;
+                existingOrder.LineId = dto.LineId;
+                existingOrder.MachineId = dto.MachineId;
+                existingOrder.ModelId = dto.ModelId;
+                existingOrder.LotQuantity = dto.LotQuantity;
+                existingOrder.OrderType = "MODEL";
+                existingOrder.UpdatedAt = DateTime.UtcNow;
+
+                existingOrder.OrderItems.Clear();
+
+                foreach (var batch in selectedPartBatches)
+                {
+                    existingOrder.OrderItems.Add(new OrderItem
+                    {
+                        PartBatchId = batch.Id
+                    });
+                }
+
+                var updated = await _orderRepository.UpdateAsync(existingOrder);
+                await transaction.CommitAsync();
+
+                return updated.Adapt<OrderDto>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "UpdateByModelAsync failed for ModelId: {ModelId}", dto.ModelId);
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
         public async Task<OrderDto> GetByIdAsync(int id)
         {
             var entity = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
-        }
-
-        public async Task<OrderDto?> UpdateAsync(int id, OrderUpdateDto dto)
-        {
-            var existing = await _orderRepository.GetByIdAsync(id);
-            if (existing == null) throw new KeyNotFoundException("Order not found.");
-
-            var duplicate = await _orderRepository.GetByAsync(x => x.OrderNumber == dto.OrderNumber && x.Id != id);
-            if (duplicate != null)
-                throw new InvalidOperationException("Order with this OrderNumber already exists.");
-
-            dto.Adapt(existing);
-            existing.UpdatedAt = DateTime.UtcNow;
-            var updatedEntity = await _orderRepository.UpdateAsync(existing);
-            return updatedEntity.Adapt<OrderDto>();
         }
 
         public async Task<bool> DeleteAsync(int id)
