@@ -48,13 +48,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             Expression<Func<PartHistory, bool>>? predicate = null;
 
-            bool hasStkFilter = string.IsNullOrEmpty(filter.StkNumber);
-
-            if (filter.Area != 0 || !hasStkFilter)
+            if (filter.Area != 0 || filter.PartBatchId != 0)
             {
                 predicate = ph =>
                     (filter.Area == 0 || ph.AreaId == filter.Area) &&
-                    (hasStkFilter || ph.StkNumber == filter.StkNumber);
+                    (filter.PartBatchId == 0 || ph.PartBatchId == filter.PartBatchId);
             }
 
             var result = await _repository.GetPagedAsync(
