@@ -48,6 +48,7 @@ public class MaterialFeedingServiceTests
         var partBatchRepoMock = new Mock<IPartBatchRepository>();
         var orderRepoMock = new Mock<IOrderRepository>();
         var userRepoMock = new Mock<IUserRepository>();
+        var orderItemRepoMock = new Mock<IOrderItemRepository>();
 
         var dto = new MaterialFeedingCreateDto
         {
@@ -61,6 +62,17 @@ public class MaterialFeedingServiceTests
 
         partBatchRepoMock.Setup(r => r.GetByIdsWithLockAsync(It.IsAny<List<int>>()))
             .ReturnsAsync(new List<PartBatch> { partBatch });
+
+        var orderItem = new OrderItem
+        {
+            Id = 1,
+            OrderId = dto.OrderId,
+            PartBatchId = dto.PartBatchId
+        };
+
+        orderItemRepoMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderItem, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(orderItem);
 
         // Note: ExistsAsync for PartBatch is removed in CreateAsync, it uses GetByIdsWithLockAsync check.
         // But other checks remain.
@@ -82,7 +94,7 @@ public class MaterialFeedingServiceTests
                 ProcessedDate = dto.ProcessedDate
             });
 
-        var sut = CreateSut(repoMock, partBatchRepoMock, orderRepoMock, userRepoMock);
+        var sut = CreateSut(repoMock, partBatchRepoMock, orderRepoMock, userRepoMock, orderItemRepoMock);
 
         // Act
         var result = await sut.CreateAsync(dto);

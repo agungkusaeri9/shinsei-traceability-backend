@@ -1,6 +1,7 @@
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 
@@ -14,12 +15,21 @@ public class PartBatchRepository : GenericRepository<PartBatch>, IPartBatchRepos
     {
         if (ids == null || !ids.Any()) return new List<PartBatch>();
         
-        // Use raw SQL to lock rows (FOR UPDATE)
-        // Ensure IDs are safe (int)
-        var idsString = string.Join(",", ids);
-        
+        var parameters = new List<MySqlParameter>();
+        var parameterNames = new List<string>();
+
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var paramName = $"@id{i}";
+            parameterNames.Add(paramName);
+            parameters.Add(new MySqlParameter(paramName, ids[i]));
+        }
+
+        var inClause = string.Join(",", parameterNames);
+        var sql = "SELECT * FROM part_batches WHERE Id IN (" + inClause + ") FOR UPDATE";
+
         return await _context.PartBatches
-            .FromSqlRaw($"SELECT * FROM part_batches WHERE Id IN ({idsString}) FOR UPDATE")
+            .FromSqlRaw(sql, parameters.ToArray())
             .ToListAsync();
     }
 }

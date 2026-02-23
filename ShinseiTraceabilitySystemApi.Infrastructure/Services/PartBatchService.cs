@@ -207,6 +207,7 @@ public class PartBatchService : IPartBatchService
         return partBatches.Select(batch => new SelectedPartBatchDto
         {
             Id = batch.Id,
+            ModelName = "-",
             PartCode = part.Code,
             PartName = part.Name,
             StkNumber = batch.StkNumber,

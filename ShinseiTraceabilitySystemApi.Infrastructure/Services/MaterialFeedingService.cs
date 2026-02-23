@@ -108,7 +108,7 @@ public class MaterialFeedingService : IMaterialFeedingService
             var saved = await _repository.AddAsync(entity);
 
             // Update PartBatch status to "Used"
-            partBatch.Status = "USED";
+            partBatch.Status = "Used";
             await _partBatchRepository.UpdateAsync(partBatch);
 
             await transaction.CommitAsync();
