@@ -16,7 +16,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [ForeignKey("AreaId")]
         public Area? Area { get; set; }
 
-        [ForeignKey("StkNumber")]
+        [ForeignKey("PartBatchId")]
         public PartBatch? PartBatch { get; set; }
     }
 }

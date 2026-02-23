@@ -25,7 +25,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public char PCBModelFace { get; set; }
 
-        [ForeignKey("StkNumber")]
+        [ForeignKey("PartBatchId")]
         public PartBatch? PartBatch { get; set; }
 
         [ForeignKey("CustomerId")]
