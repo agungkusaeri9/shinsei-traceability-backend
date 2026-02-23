@@ -165,8 +165,8 @@ public class ModelServiceTests
             Name = "NewModel", 
             Parts = new List<ModelPartRequestDto> 
             { 
-                new() { PartId = 1, Quantity = 5 },
-                new() { PartId = 2, Quantity = 3 }
+                new() { PartId = 1, Quantity = 5, JetNumber = 1 },
+                new() { PartId = 2, Quantity = 3, JetNumber = 2 }
             } 
         };
         
@@ -183,8 +183,8 @@ public class ModelServiceTests
             Name = "NewModel",
             ModelParts = new List<ModelPart>
             {
-                new() { PartId = 1, Quantity = 5, Part = existingParts[0] },
-                new() { PartId = 2, Quantity = 3, Part = existingParts[1] }
+                new() { PartId = 1, Quantity = 5, JetNumber = 1, Part = existingParts[0] },
+                new() { PartId = 2, Quantity = 3, JetNumber = 2, Part = existingParts[1] }
             }
         };
 
@@ -225,11 +225,11 @@ public class ModelServiceTests
             Name = "Updated", 
             Parts = new List<ModelPartRequestDto> 
             { 
-                new() { PartId = 3, Quantity = 10 } 
+                new() { PartId = 3, Quantity = 10, JetNumber = 3 } 
             } 
         };
         
-        var existing = new Model { Id = 5, Name = "Old", ModelParts = new List<ModelPart> { new() { PartId = 1, Quantity = 1 } } };
+        var existing = new Model { Id = 5, Name = "Old", ModelParts = new List<ModelPart> { new() { PartId = 1, Quantity = 1, JetNumber = 1 } } };
         var existingParts = new List<Part> { new() { Id = 3, Name = "P3" } };
         var updated = new Model { Id = 5, Name = "Updated" };
         var reFetchedEntity = new Model
@@ -238,7 +238,7 @@ public class ModelServiceTests
             Name = "Updated",
             ModelParts = new List<ModelPart>
             {
-                new() { PartId = 3, Quantity = 10, Part = existingParts[0] }
+                new() { PartId = 3, Quantity = 10, JetNumber = 3, Part = existingParts[0] }
             }
         };
 
@@ -282,7 +282,7 @@ public class ModelServiceTests
             Name = "M1", 
             ModelParts = new List<ModelPart> 
             { 
-                new() { PartId = 1, Quantity = 5, Part = new Part { Id = 1, Name = "P1" } } 
+                new() { PartId = 1, Quantity = 5, JetNumber = 1, Part = new Part { Id = 1, Name = "P1" } } 
             } 
         };
         modelRepositoryMock
