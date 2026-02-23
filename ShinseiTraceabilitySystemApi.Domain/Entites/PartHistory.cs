@@ -8,7 +8,8 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
     public class PartHistory : BaseEntity<int>
     {
         [Required]
-        public int PartBatchId { get; set; }
+        [MaxLength(50)]
+        public string StkNumber { get; set; } = null!;
 
         [Required]
         public int AreaId { get; set; }
@@ -16,7 +17,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [ForeignKey("AreaId")]
         public Area? Area { get; set; }
 
-        [ForeignKey("PartBatchId")]
+        [ForeignKey("StkNumber")]
         public PartBatch? PartBatch { get; set; }
     }
 }

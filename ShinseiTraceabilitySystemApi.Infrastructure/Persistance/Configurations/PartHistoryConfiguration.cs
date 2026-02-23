@@ -15,7 +15,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
             builder
                 .HasOne(ph => ph.PartBatch)
                 .WithMany()
-                .HasForeignKey(ph => ph.PartBatchId)
+                .HasForeignKey(ph => ph.StkNumber)
                 .OnDelete(DeleteBehavior.Restrict);
 
             builder

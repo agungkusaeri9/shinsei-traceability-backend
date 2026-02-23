@@ -3,7 +3,7 @@
     public class PartHistoryFilter : BaseFilter
     {
         private int area_id = 0;
-        private int part_batch_id = 0;
+        private string stk_number = string.Empty;
 
         public int Area
         {
@@ -11,10 +11,10 @@
             set => area_id = value;
         }
 
-        public int PartBatch
+        public string StkNumber
         {
-            get => part_batch_id;
-            set => part_batch_id = value;
+            get => stk_number;
+            set => stk_number = value;
         }
     }
 }
