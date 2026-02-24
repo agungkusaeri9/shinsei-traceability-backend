@@ -107,9 +107,17 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             // 3. Makers
             for (int i = 1; i <= 5; i++)
             {
-                if (!await _context.Makers.AnyAsync(x => x.Name == $"Maker-{i:00}"))
+                var code = $"MKR-{i:00}";
+                if (!await _context.Makers.AnyAsync(x => x.Code == code))
                 {
-                    _context.Makers.Add(new Maker { Name = $"Maker-{i:00}", Phone = $"0812345678{i:00}" });
+                    _context.Makers.Add(new Maker
+                    {
+                        Code = code,
+                        Name = $"Maker-{i:00}",
+                        Address = $"Address for Maker-{i:00}",
+                        Phone = $"0812345678{i:00}",
+                        Fax = $"021{i:00}000"
+                    });
                 }
             }
 

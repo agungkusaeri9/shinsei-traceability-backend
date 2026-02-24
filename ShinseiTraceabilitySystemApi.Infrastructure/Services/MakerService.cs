@@ -23,8 +23,11 @@ public class MakerService : IMakerService
             filter.Page,
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Name!.Contains(filter.Search) ||
-                         x.Phone!.Contains(filter.Search),
+                         x.Code.Contains(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         (x.Address != null && x.Address.Contains(filter.Search)) ||
+                         (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                         (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id)
         );
         var dtoList = data.Items.Adapt<List<MakerDto>>();
@@ -34,7 +37,7 @@ public class MakerService : IMakerService
     public async Task<MakerDto> CreateAsync(MakerCreateDto dto)
     {
         var entity = dto.Adapt<Maker>();
-        var check = await _makerRepo.GetByAsync(x => x.Name == entity.Name && x.Phone == entity.Phone);
+        var check = await _makerRepo.GetByAsync(x => x.Code == entity.Code);
         if (check != null) throw new InvalidCastException("Maker already exists.");
 
         var savedEntity = await _makerRepo.AddAsync(entity);
@@ -55,8 +58,7 @@ public class MakerService : IMakerService
         if (existing == null) throw new KeyNotFoundException("Maker not found.");
 
         var duplicate = await _makerRepo.GetByAsync(x =>
-            x.Name == dto.Name &&
-            x.Phone == dto.Phone &&
+            x.Code == dto.Code &&
             x.Id != id);
         if (duplicate != null)
             throw new InvalidOperationException("Maker already exists.");
@@ -79,8 +81,11 @@ public class MakerService : IMakerService
     {
         var makers = await _makerRepo.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Name!.Contains(filter.Search) ||
-                         x.Phone!.Contains(filter.Search),
+                         x.Code.Contains(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         (x.Address != null && x.Address.Contains(filter.Search)) ||
+                         (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                         (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         return makers.Adapt<List<MakerDto>>();

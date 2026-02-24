@@ -25,8 +25,8 @@ public class MakerServiceTests
         var filter = new MakerFilter { Page = 2, Limit = 5, Search = "A" };
         var entities = new List<Maker>
         {
-            new() { Id = 10, Name = "A1", Phone = "P1" },
-            new() { Id = 11, Name = "A2", Phone = "P2" }
+            new() { Id = 10, Code = "M1", Name = "A1", Phone = "P1" },
+            new() { Id = 11, Code = "M2", Name = "A2", Phone = "P2" }
         };
         var repoResult = new PaginatedList<Maker>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
@@ -48,6 +48,7 @@ public class MakerServiceTests
         Assert.Equal(12, result.Total);
         Assert.Equal(2, result.Items.Count);
         Assert.Equal(10, result.Items[0].Id);
+        Assert.Equal("M1", result.Items[0].Code);
         Assert.Equal("A1", result.Items[0].Name);
         Assert.Equal("P1", result.Items[0].Phone);
 
