@@ -241,9 +241,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
-                    b.Property<int>("PartBatchId")
-                        .HasColumnType("int");
-
                     b.Property<DateTime>("ProcessedDate")
                         .HasColumnType("datetime(6)");
 
@@ -257,11 +254,38 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("OrderId");
 
-                    b.HasIndex("PartBatchId");
-
                     b.HasIndex("WorkerId");
 
                     b.ToTable("material_feedings");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeedingItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("MaterialFeedingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PartBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialFeedingId");
+
+                    b.HasIndex("PartBatchId");
+
+                    b.ToTable("material_feeding_items");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>
@@ -885,12 +909,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
-                        .WithMany()
-                        .HasForeignKey("PartBatchId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.User", "Worker")
                         .WithMany()
                         .HasForeignKey("WorkerId")
@@ -899,9 +917,26 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.Navigation("Order");
 
-                    b.Navigation("PartBatch");
-
                     b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeedingItem", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeeding", "MaterialFeeding")
+                        .WithMany("MaterialFeedingItems")
+                        .HasForeignKey("MaterialFeedingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
+                        .WithMany()
+                        .HasForeignKey("PartBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MaterialFeeding");
+
+                    b.Navigation("PartBatch");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.ModelPart", b =>
@@ -1136,6 +1171,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("ChildLocations");
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeeding", b =>
+                {
+                    b.Navigation("MaterialFeedingItems");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>

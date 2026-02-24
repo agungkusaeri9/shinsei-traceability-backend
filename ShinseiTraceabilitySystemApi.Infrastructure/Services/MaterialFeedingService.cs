@@ -23,7 +23,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         IMaterialFeedingRepository repository,
         IPartBatchRepository partBatchRepository,
         IOrderRepository orderRepository,
-        IOrderItemRepository orderItemRepository,   
+        IOrderItemRepository orderItemRepository,
         IUserRepository userRepository,
         AppDbContext dbContext)
     {
@@ -40,11 +40,13 @@ public class MaterialFeedingService : IMaterialFeedingService
         var data = await _repository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => (!filter.PartBatchId.HasValue || x.PartBatchId == filter.PartBatchId) &&
-                         (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                         (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
+            filter: x =>
+                (!filter.PartBatchId.HasValue ||
+                 x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
+                (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
+                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,PartBatch,PartBatch.Part,Order"
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
         );
         var dtoList = data.Items.Adapt<List<MaterialFeedingDto>>();
         return new PaginatedList<MaterialFeedingDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -53,17 +55,22 @@ public class MaterialFeedingService : IMaterialFeedingService
     public async Task<List<MaterialFeedingDto>> GetAllWithoutPagination(MaterialFeedingFilter filter)
     {
         var data = await _repository.GetAllAsync(
-            filter: x => (!filter.PartBatchId.HasValue || x.PartBatchId == filter.PartBatchId) &&
-                         (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                         (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
-            orderBy: q => q.OrderByDescending(x => x.Id)
+            filter: x =>
+                (!filter.PartBatchId.HasValue ||
+                 x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
+                (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
+                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
+            orderBy: q => q.OrderByDescending(x => x.Id),
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
         );
         return data.Adapt<List<MaterialFeedingDto>>();
     }
 
     public async Task<MaterialFeedingDto> GetByIdAsync(int id)
     {
-        var entity = await _repository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,Order");
+        var entity = await _repository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part");
         if (entity == null) throw new KeyNotFoundException("MaterialFeeding not found.");
         return entity.Adapt<MaterialFeedingDto>();
     }
@@ -73,43 +80,55 @@ public class MaterialFeedingService : IMaterialFeedingService
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
-            // Lock PartBatch to prevent race conditions
-            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(new List<int> { dto.PartBatchId });
-            var partBatch = lockedBatches.FirstOrDefault();
+            var partBatchIds = dto.MaterialFeedingItems
+                .Select(x => x.PartBatchId)
+                .ToList();
 
-            if (partBatch == null)
-                throw new KeyNotFoundException($"PartBatch with ID {dto.PartBatchId} not found.");
+            if (!partBatchIds.Any())
+                throw new InvalidOperationException("MaterialFeedingItems cannot be empty.");
 
-            // Check if PartBatch is already used
-            if (partBatch.Status == "Used")
-                throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} is already Used.");
-
-            if (partBatch.ExpiredDate < dto.ProcessedDate)
-                throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} is expired.");
-
-            // Check other foreign keys
             if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
                 throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
-            
+
             if (!await _userRepository.ExistsAsync(x => x.Id == dto.WorkerId))
                 throw new KeyNotFoundException($"Worker (User) with ID {dto.WorkerId} not found.");
 
-            // Check unique constraints (One-to-One with PartBatch)
-            if (await _repository.ExistsAsync(x => x.PartBatchId == dto.PartBatchId))
-                throw new InvalidCastException($"MaterialFeeding for PartBatch ID {dto.PartBatchId} already exists.");
+            if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId))
+                throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
 
-            var orderItem = await _orderItemRepository.GetByAsync(x => x.OrderId == dto.OrderId && x.PartBatchId == dto.PartBatchId);
-            if (orderItem == null)
-                throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} not found in Order with ID {dto.OrderId}.");
-            
-            
+            var orderItems = await _orderItemRepository.GetAllAsync(x => x.OrderId == dto.OrderId);
+            var orderItemPartBatchIds = orderItems
+                .Select(x => x.PartBatchId)
+                .ToList();
+
+            if (!ArePartBatchListsEqual(partBatchIds, orderItemPartBatchIds))
+                throw new InvalidOperationException("MaterialFeeding items must match Order items.");
+
+            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
+            var distinctIds = partBatchIds.Distinct().ToList();
+            if (lockedBatches.Count != distinctIds.Count)
+            {
+                var missingId = distinctIds.Except(lockedBatches.Select(x => x.Id)).First();
+                throw new KeyNotFoundException($"PartBatch with ID {missingId} not found.");
+            }
+
+            foreach (var partBatch in lockedBatches)
+            {
+                if (partBatch.Status == "USED")
+                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
+
+                if (partBatch.ExpiredDate < dto.ProcessedDate)
+                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is expired.");
+            }
 
             var entity = dto.Adapt<MaterialFeeding>();
             var saved = await _repository.AddAsync(entity);
 
-            // Update PartBatch status to "Used"
-            partBatch.Status = "Used";
-            await _partBatchRepository.UpdateAsync(partBatch);
+            foreach (var partBatch in lockedBatches)
+            {
+                partBatch.Status = "USED";
+                await _partBatchRepository.UpdateAsync(partBatch);
+            }
 
             await transaction.CommitAsync();
             return saved.Adapt<MaterialFeedingDto>();
@@ -126,50 +145,81 @@ public class MaterialFeedingService : IMaterialFeedingService
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
-            var existing = await _repository.GetByIdAsync(id);
+            var existing = await _repository.GetByAsync(
+                x => x.Id == id,
+                includeProperties: "MaterialFeedingItems");
             if (existing == null) throw new KeyNotFoundException("MaterialFeeding not found.");
 
-            // Lock PartBatch
-            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(new List<int> { dto.PartBatchId });
-            var partBatch = lockedBatches.FirstOrDefault();
-
-            if (partBatch == null)
-                throw new KeyNotFoundException($"PartBatch with ID {dto.PartBatchId} not found.");
-            
-            // Check if PartBatch is expired
-            if (partBatch.ExpiredDate < dto.ProcessedDate)
-                throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} is expired.");
-
-            // If changing PartBatch, check if new one is available
-            if (existing.PartBatchId != dto.PartBatchId && partBatch.Status == "Used")
-                 throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} is already Used.");
-
-            // Check other foreign keys
             if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
                 throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
-            
+
             if (!await _userRepository.ExistsAsync(x => x.Id == dto.WorkerId))
                 throw new KeyNotFoundException($"Worker (User) with ID {dto.WorkerId} not found.");
 
-            // Check unique constraints (One-to-One) excluding self
-            if (await _repository.ExistsAsync(x => x.PartBatchId == dto.PartBatchId && x.Id != id))
-                throw new InvalidOperationException($"MaterialFeeding for PartBatch ID {dto.PartBatchId} already exists.");
+            if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId && x.Id != id))
+                throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
 
-            // Check if PartBatch is in the same Order
-            var orderItem = await _orderItemRepository.GetByAsync(x => x.OrderId == dto.OrderId && x.PartBatchId == dto.PartBatchId);
-            if (orderItem == null)
-                throw new InvalidOperationException($"PartBatch with ID {dto.PartBatchId} not found in Order with ID {dto.OrderId}.");
-            
+            var partBatchIds = dto.MaterialFeedingItems
+                .Select(x => x.PartBatchId)
+                .ToList();
 
-            dto.Adapt(existing);
+            if (!partBatchIds.Any())
+                throw new InvalidOperationException("MaterialFeedingItems cannot be empty.");
+
+            var orderItems = await _orderItemRepository.GetAllAsync(x => x.OrderId == dto.OrderId);
+            var orderItemPartBatchIds = orderItems
+                .Select(x => x.PartBatchId)
+                .ToList();
+
+            if (!ArePartBatchListsEqual(partBatchIds, orderItemPartBatchIds))
+                throw new InvalidOperationException("MaterialFeeding items must match Order items.");
+
+            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
+            var distinctIds = partBatchIds.Distinct().ToList();
+            if (lockedBatches.Count != distinctIds.Count)
+            {
+                var missingId = distinctIds.Except(lockedBatches.Select(x => x.Id)).First();
+                throw new KeyNotFoundException($"PartBatch with ID {missingId} not found.");
+            }
+
+            var existingItemPartBatchIds = existing.MaterialFeedingItems
+                .Select(x => x.PartBatchId)
+                .ToList();
+
+            foreach (var partBatch in lockedBatches)
+            {
+                if (partBatch.ExpiredDate < dto.ProcessedDate)
+                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is expired.");
+
+                var isNewItem = !existingItemPartBatchIds.Contains(partBatch.Id);
+                if (isNewItem && partBatch.Status == "Used")
+                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
+            }
+
+            existing.OrderId = dto.OrderId;
+            existing.ProcessedDate = dto.ProcessedDate;
+            existing.WorkerId = dto.WorkerId;
+
+            existing.MaterialFeedingItems.Clear();
+            foreach (var partBatchId in partBatchIds)
+            {
+                existing.MaterialFeedingItems.Add(new MaterialFeedingItem
+                {
+                    MaterialFeedingId = existing.Id,
+                    PartBatchId = partBatchId
+                });
+            }
+
             existing.UpdatedAt = DateTime.UtcNow;
             var updated = await _repository.UpdateAsync(existing);
 
-            // Update Status to "Used" if not already (redundant if checking Status above, but safe)
-            if (partBatch.Status != "USED")
+            foreach (var partBatch in lockedBatches)
             {
-                partBatch.Status = "USED";
-                await _partBatchRepository.UpdateAsync(partBatch);
+                if (partBatch.Status != "USED")
+                {
+                    partBatch.Status = "USED";
+                    await _partBatchRepository.UpdateAsync(partBatch);
+                }
             }
 
             await transaction.CommitAsync();
@@ -187,5 +237,20 @@ public class MaterialFeedingService : IMaterialFeedingService
         var existing = await _repository.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("MaterialFeeding not found.");
         await _repository.DeleteAsync(existing);
+    }
+
+    private static bool ArePartBatchListsEqual(IEnumerable<int> first, IEnumerable<int> second)
+    {
+        var orderedFirst = first.OrderBy(x => x).ToList();
+        var orderedSecond = second.OrderBy(x => x).ToList();
+
+        if (orderedFirst.Count != orderedSecond.Count) return false;
+
+        for (var i = 0; i < orderedFirst.Count; i++)
+        {
+            if (orderedFirst[i] != orderedSecond[i]) return false;
+        }
+
+        return true;
     }
 }
