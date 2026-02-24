@@ -143,6 +143,37 @@ public class OrderServiceTests
     }
 
     [Fact]
+    public async Task GetByOrderNumberAsync_WhenFound_ReturnsMappedDto()
+    {
+        var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
+        var sut = CreateSut(orderRepositoryMock);
+
+        var entity = new Order
+        {
+            Id = 20,
+            PONumber = "PO-Y",
+            OrderNumber = "ORD-Y",
+            Customer = new Customer { Id = 1, Name = "Cust" },
+            PCBModel = new PCBModel { Id = 1, Name = "PCB" },
+            Line = new Line { Id = 1, Name = "Line1" },
+            Machine = new Machine { Id = 1, Name = "Machine1" },
+            OrderType = "PART"
+        };
+
+        orderRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
+            .ReturnsAsync(entity);
+
+        var result = await sut.GetByOrderNumberAsync("ORD-Y");
+
+        Assert.NotNull(result);
+        Assert.Equal(20, result.Id);
+        Assert.Equal("ORD-Y", result.OrderNumber);
+
+        orderRepositoryMock.VerifyAll();
+    }
+
+    [Fact]
     public async Task CreateByPartAsync_WhenValid_CreatesOrderAndReturnsDto()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);

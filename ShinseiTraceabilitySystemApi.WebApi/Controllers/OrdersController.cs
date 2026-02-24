@@ -39,7 +39,12 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(data, "Retrieved order successfully");
         }
 
-        
+        [HttpGet("ByOrderNumber/{orderNumber}")]
+        public async Task<IActionResult> GetByOrderNumber(string orderNumber)
+        {
+            var data = await _orderService.GetByOrderNumberAsync(orderNumber);
+            return ResponseFormatter.Success(data, "Retrieved order successfully");
+        }
 
         [HttpPost("ByPart")]
         public async Task<IActionResult> CreateByPart([FromBody] OrderCreateByPartDto dto)
