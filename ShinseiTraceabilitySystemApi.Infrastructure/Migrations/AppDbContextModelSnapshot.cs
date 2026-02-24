@@ -47,7 +47,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("SequenceDate")
                         .IsUnique();
 
-                    b.ToTable("stk_number_sequences", (string)null);
+                    b.ToTable("stk_number_sequences");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Area", b =>
@@ -75,7 +75,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("areas", (string)null);
+                    b.ToTable("areas");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Customer", b =>
@@ -116,7 +116,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("customers", (string)null);
+                    b.ToTable("customers");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Line", b =>
@@ -144,7 +144,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("lines", (string)null);
+                    b.ToTable("lines");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Location", b =>
@@ -181,7 +181,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("ParentLocationId");
 
-                    b.ToTable("locations", (string)null);
+                    b.ToTable("locations");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", b =>
@@ -209,7 +209,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("machines", (string)null);
+                    b.ToTable("machines");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Maker", b =>
@@ -220,8 +220,21 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Fax")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -237,7 +250,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("makers", (string)null);
+                    b.ToTable("makers");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeeding", b =>
@@ -269,7 +282,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("WorkerId");
 
-                    b.ToTable("material_feedings", (string)null);
+                    b.ToTable("material_feedings");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeedingItem", b =>
@@ -298,7 +311,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartBatchId");
 
-                    b.ToTable("material_feeding_items", (string)null);
+                    b.ToTable("material_feeding_items");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>
@@ -326,7 +339,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("models", (string)null);
+                    b.ToTable("models");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.ModelPart", b =>
@@ -361,7 +374,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartId");
 
-                    b.ToTable("model_parts", (string)null);
+                    b.ToTable("model_parts");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Order", b =>
@@ -435,7 +448,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PCBModelId");
 
-                    b.ToTable("orders", (string)null);
+                    b.ToTable("orders");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderItem", b =>
@@ -464,7 +477,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartBatchId");
 
-                    b.ToTable("order_items", (string)null);
+                    b.ToTable("order_items");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", b =>
@@ -490,7 +503,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("pcb_models", (string)null);
+                    b.ToTable("pcb_models");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
@@ -525,7 +538,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("LocationId")
                         .IsUnique();
 
-                    b.ToTable("parts", (string)null);
+                    b.ToTable("parts");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartAcceptance", b =>
@@ -558,7 +571,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("WorkerId");
 
-                    b.ToTable("part_acceptances", (string)null);
+                    b.ToTable("part_acceptances");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", b =>
@@ -619,7 +632,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("SupplierId");
 
-                    b.ToTable("part_batches", (string)null);
+                    b.ToTable("part_batches");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartHistory", b =>
@@ -648,7 +661,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartBatchId");
 
-                    b.ToTable("part_histories", (string)null);
+                    b.ToTable("part_histories");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Rack", b =>
@@ -676,7 +689,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("racks", (string)null);
+                    b.ToTable("racks");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.RefreshToken", b =>
@@ -726,7 +739,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("refreshtokens", (string)null);
+                    b.ToTable("refreshtokens");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Role", b =>
@@ -754,7 +767,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("roles", (string)null);
+                    b.ToTable("roles");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartRegister", b =>
@@ -802,7 +815,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartBatchId");
 
-                    b.ToTable("smt_part_registers", (string)null);
+                    b.ToTable("smt_part_registers");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SubRack", b =>
@@ -835,7 +848,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("RackId");
 
-                    b.ToTable("subracks", (string)null);
+                    b.ToTable("subracks");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Supplier", b =>
@@ -863,7 +876,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("suppliers", (string)null);
+                    b.ToTable("suppliers");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.User", b =>
@@ -902,7 +915,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Location", b =>
