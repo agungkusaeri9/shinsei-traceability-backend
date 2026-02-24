@@ -49,7 +49,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPut("ByPart/{id}")]
-        public async Task<IActionResult> UpdateByPart(int id, [FromBody] OrderCreateByPartDto dto)
+        public async Task<IActionResult> UpdateByPart(int id, [FromBody] OrderUpdateByPartDto dto)
         {
             var data = await _orderService.UpdateByPartAsync(id, dto);
             return ResponseFormatter.Success(data, "Updated order successfully");
@@ -63,7 +63,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPut("ByModel/{id}")]
-        public async Task<IActionResult> UpdateByModel(int id, [FromBody] OrderCreateByModelDto dto)
+        public async Task<IActionResult> UpdateByModel(int id, [FromBody] OrderUpdateByModelDto dto)
         {
             var data = await _orderService.UpdateByModelAsync(id, dto);
             return ResponseFormatter.Success(data, "Updated order successfully");

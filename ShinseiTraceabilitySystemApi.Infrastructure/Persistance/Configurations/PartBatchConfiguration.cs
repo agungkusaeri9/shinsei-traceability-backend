@@ -20,6 +20,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey<PartAcceptance>(pa => pa.PartBatchId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            builder.Property(x => x.MoistureProof)
+                .HasDefaultValue(false);
+
             builder.HasIndex(x => x.StkNumber)
                 .IsUnique();
         }

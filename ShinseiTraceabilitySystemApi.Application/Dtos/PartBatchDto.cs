@@ -8,6 +8,7 @@ public class PartBatchDto
     public string StkNumber { get; set; } = null!;
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
+    public bool MoistureProof { get; set; }
     public PartDto Part { get; set; } = null!;
     public MakerDto Maker { get; set; } = null!;
     public SupplierDto Supplier { get; set; } = null!;
@@ -24,6 +25,7 @@ public class PartBatchCreateDto
     public DateTime? ExpiredDate { get; set; }
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
+    public bool MoistureProof { get; set; } = false;
     public DateTime ReceivedDate { get; set; }
 }
 
@@ -34,6 +36,7 @@ public class PartBatchUpdateDto
     public DateTime? ExpiredDate { get; set; }
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
+    public bool MoistureProof { get; set; } = false;
     public DateTime ReceivedDate { get; set; }
 }
 
@@ -46,5 +49,6 @@ public class SelectedPartBatchDto
     public string StkNumber { get; set; } = null!;
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
+    public bool MoistureProof { get; set; }
     public DateTime ReceivedDate { get; set; }
 }

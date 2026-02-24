@@ -185,6 +185,7 @@ public class PartBatchService : IPartBatchService
             StkNumber = batch.StkNumber,
             Quantity = batch.Quantity,
             Status = batch.Status,
+            MoistureProof = batch.MoistureProof,
             ReceivedDate = batch.ReceivedDate
         }).ToList();
 
@@ -213,6 +214,7 @@ public class PartBatchService : IPartBatchService
             StkNumber = batch.StkNumber,
             Quantity = batch.Quantity,
             Status = batch.Status,
+            MoistureProof = batch.MoistureProof,
             ReceivedDate = batch.ReceivedDate
         }).ToList();
     }

@@ -303,6 +303,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("JetNumber")
+                        .HasColumnType("int");
+
                     b.Property<int>("ModelId")
                         .HasColumnType("int");
 
@@ -310,9 +313,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("Quantity")
-                        .HasColumnType("int");
-
-                    b.Property<int>("JetNumber")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -541,6 +541,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("MakerId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("MoistureProof")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("PartId")
                         .HasColumnType("int");
 
@@ -595,9 +600,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<int>("PartBatchId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("StkNumber")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -748,9 +750,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("StkNumber")
-                        .HasColumnType("int");
-
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -764,7 +763,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("ModelId");
 
-                    b.HasIndex("StkNumber");
+                    b.HasIndex("PartBatchId");
 
                     b.ToTable("smt_part_registers");
                 });
@@ -1095,7 +1094,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
                         .WithMany()
-                        .HasForeignKey("StkNumber");
+                        .HasForeignKey("PartBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Customer");
 

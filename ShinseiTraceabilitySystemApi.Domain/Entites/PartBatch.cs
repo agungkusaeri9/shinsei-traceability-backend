@@ -42,5 +42,7 @@ public class PartBatch : BaseEntity<int>
     [ForeignKey("SupplierId")]
     public Supplier Supplier { get; set; } = null!;
 
+    public bool MoistureProof { get; set; } = false;
+
     public virtual PartAcceptance? PartAcceptance { get; set; }
 }
