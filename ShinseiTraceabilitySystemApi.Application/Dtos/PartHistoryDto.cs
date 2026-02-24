@@ -11,7 +11,7 @@
 
     public class PartHistoryCreateDto
     {
-        public int PartBatchId { get; set; }
+        public required string StkNumber { get; set; }
         public int AreaId { get; set; }
     }
 
