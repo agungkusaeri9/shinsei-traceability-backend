@@ -531,7 +531,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingOrder.PCBModelId = dto.PCBModelId;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
-                existingOrder.LotNumber = dto.LotNumber;
+                existingOrder.LotNumber = dto.LotNumber ?? existingOrder.LotNumber;
                 existingOrder.Date = dto.Date;
                 existingOrder.LineId = dto.LineId;
                 existingOrder.MachineId = dto.MachineId;
