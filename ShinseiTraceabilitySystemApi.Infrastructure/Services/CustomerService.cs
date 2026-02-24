@@ -86,8 +86,11 @@ public class CustomerService : ICustomerService
     {
         var customers = await _customerRepo.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Code.Contains(filter.Search) ||
                          x.Name.Contains(filter.Search) ||
-                         (x.Phone != null && x.Phone.Contains(filter.Search)),
+                         (x.Address != null && x.Address.Contains(filter.Search)) ||
+                         (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                         (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         var customerDtos = customers.Adapt<List<CustomerDto>>();
