@@ -11,33 +11,57 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
     public class PartHistoryService : IPartHistoryService
     {
-        private readonly IPartHistoryRepository _repository;
+        private readonly IPartHistoryRepository _partHistoryRepository;
+        private readonly IPartBatchRepository _partBatchRepository;
 
-        public PartHistoryService(IPartHistoryRepository repository)
+        public PartHistoryService(
+            IPartHistoryRepository partHistoryRepository,
+            IPartBatchRepository partBatchRepository
+        )
         {
-            _repository = repository;
+            _partHistoryRepository = partHistoryRepository;
+            _partBatchRepository = partBatchRepository;
+        }
+
+        private async Task<PartBatch> GetRequiredPartBatch(string stkNumber)
+        {
+            var partBatch = await _partBatchRepository.GetByAsync(
+                pb => pb.StkNumber == stkNumber
+            );
+
+            if (partBatch == null)
+                throw new KeyNotFoundException("Part batch invalid");
+
+            return partBatch;
         }
 
         public async Task<PartHistoryDto> CreatePartHistory(PartHistoryCreateDto dto)
         {
-            var entity = dto.Adapt<PartHistory>();
-            var result = await _repository.AddAsync(entity);
+            var partBatch = await GetRequiredPartBatch(dto.StkNumber);
+
+            var entity = new PartHistory
+            {
+                PartBatchId = partBatch.Id,
+                AreaId = dto.AreaId,
+            };
+
+            var result = await _partHistoryRepository.AddAsync(entity);
 
             return result.Adapt<PartHistoryDto>();
         }
 
         public async Task Delete(int id)
         {
-            var exist = await _repository.GetByIdAsync(id);
+            var exist = await _partHistoryRepository.GetByIdAsync(id);
             if (exist == null)
                 throw new KeyNotFoundException("Part history not found");
 
-            await _repository.DeleteAsync(exist);
+            await _partHistoryRepository.DeleteAsync(exist);
         }
 
         public async Task<PartHistoryDto> GetById(int id)
         {
-            var result = await _repository.GetByIdAsync(id);
+            var result = await _partHistoryRepository.GetByIdAsync(id);
             if (result == null)
                 throw new KeyNotFoundException("Part history not found");
 
@@ -55,7 +79,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     (filter.PartBatchId == 0 || ph.PartBatchId == filter.PartBatchId);
             }
 
-            var result = await _repository.GetPagedAsync(
+            var result = await _partHistoryRepository.GetPagedAsync(
                 page: filter.Page,
                 limit: filter.Limit,
                 filter: predicate,
@@ -68,17 +92,30 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartHistoryDto> UpdatePartHistory(int id, PartHistoryUpdateDto dto)
         {
-            var exist = await _repository.GetByIdAsync(id);
+            var exist = await _partHistoryRepository
+                .GetByIdAsync(id);
+
             if (exist == null)
                 throw new KeyNotFoundException("Part history not found");
 
-            var duplicate = await _repository.GetByAsync(ph => ph.AreaId == dto.AreaId && ph.Id != id);
-            if (duplicate != null)
-                throw new InvalidOperationException("This area already contains this part");
+            if (dto.AreaId.HasValue)
+            {
+                var duplicate = await _partHistoryRepository.GetByAsync(ph => ph.AreaId == dto.AreaId && ph.Id != id);
 
-            dto.Adapt(exist);
+                if (duplicate != null)
+                    throw new InvalidOperationException("This area already contains this part");
+
+                exist.AreaId = dto.AreaId.Value;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.StkNumber))
+            {
+                var partBatch = await GetRequiredPartBatch(dto.StkNumber);
+                exist.PartBatchId = partBatch.Id;
+            }
+
             exist.UpdatedAt = DateTime.Now;
-            var updated = await _repository.UpdateAsync(exist);
+            var updated = await _partHistoryRepository.UpdateAsync(exist);
 
             return updated.Adapt<PartHistoryDto>();
         }
