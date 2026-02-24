@@ -24,8 +24,8 @@ public class CustomerServiceTests
         var filter = new CustomerFilter { Page = 2, Limit = 5, Search = "A" };
         var entities = new List<Customer>
         {
-            new() { Id = 10, Name = "A1", Phone = "P1" },
-            new() { Id = 11, Name = "A2", Phone = "P2" }
+            new() { Id = 10, Code = "C1", Name = "A1", Address = "Addr1", Phone = "P1", Fax = "F1" },
+            new() { Id = 11, Code = "C2", Name = "A2", Address = "Addr2", Phone = "P2", Fax = "F2" }
         };
         var repoResult = new PaginatedList<Customer>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
@@ -47,8 +47,11 @@ public class CustomerServiceTests
         Assert.Equal(12, result.Total);
         Assert.Equal(2, result.Items.Count);
         Assert.Equal(10, result.Items[0].Id);
+        Assert.Equal("C1", result.Items[0].Code);
         Assert.Equal("A1", result.Items[0].Name);
+        Assert.Equal("Addr1", result.Items[0].Address);
         Assert.Equal("P1", result.Items[0].Phone);
+        Assert.Equal("F1", result.Items[0].Fax);
 
         customerRepositoryMock.VerifyAll();
     }
@@ -107,8 +110,8 @@ public class CustomerServiceTests
         var filter = new CustomerFilter();
         var entities = new List<Customer>
         {
-            new() { Id = 1, Name = "Customer A", Phone = "Phone A" },
-            new() { Id = 2, Name = "Customer B", Phone = null }
+            new() { Id = 1, Code = "C1", Name = "Customer A", Address = "Addr A", Phone = "Phone A", Fax = "Fax A" },
+            new() { Id = 2, Code = "C2", Name = "Customer B", Address = "Addr B", Phone = null, Fax = null }
         };
 
         customerRepositoryMock
@@ -124,8 +127,11 @@ public class CustomerServiceTests
         Assert.NotNull(result);
         Assert.Equal(2, result.Count);
         Assert.Equal(1, result[0].Id);
+        Assert.Equal("C1", result[0].Code);
         Assert.Equal("Customer A", result[0].Name);
+        Assert.Equal("Addr A", result[0].Address);
         Assert.Equal("Phone A", result[0].Phone);
+        Assert.Equal("Fax A", result[0].Fax);
 
         customerRepositoryMock.VerifyAll();
     }
@@ -136,23 +142,26 @@ public class CustomerServiceTests
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
         var sut = CreateSut(customerRepositoryMock);
 
-        var dto = new CustomerCreateDto { Name = "Customer X", Phone = "Phone X" };
-        var saved = new Customer { Id = 123, Name = "Customer X", Phone = "Phone X" };
+        var dto = new CustomerCreateDto { Code = "C001", Name = "Customer X", Address = "Addr X", Phone = "Phone X", Fax = "Fax X" };
+        var saved = new Customer { Id = 123, Code = "C001", Name = "Customer X", Address = "Addr X", Phone = "Phone X", Fax = "Fax X" };
 
         customerRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Customer, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((Customer?)null);
 
         customerRepositoryMock
-            .Setup(r => r.AddAsync(It.Is<Customer>(x => x.Name == "Customer X" && x.Phone == "Phone X")))
+            .Setup(r => r.AddAsync(It.Is<Customer>(x => x.Code == "C001" && x.Name == "Customer X" && x.Address == "Addr X" && x.Phone == "Phone X" && x.Fax == "Fax X")))
             .ReturnsAsync(saved);
 
         var result = await sut.CreateAsync(dto);
 
         Assert.NotNull(result);
         Assert.Equal(123, result.Id);
+        Assert.Equal("C001", result.Code);
         Assert.Equal("Customer X", result.Name);
+        Assert.Equal("Addr X", result.Address);
         Assert.Equal("Phone X", result.Phone);
+        Assert.Equal("Fax X", result.Fax);
 
         customerRepositoryMock.VerifyAll();
     }
@@ -163,8 +172,8 @@ public class CustomerServiceTests
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
         var sut = CreateSut(customerRepositoryMock);
 
-        var dto = new CustomerCreateDto { Name = "Customer X", Phone = "Phone X" };
-        var existing = new Customer { Id = 1, Name = "Customer X", Phone = "Phone X" };
+        var dto = new CustomerCreateDto { Code = "C001", Name = "Customer X", Address = "Addr X", Phone = "Phone X", Fax = "Fax X" };
+        var existing = new Customer { Id = 1, Code = "C001", Name = "Customer X", Address = "Addr X", Phone = "Phone X", Fax = "Fax X" };
 
         customerRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Customer, bool>>>(), It.IsAny<string>()))
@@ -182,7 +191,7 @@ public class CustomerServiceTests
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
         var sut = CreateSut(customerRepositoryMock);
 
-        var dto = new CustomerCreateDto { Name = "Customer X" };
+        var dto = new CustomerCreateDto { Code = "C001", Name = "Customer X" };
         var expected = new Exception("boom");
 
         customerRepositoryMock
@@ -201,7 +210,7 @@ public class CustomerServiceTests
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
         var sut = CreateSut(customerRepositoryMock);
 
-        var entity = new Customer { Id = 10, Name = "C1" };
+        var entity = new Customer { Id = 10, Code = "C1", Name = "C1" };
 
         customerRepositoryMock
             .Setup(r => r.GetByIdAsync(10))

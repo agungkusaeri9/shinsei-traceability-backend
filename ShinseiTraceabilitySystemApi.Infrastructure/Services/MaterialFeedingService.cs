@@ -126,7 +126,10 @@ public class MaterialFeedingService : IMaterialFeedingService
 
             foreach (var partBatch in lockedBatches)
             {
-                partBatch.Status = "USED";
+                if (partBatch.Status == "Used")
+                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
+
+                partBatch.Status = "Used";
                 await _partBatchRepository.UpdateAsync(partBatch);
             }
 

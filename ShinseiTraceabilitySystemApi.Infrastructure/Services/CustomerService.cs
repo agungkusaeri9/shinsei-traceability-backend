@@ -23,9 +23,13 @@ public class CustomerService : ICustomerService
         var data = await _customerRepo.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Name.Contains(filter.Search) ||
-                         (x.Phone != null && x.Phone.Contains(filter.Search)),
+            filter: x =>
+                string.IsNullOrEmpty(filter.Search) ||
+                x.Code.Contains(filter.Search) ||
+                x.Name.Contains(filter.Search) ||
+                (x.Address != null && x.Address.Contains(filter.Search)) ||
+                (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id)
             
         );
@@ -38,7 +42,7 @@ public class CustomerService : ICustomerService
     public async Task<CustomerDto> CreateAsync(CustomerCreateDto dto)
     {
         var customerEntity = dto.Adapt<Customer>();
-        var check = await _customerRepo.GetByAsync(x => x.Name == customerEntity.Name && x.Phone == customerEntity.Phone);
+        var check = await _customerRepo.GetByAsync(x => x.Code == customerEntity.Code);
         if (check != null) throw new InvalidCastException("Customer already exists.");
         var savedEntity = await _customerRepo.AddAsync(customerEntity);
         var resultDto = savedEntity.Adapt<CustomerDto>();
@@ -59,8 +63,7 @@ public class CustomerService : ICustomerService
         var existing = await _customerRepo.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("Customer not found.");
         var duplicate = await _customerRepo.GetByAsync(x =>
-            x.Name == dto.Name &&
-            x.Phone == dto.Phone &&
+            x.Code == dto.Code &&
             x.Id != id);
         if (duplicate != null)
             throw new InvalidOperationException("Customer already exists.");

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
@@ -79,12 +79,19 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         [HttpPost("seed-master-data")]
         public async Task<IActionResult> SeedMasterData()
         {
-            // 1. Customers
             for (int i = 1; i <= 5; i++)
             {
-                if (!await _context.Customers.AnyAsync(x => x.Name == $"Customer-{i:00}"))
+                var code = $"CUST-{i:00}";
+                if (!await _context.Customers.AnyAsync(x => x.Code == code))
                 {
-                    _context.Customers.Add(new Customer { Name = $"Customer-{i:00}", Phone = $"0812345678{i:00}" });
+                    _context.Customers.Add(new Customer
+                    {
+                        Code = code,
+                        Name = $"Customer-{i:00}",
+                        Address = $"Address for Customer-{i:00}",
+                        Phone = $"0812345678{i:00}",
+                        Fax = $"021{i:00}000"
+                    });
                 }
             }
 
