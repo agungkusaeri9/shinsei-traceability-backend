@@ -22,10 +22,34 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             _passwordHasher = passwordHasher;
         }
 
-        [HttpGet("role-seeder")]
+        [HttpGet("seed-role")]
         public async Task<IActionResult> RoleSeeder()
         {
-            var roles = new List<string> { "superadmin", "admin","ppic" };
+            // var roles = new List<string> { "superadmin", "admin" };
+
+            // Path to the file
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Operator.txt");
+            if (!System.IO.File.Exists(filePath))
+            {
+                return NotFound(new { Status = false, Message = "File M_Operator.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "superadmin", "admin" }; // Use HashSet to avoid duplicates
+
+            // Skip header
+            foreach (var line in lines.Skip(1))
+            {
+                var parts = line.Split(',');
+                if (parts.Length >= 3)
+                {
+                    var reserve = parts[2].Trim();
+                    if (!string.IsNullOrEmpty(reserve))
+                    {
+                        roles.Add(reserve);
+                    }
+                }
+            }
 
             foreach (var role in roles)
             {
@@ -40,7 +64,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return Ok(new { Status = true, Message = "Roles seeded." });
         }
 
-        [HttpGet("admin-seeder")]
+        [HttpGet("seed-user")]
         public async Task<IActionResult> UserSeeder()
         {
             // pastikan roles ada
@@ -55,168 +79,252 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 }
             }
 
-            // cek admin exist
-            if (await _context.Users.AnyAsync(u => u.Username == "superadmin"))
-            {
-                return Ok(new { Status = true, Message = "Super Admin already exists." });
-            }
-
             var hashPassword = _passwordHasher.HashPassword("password");
-            var admin = new User
+
+            // cek admin exist
+            if (!await _context.Users.AnyAsync(u => u.Username == "superadmin"))
             {
-                Name = "Super Admin",
-                Username = "superadmin",
-                Password = hashPassword,
-                RoleId = roleSu.Id
-            };
-
-            await _context.Users.AddAsync(admin);
-            await _context.SaveChangesAsync();
-
-            return Ok(new { Status = true, Message = "Super Admin has been created." });
-        }
-
-        [HttpPost("seed-master-data")]
-        public async Task<IActionResult> SeedMasterData()
-        {
-            for (int i = 1; i <= 5; i++)
-            {
-                var code = $"CUST-{i:00}";
-                if (!await _context.Customers.AnyAsync(x => x.Code == code))
+                var admin = new User
                 {
-                    _context.Customers.Add(new Customer
+                    Name = "Super Admin",
+                    Code = "SA",
+                    Username = "superadmin",
+                    Password = hashPassword,
+                    RoleId = roleSu.Id
+                };
+
+                await _context.Users.AddAsync(admin);
+            }
+
+            // Path to the file
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Operator.txt");
+            if (System.IO.File.Exists(filePath))
+            {
+                var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+                var rolesCache = await _context.Roles.ToDictionaryAsync(r => r.Name, r => r.Id, StringComparer.OrdinalIgnoreCase);
+
+                // Skip header
+                foreach (var line in lines.Skip(1))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length >= 2)
                     {
-                        Code = code,
-                        Name = $"Customer-{i:00}",
-                        Address = $"Address for Customer-{i:00}",
-                        Phone = $"0812345678{i:00}",
-                        Fax = $"021{i:00}000"
-                    });
-                }
-            }
+                        var operatorId = parts[0].Trim();
+                        var operatorName = parts[1].Trim();
+                        var reserve = parts.Length >= 3 ? parts[2].Trim() : null;
 
-            // 2. Suppliers
-            for (int i = 1; i <= 5; i++)
-            {
-                var code = $"SUP-{i:00}";
-                if (!await _context.Suppliers.AnyAsync(x => x.Code == code))
-                {
-                    _context.Suppliers.Add(new Supplier
-                    {
-                        Code = code,
-                        Name = $"Supplier-{i:00}",
-                        Address = $"Address for Supplier-{i:00}",
-                        Phone = $"0812345678{i:00}",
-                        Fax = $"021{i:00}000"
-                    });
-                }
-            }
+                        // Skip if username or code already exists
+                        if (await _context.Users.AnyAsync(u => u.Username == operatorName || u.Code == operatorId))
+                        {
+                            continue;
+                        }
 
-            // 3. Makers
-            for (int i = 1; i <= 5; i++)
-            {
-                var code = $"MKR-{i:00}";
-                if (!await _context.Makers.AnyAsync(x => x.Code == code))
-                {
-                    _context.Makers.Add(new Maker
-                    {
-                        Code = code,
-                        Name = $"Maker-{i:00}",
-                        Address = $"Address for Maker-{i:00}",
-                        Phone = $"0812345678{i:00}",
-                        Fax = $"021{i:00}000"
-                    });
-                }
-            }
+                        int? roleId = null;
+                        if (!string.IsNullOrEmpty(reserve) && rolesCache.TryGetValue(reserve, out var id))
+                        {
+                            roleId = id;
+                        }
 
-            // 4. Lines
-            for (int i = 1; i <= 5; i++)
-            {
-                if (!await _context.Lines.AnyAsync(x => x.Name == $"Line-{i:00}"))
-                {
-                    _context.Lines.Add(new Line { Name = $"Line-{i:00}", Description = $"Description for Line-{i:00}" });
-                }
-            }
+                        // Fallback to a default role if needed, or skip? Assuming roles are seeded.
+                        // If role not found, maybe assign null or default role?
+                        // For now let's assume if role is in reserve, it exists because we ran RoleSeeder.
+                        // If reserve is empty, roleId is null.
 
-            // 5. Machines
-            for (int i = 1; i <= 5; i++)
-            {
-                if (!await _context.Machines.AnyAsync(x => x.Name == $"Machine-{i:00}"))
-                {
-                    _context.Machines.Add(new Machine { Name = $"Machine-{i:00}", Description = $"Description for Machine-{i:00}" });
-                }
-            }
+                        var newUser = new User
+                        {
+                            Name = operatorName,
+                            Code = operatorId,
+                            Username = operatorName, // Mapping name to username as requested
+                            Password = hashPassword,
+                            RoleId = roleId ?? 0
+                        };
 
-            // 6. Areas
-            for (int i = 1; i <= 5; i++)
-            {
-                if (!await _context.Areas.AnyAsync(x => x.Name == $"Area-{i:00}"))
-                {
-                    _context.Areas.Add(new Area { Name = $"Area-{i:00}", Description = $"Description for Area-{i:00}" });
-                }
-            }
-
-            // 7. Locations (Enhanced)
-            await SeedLocationsInternal();
-            
-            await _context.SaveChangesAsync(); // Save here to ensure IDs are generated for dependencies if needed (e.g. Rack -> SubRack)
-
-            // 8. Racks
-            var racks = new List<Rack>();
-            for (int i = 1; i <= 5; i++)
-            {
-                var rackName = $"Rack-{i:00}";
-                var rack = await _context.Racks.FirstOrDefaultAsync(x => x.Name == rackName);
-                if (rack == null)
-                {
-                    rack = new Rack { Name = rackName, Description = $"Description for Rack-{i:00}" };
-                    _context.Racks.Add(rack);
-                }
-                racks.Add(rack); // Collect for SubRack seeding
-            }
-            await _context.SaveChangesAsync(); // Save Racks to get IDs
-
-            // Refetch racks to ensure we have IDs
-            var savedRacks = await _context.Racks.Take(5).ToListAsync();
-
-            // 9. SubRacks (Depends on Rack)
-            if (savedRacks.Any())
-            {
-                for (int i = 1; i <= 5; i++)
-                {
-                    if (!await _context.SubRacks.AnyAsync(x => x.Name == $"SubRack-{i:00}"))
-                    {
-                        var randomRack = savedRacks[i % savedRacks.Count];
-                        _context.SubRacks.Add(new SubRack { Name = $"SubRack-{i:00}", Description = $"Description for SubRack-{i:00}", RackId = randomRack.Id });
+                        await _context.Users.AddAsync(newUser);
                     }
                 }
             }
 
-            // 10. Parts (Moved before Models for ModelParts)
-            for (int i = 1; i <= 5; i++)
-            {
-                if (!await _context.Parts.AnyAsync(x => x.Code == $"PRT-{i:000}"))
-                {
-                    _context.Parts.Add(new Part { Name = $"Part-{i:00}", Code = $"PRT-{i:000}" });
-                }
-            }
             await _context.SaveChangesAsync();
 
-            // 11. Models (Enhanced with ModelParts)
-            await SeedModelsInternal();
+            return Ok(new { Status = true, Message = "Users and Super Admin seeded." });
+        }
 
-            // 12. PCBModels
-            for (int i = 1; i <= 5; i++)
+        
+
+        [HttpGet("seed-suppliers")]
+        public async Task<IActionResult> SeedSuppliers()
+        {
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Parts_Supplier.txt");
+            if (!System.IO.File.Exists(filePath))
             {
-                if (!await _context.PCBModels.AnyAsync(x => x.Name == $"PCBModel-{i:00}"))
+                return NotFound(new { Status = false, Message = "File M_Parts_Supplier.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            foreach (var line in lines.Skip(1))
+            {
+                var data = ParseSeedLine(line);
+                if (data != null)
                 {
-                    _context.PCBModels.Add(new PCBModel { Name = $"PCBModel-{i:00}", Description = $"Description for PCBModel-{i:00}" });
+                    if (!await _context.Suppliers.AnyAsync(s => s.Code == data.Value.Code))
+                    {
+                        _context.Suppliers.Add(new Supplier
+                        {
+                            Code = data.Value.Code,
+                            Name = data.Value.Name,
+                            Address = data.Value.Address,
+                            Phone = data.Value.Phone,
+                            Fax = data.Value.Fax
+                        });
+                        seededCount++;
+                    }
                 }
             }
 
             await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"Suppliers seeded. Count: {seededCount}" });
+        }
 
-            return Ok(new { Status = true, Message = "Master data seeded successfully (Enhanced)." });
+        [HttpGet("seed-makers")]
+        public async Task<IActionResult> SeedMakers()
+        {
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Parts_Maker.txt");
+            if (!System.IO.File.Exists(filePath))
+            {
+                return NotFound(new { Status = false, Message = "File M_Parts_Maker.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            foreach (var line in lines.Skip(1))
+            {
+                var data = ParseSeedLine(line);
+                if (data != null)
+                {
+                    if (!await _context.Makers.AnyAsync(m => m.Code == data.Value.Code))
+                    {
+                        _context.Makers.Add(new Maker
+                        {
+                            Code = data.Value.Code,
+                            Name = data.Value.Name,
+                            Address = data.Value.Address,
+                            Phone = data.Value.Phone,
+                            Fax = data.Value.Fax
+                        });
+                        seededCount++;
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"Makers seeded. Count: {seededCount}" });
+        }
+
+        [HttpGet("seed-customers")]
+        public async Task<IActionResult> SeedCustomers()
+        {
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Customer.txt");
+            if (!System.IO.File.Exists(filePath))
+            {
+                return NotFound(new { Status = false, Message = "File M_Customer.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            foreach (var line in lines.Skip(1))
+            {
+                var data = ParseSeedLine(line);
+                if (data != null)
+                {
+                    if (!await _context.Customers.AnyAsync(c => c.Code == data.Value.Code))
+                    {
+                        _context.Customers.Add(new Customer
+                        {
+                            Code = data.Value.Code,
+                            Name = data.Value.Name,
+                            Address = data.Value.Address,
+                            Phone = data.Value.Phone,
+                            Fax = data.Value.Fax
+                        });
+                        seededCount++;
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"Customers seeded. Count: {seededCount}" });
+        }
+
+        private (string Code, string Name, string Address, string Phone, string Fax)? ParseSeedLine(string line)
+        {
+            var parts = ParseCsvLine(line);
+            
+            // We expect at least 8 columns: Code, Name, Address(1+), Tel, Fax, ActionDay, Res1, Res2
+            if (parts.Count < 8) return null;
+
+            var code = parts[0];
+            var name = parts[1];
+            
+            // Assume Tel is at Count-5, Fax is at Count-4
+            var telIndex = parts.Count - 5;
+            var faxIndex = parts.Count - 4;
+            
+            var phone = parts[telIndex];
+            var fax = parts[faxIndex];
+            
+            // Address is joined from index 2 to telIndex (exclusive)
+            var addressParts = parts.Skip(2).Take(telIndex - 2);
+            var address = string.Join(",", addressParts);
+
+            // Truncate to MaxLength
+            if (code.Length > 50) code = code.Substring(0, 50);
+            if (name.Length > 50) name = name.Substring(0, 50);
+            if (address.Length > 100) address = address.Substring(0, 100);
+            if (phone.Length > 20) phone = phone.Substring(0, 20);
+            if (fax.Length > 20) fax = fax.Substring(0, 20);
+
+            return (code, name, address, phone, fax);
+        }
+
+        private List<string> ParseCsvLine(string line)
+        {
+            var result = new List<string>();
+            var currentField = new System.Text.StringBuilder();
+            var inQuotes = false;
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '"')
+                {
+                    inQuotes = !inQuotes;
+                }
+                else if (c == ',' && !inQuotes)
+                {
+                    result.Add(CleanField(currentField.ToString()));
+                    currentField.Clear();
+                }
+                else
+                {
+                    currentField.Append(c);
+                }
+            }
+            result.Add(CleanField(currentField.ToString()));
+            return result;
+        }
+
+        private string CleanField(string field)
+        {
+            var trimmed = field.Trim();
+            if (trimmed.StartsWith("\"") && trimmed.EndsWith("\"") && trimmed.Length >= 2)
+            {
+                return trimmed.Substring(1, trimmed.Length - 2).Replace("\"\"", "\"");
+            }
+            return trimmed;
         }
 
         [HttpPost("seed-locations")]
