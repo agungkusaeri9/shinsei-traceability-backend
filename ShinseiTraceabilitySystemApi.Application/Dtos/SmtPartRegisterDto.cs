@@ -3,7 +3,7 @@
     public class SmtPartRegisterDto
     {
         public int Id { get; set; }
-        public string StkNumber { get; set; } = string.Empty;
+        public int PartBatchId { get; set; }
         public int CustomerId { get; set; }
         public int LineId { get; set; }
         public int MachineId { get; set; }
