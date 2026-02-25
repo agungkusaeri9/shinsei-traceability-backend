@@ -23,5 +23,4 @@ public class PartAcceptance : BaseEntity<int>
     [ForeignKey("WorkerId")]
     public User Worker { get; set; } = null!;
 
-    
 }
