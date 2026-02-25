@@ -35,7 +35,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = 10,
             LineId = 20,
             MachineId = 30,
-            ModelId = 40,
+            ProductId = 40,
             PCBModelFace = 'F'
         };
 
@@ -52,7 +52,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = dto.CustomerId,
             LineId = dto.LineId,
             MachineId = dto.MachineId,
-            ModelId = dto.ModelId,
+            ProductId = dto.ProductId,
             PCBModelFace = dto.PCBModelFace,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -90,7 +90,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = 10,
             LineId = 20,
             MachineId = 30,
-            ModelId = 40,
+            ProductId = 40,
             PCBModelFace = 'F'
         };
 
@@ -113,7 +113,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = 2,
             LineId = 3,
             MachineId = 4,
-            ModelId = 5,
+            ProductId = 5,
             PCBModelFace = 'F',
             CreatedAt = DateTime.UtcNow.AddDays(-1),
             UpdatedAt = DateTime.UtcNow
@@ -193,7 +193,7 @@ public class SmtPartRegisterServiceTests
                 CustomerId = 20,
                 LineId = 30,
                 MachineId = 40,
-                ModelId = 50,
+                ProductId = 50,
                 PCBModelFace = 'F'
             },
             new()
@@ -203,7 +203,7 @@ public class SmtPartRegisterServiceTests
                 CustomerId = 21,
                 LineId = 31,
                 MachineId = 41,
-                ModelId = 51,
+                ProductId = 51,
                 PCBModelFace = 'B'
             }
         };
@@ -249,7 +249,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = 2,
             LineId = 3,
             MachineId = 4,
-            ModelId = 5,
+            ProductId = 5,
             PCBModelFace = 'F',
             CreatedAt = DateTime.UtcNow.AddDays(-3),
             UpdatedAt = DateTime.UtcNow.AddDays(-2)
@@ -268,7 +268,7 @@ public class SmtPartRegisterServiceTests
             CustomerId = dto.CustomerId!.Value,
             LineId = dto.LineId!.Value,
             MachineId = existing.MachineId,
-            ModelId = existing.ModelId,
+            ProductId = existing.ProductId,
             PCBModelFace = existing.PCBModelFace,
             CreatedAt = existing.CreatedAt,
             UpdatedAt = DateTime.UtcNow
