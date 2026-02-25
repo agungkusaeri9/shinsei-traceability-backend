@@ -23,8 +23,11 @@ public class SupplierService : ISupplierService
             filter.Page,
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Name!.Contains(filter.Search) ||
-                         x.Phone!.Contains(filter.Search),
+                         x.Code.Contains(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         (x.Address != null && x.Address.Contains(filter.Search)) ||
+                         (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                         (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id)
         );
         var dtoList = data.Items.Adapt<List<SupplierDto>>();
@@ -34,7 +37,7 @@ public class SupplierService : ISupplierService
     public async Task<SupplierDto> CreateAsync(SupplierCreateDto dto)
     {
         var entity = dto.Adapt<Supplier>();
-        var check = await _supplierRepo.GetByAsync(x => x.Name == entity.Name && x.Phone == entity.Phone);
+        var check = await _supplierRepo.GetByAsync(x => x.Code == entity.Code);
         if (check != null) throw new InvalidCastException("Supplier already exists.");
 
         var savedEntity = await _supplierRepo.AddAsync(entity);
@@ -55,8 +58,7 @@ public class SupplierService : ISupplierService
         if (existing == null) throw new KeyNotFoundException("Supplier not found.");
 
         var duplicate = await _supplierRepo.GetByAsync(x =>
-            x.Name == dto.Name &&
-            x.Phone == dto.Phone &&
+            x.Code == dto.Code &&
             x.Id != id);
         if (duplicate != null)
             throw new InvalidOperationException("Supplier already exists.");
@@ -79,8 +81,11 @@ public class SupplierService : ISupplierService
     {
         var suppliers = await _supplierRepo.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.Name!.Contains(filter.Search) ||
-                         x.Phone!.Contains(filter.Search),
+                         x.Code.Contains(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         (x.Address != null && x.Address.Contains(filter.Search)) ||
+                         (x.Phone != null && x.Phone.Contains(filter.Search)) ||
+                         (x.Fax != null && x.Fax.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Name)
         );
         var supplierDtos = suppliers.Adapt<List<SupplierDto>>();

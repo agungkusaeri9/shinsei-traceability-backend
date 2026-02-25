@@ -24,8 +24,8 @@ public class SupplierServiceTests
         var filter = new SupplierFilter { Page = 2, Limit = 5, Search = "A" };
         var entities = new List<Supplier>
         {
-            new() { Id = 10, Name = "A1", Phone = "P1" },
-            new() { Id = 11, Name = "A2", Phone = "P2" }
+            new() { Id = 10, Code = "S1", Name = "A1", Phone = "P1" },
+            new() { Id = 11, Code = "S2", Name = "A2", Phone = "P2" }
         };
         var repoResult = new PaginatedList<Supplier>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
@@ -47,6 +47,7 @@ public class SupplierServiceTests
         Assert.Equal(12, result.Total);
         Assert.Equal(2, result.Items.Count);
         Assert.Equal(10, result.Items[0].Id);
+        Assert.Equal("S1", result.Items[0].Code);
         Assert.Equal("A1", result.Items[0].Name);
         Assert.Equal("P1", result.Items[0].Phone);
 
@@ -107,8 +108,8 @@ public class SupplierServiceTests
         var filter = new SupplierFilter();
         var entities = new List<Supplier>
         {
-            new() { Id = 1, Name = "Supplier A", Phone = "Phone A" },
-            new() { Id = 2, Name = "Supplier B", Phone = null }
+            new() { Id = 1, Code = "S1", Name = "Supplier A", Phone = "Phone A" },
+            new() { Id = 2, Code = "S2", Name = "Supplier B", Phone = null }
         };
 
         supplierRepositoryMock
@@ -124,6 +125,7 @@ public class SupplierServiceTests
         Assert.NotNull(result);
         Assert.Equal(2, result.Count);
         Assert.Equal(1, result[0].Id);
+        Assert.Equal("S1", result[0].Code);
         Assert.Equal("Supplier A", result[0].Name);
         Assert.Equal("Phone A", result[0].Phone);
 
@@ -136,21 +138,22 @@ public class SupplierServiceTests
         var supplierRepositoryMock = new Mock<ISupplierRepository>(MockBehavior.Strict);
         var sut = CreateSut(supplierRepositoryMock);
 
-        var dto = new SupplierCreateDto { Name = "Supplier X", Phone = "Phone X" };
-        var saved = new Supplier { Id = 123, Name = "Supplier X", Phone = "Phone X" };
+        var dto = new SupplierCreateDto { Code = "S1", Name = "Supplier X", Phone = "Phone X" };
+        var saved = new Supplier { Id = 123, Code = "S1", Name = "Supplier X", Phone = "Phone X" };
 
         supplierRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Supplier, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((Supplier?)null);
 
         supplierRepositoryMock
-            .Setup(r => r.AddAsync(It.Is<Supplier>(x => x.Name == "Supplier X" && x.Phone == "Phone X")))
+            .Setup(r => r.AddAsync(It.Is<Supplier>(x => x.Code == "S1")))
             .ReturnsAsync(saved);
 
         var result = await sut.CreateAsync(dto);
 
         Assert.NotNull(result);
         Assert.Equal(123, result.Id);
+        Assert.Equal("S1", result.Code);
         Assert.Equal("Supplier X", result.Name);
         Assert.Equal("Phone X", result.Phone);
 
@@ -163,8 +166,8 @@ public class SupplierServiceTests
         var supplierRepositoryMock = new Mock<ISupplierRepository>(MockBehavior.Strict);
         var sut = CreateSut(supplierRepositoryMock);
 
-        var dto = new SupplierCreateDto { Name = "Supplier X", Phone = "Phone X" };
-        var existing = new Supplier { Id = 1, Name = "Supplier X", Phone = "Phone X" };
+        var dto = new SupplierCreateDto { Code = "S1", Name = "Supplier X", Phone = "Phone X" };
+        var existing = new Supplier { Id = 1, Code = "S1", Name = "Supplier X", Phone = "Phone X" };
 
         supplierRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Supplier, bool>>>(), It.IsAny<string>()))
@@ -201,7 +204,7 @@ public class SupplierServiceTests
         var supplierRepositoryMock = new Mock<ISupplierRepository>(MockBehavior.Strict);
         var sut = CreateSut(supplierRepositoryMock);
 
-        var entity = new Supplier { Id = 10, Name = "S1" };
+        var entity = new Supplier { Id = 10, Code = "S1", Name = "S1" };
 
         supplierRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
@@ -211,6 +214,7 @@ public class SupplierServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(10, result.Id);
+        Assert.Equal("S1", result.Code);
         Assert.Equal("S1", result.Name);
 
         supplierRepositoryMock.VerifyAll();
@@ -238,9 +242,9 @@ public class SupplierServiceTests
         var supplierRepositoryMock = new Mock<ISupplierRepository>(MockBehavior.Strict);
         var sut = CreateSut(supplierRepositoryMock);
 
-        var dto = new SupplierUpdateDto { Name = "Updated", Phone = "P2" };
-        var existing = new Supplier { Id = 10, Name = "Original", Phone = "P1" };
-        var updatedEntity = new Supplier { Id = 10, Name = "Updated", Phone = "P2", UpdatedAt = DateTime.UtcNow };
+        var dto = new SupplierUpdateDto { Code = "S2", Name = "Updated", Phone = "P2" };
+        var existing = new Supplier { Id = 10, Code = "S1", Name = "Original", Phone = "P1" };
+        var updatedEntity = new Supplier { Id = 10, Code = "S2", Name = "Updated", Phone = "P2", UpdatedAt = DateTime.UtcNow };
 
         supplierRepositoryMock
             .Setup(r => r.GetByIdAsync(10))
@@ -257,6 +261,7 @@ public class SupplierServiceTests
         var result = await sut.UpdateAsync(10, dto);
 
         Assert.NotNull(result);
+        Assert.Equal("S2", result.Code);
         Assert.Equal("Updated", result.Name);
         Assert.Equal("P2", result.Phone);
 
@@ -287,9 +292,9 @@ public class SupplierServiceTests
         var supplierRepositoryMock = new Mock<ISupplierRepository>(MockBehavior.Strict);
         var sut = CreateSut(supplierRepositoryMock);
 
-        var dto = new SupplierUpdateDto { Name = "Duplicate", Phone = "P1" };
-        var existing = new Supplier { Id = 10, Name = "Original", Phone = "P2" };
-        var duplicate = new Supplier { Id = 11, Name = "Duplicate", Phone = "P1" };
+        var dto = new SupplierUpdateDto { Code = "S2", Name = "Duplicate", Phone = "P1" };
+        var existing = new Supplier { Id = 10, Code = "S1", Name = "Original", Phone = "P2" };
+        var duplicate = new Supplier { Id = 11, Code = "S2", Name = "Duplicate", Phone = "P1" };
 
         supplierRepositoryMock
             .Setup(r => r.GetByIdAsync(10))

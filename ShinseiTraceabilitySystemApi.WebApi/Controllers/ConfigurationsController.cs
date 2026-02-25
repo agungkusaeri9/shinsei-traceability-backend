@@ -98,9 +98,17 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             // 2. Suppliers
             for (int i = 1; i <= 5; i++)
             {
-                if (!await _context.Suppliers.AnyAsync(x => x.Name == $"Supplier-{i:00}"))
+                var code = $"SUP-{i:00}";
+                if (!await _context.Suppliers.AnyAsync(x => x.Code == code))
                 {
-                    _context.Suppliers.Add(new Supplier { Name = $"Supplier-{i:00}", Phone = $"0812345678{i:00}" });
+                    _context.Suppliers.Add(new Supplier
+                    {
+                        Code = code,
+                        Name = $"Supplier-{i:00}",
+                        Address = $"Address for Supplier-{i:00}",
+                        Phone = $"0812345678{i:00}",
+                        Fax = $"021{i:00}000"
+                    });
                 }
             }
 
