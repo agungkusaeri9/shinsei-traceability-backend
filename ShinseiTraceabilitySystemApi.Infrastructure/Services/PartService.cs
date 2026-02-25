@@ -15,7 +15,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     {
         private readonly AppDbContext _dbContext;
         private readonly IPartRepository _partRepository;
-        private readonly IModelPartRepository _modelPartRepository;
+        private readonly IProductPartRepository _productPartRepository;
         private readonly IOrderItemRepository _orderItemRepository;
 
         private readonly ILocationRepository _locationRepository;
@@ -27,14 +27,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public PartService(
             AppDbContext dbContext,
             IPartRepository partRepository,
-            IModelPartRepository modelPartRepository,
+            IProductPartRepository productPartRepository,
             IOrderItemRepository orderItemRepository,
             ILocationRepository locationRepository,
             ISTKNumberSequenceRepository stkNumberSequenceRepository)
         {
             _dbContext = dbContext;
             _partRepository = partRepository;
-            _modelPartRepository = modelPartRepository;
+            _productPartRepository = productPartRepository;
             _orderItemRepository = orderItemRepository;
             _locationRepository = locationRepository;
             _stkNumberSequenceRepository = stkNumberSequenceRepository;
@@ -155,8 +155,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var existing = await _partRepository.GetByIdAsync(id);
             if (existing == null) throw new KeyNotFoundException("Part not found.");
 
-            if (await _modelPartRepository.ExistsAsync(x => x.PartId == id))
-                throw new InvalidOperationException("Part cannot be deleted because it is associated with one or more Models.");
+            if (await _productPartRepository.ExistsAsync(x => x.PartId == id))
+                throw new InvalidOperationException("Part cannot be deleted because it is associated with one or more Products.");
             
 
             await _partRepository.DeleteAsync(existing);

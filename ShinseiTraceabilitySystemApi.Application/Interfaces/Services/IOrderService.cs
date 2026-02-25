@@ -12,8 +12,8 @@ public interface IOrderService
     Task<OrderDto> GetByIdAsync(int id);
     Task<OrderDto> GetByOrderNumberAsync(string orderNumber);
     Task<OrderDto> CreateByPartAsync(OrderCreateByPartDto dto);
-    Task<OrderDto> CreateByModelAsync(OrderCreateByModelDto dto);
+    Task<OrderDto> CreateByProductAsync(OrderCreateByProductDto dto);
     Task<OrderDto> UpdateByPartAsync(int id, OrderUpdateByPartDto dto);
-    Task<OrderDto> UpdateByModelAsync(int id, OrderUpdateByModelDto dto);
+    Task<OrderDto> UpdateByProductAsync(int id, OrderUpdateByProductDto dto);
     Task<bool> DeleteAsync(int id);
 }

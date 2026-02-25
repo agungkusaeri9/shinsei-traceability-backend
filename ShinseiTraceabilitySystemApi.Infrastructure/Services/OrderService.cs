@@ -16,9 +16,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly ILineRepository _lineRepository;
         private readonly IMachineRepository _machineRepository;
         private readonly ICustomerRepository _customerRepository;
-        private readonly IModelRepository _modelRepository;
+        private readonly IProductRepository _productRepository;
         private readonly IPartRepository _partRepository;
-        private readonly IModelPartRepository _modelPartRepository;
+        private readonly IProductPartRepository _productPartRepository;
         private readonly IPCBModelRepository _pcbModelRepository;
         private readonly IPartBatchRepository _partBatchRepository;
         private readonly ILogger<OrderService> _logger;
@@ -30,9 +30,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             ILineRepository lineRepository,
             IMachineRepository machineRepository,
             ICustomerRepository customerRepository,
-            IModelRepository modelRepository,
+            IProductRepository productRepository,
             IPartRepository partRepository,
-            IModelPartRepository modelPartRepository,
+            IProductPartRepository productPartRepository,
             IPCBModelRepository pcbModelRepository,
             IPartBatchRepository partBatchRepository,
             ILogger<OrderService> logger,
@@ -42,9 +42,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _lineRepository = lineRepository;
             _machineRepository = machineRepository;
             _customerRepository = customerRepository;
-            _modelRepository = modelRepository;
+            _productRepository = productRepository;
             _partRepository = partRepository;
-            _modelPartRepository = modelPartRepository;
+            _productPartRepository = productPartRepository;
             _pcbModelRepository = pcbModelRepository;
             _partBatchRepository = partBatchRepository;
             _logger = logger;
@@ -59,7 +59,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
-                             (!filter.ModelId.HasValue || x.ModelId == filter.ModelId) &&
+                             (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
                              (!filter.LineId.HasValue || x.LineId == filter.LineId) &&
                              (!filter.MachineId.HasValue || x.MachineId == filter.MachineId) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
@@ -67,7 +67,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel"
+                includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel"
             );
             var dtoList = data.Items.Adapt<List<OrderDto>>();
             return new PaginatedList<OrderDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -80,7 +80,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
-                             (!filter.ModelId.HasValue || x.ModelId == filter.ModelId) &&
+                             (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
                              (!filter.LineId.HasValue || x.LineId == filter.LineId) &&
                              (!filter.MachineId.HasValue || x.MachineId == filter.MachineId) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
@@ -88,7 +88,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.Part,PCBModel"
+                includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel"
             );
             return data.Adapt<List<OrderDto>>();
         }
@@ -246,7 +246,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingOrder.Date = dto.Date;
                 existingOrder.LineId = dto.LineId;
                 existingOrder.MachineId = dto.MachineId;
-                existingOrder.ModelId = null;
+                existingOrder.ProductId = null;
                 existingOrder.LotQuantity = null;
                 existingOrder.OrderType = "PART";
                 existingOrder.UpdatedAt = DateTime.UtcNow;
@@ -280,33 +280,33 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
-        public async Task<OrderDto> CreateByModelAsync(OrderCreateByModelDto dto)
+        public async Task<OrderDto> CreateByProductAsync(OrderCreateByProductDto dto)
         {
             await ValidateOrder(dto);
 
-            var model = await _modelRepository.GetByAsync(x => x.Id == dto.ModelId);
+            var product = await _productRepository.GetByAsync(x => x.Id == dto.ProductId);
 
-            if (model == null)
-                throw new InvalidOperationException($"Model with ID {dto.ModelId} not found.");
+            if (product == null)
+                throw new InvalidOperationException($"Product with ID {dto.ProductId} not found.");
 
             await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
             try
             {
                 // 1. Ambil kebutuhan part per model
-                var modelParts = await _modelPartRepository.GetAllAsync(
-                    filter: x => x.ModelId == dto.ModelId,
+                var productParts = await _productPartRepository.GetAllAsync(
+                    filter: x => x.ProductId == dto.ProductId,
                     orderBy: q => q.OrderBy(x => x.Id),
                     trackChanges: false
                 );
 
-                if (!modelParts.Any())
+                if (!productParts.Any())
                     throw new KeyNotFoundException(
-                        $"Model with ID {dto.ModelId} does not have any parts."
+                        $"Product with ID {dto.ProductId} does not have any parts."
                     );
 
                 // 2. Hitung total kebutuhan per part
-                var requiredMap = modelParts.ToDictionary(
+                var requiredMap = productParts.ToDictionary(
                     x => x.PartId,
                     x => x.Quantity * dto.LotQuantity
                 );
@@ -326,7 +326,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 if (!candidateBatches.Any())
                     throw new InvalidOperationException(
-                        $"Model with ID {dto.ModelId} does not have any available part batches."
+                        $"Product with ID {dto.ProductId} does not have any available part batches."
                     );
 
                 var candidateIds = candidateBatches.Select(x => x.Id).Distinct().ToList();
@@ -343,7 +343,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 if (!partBatches.Any())
                     throw new InvalidOperationException(
-                        $"Model with ID {dto.ModelId} does not have any available part batches after locking."
+                        $"Product with ID {dto.ProductId} does not have any available part batches after locking."
                     );
 
                 // 6. Penampung hasil
@@ -381,7 +381,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 // 9. Buat Order
                 var order = dto.Adapt<Order>();
-                order.OrderType = "MODEL";
+                order.OrderType = "PRODUCT";
                 order.OrderItems = new List<OrderItem>();
 
                 foreach (var batch in selectedPartBatches)
@@ -401,20 +401,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "CreateByModelAsync failed for ModelId: {ModelId}", dto.ModelId);
+                _logger.LogError(ex, "CreateByProductAsync failed for ProductId: {ProductId}", dto.ProductId);
                 await transaction.RollbackAsync();
                 throw;
             }
         }
 
-        public async Task<OrderDto> UpdateByModelAsync(int id, OrderUpdateByModelDto dto)
+        public async Task<OrderDto> UpdateByProductAsync(int id, OrderUpdateByProductDto dto)
         {
             await ValidateOrderForUpdate(id, dto);
 
-            var model = await _modelRepository.GetByAsync(x => x.Id == dto.ModelId);
+            var product = await _productRepository.GetByAsync(x => x.Id == dto.ProductId);
 
-            if (model == null)
-                throw new InvalidOperationException($"Model with ID {dto.ModelId} not found.");
+            if (product == null)
+                throw new InvalidOperationException($"Product with ID {dto.ProductId} not found.");
 
             await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
@@ -449,18 +449,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     }
                 }
 
-                var modelParts = await _modelPartRepository.GetAllAsync(
-                    filter: x => x.ModelId == dto.ModelId,
+                var productParts = await _productPartRepository.GetAllAsync(
+                    filter: x => x.ProductId == dto.ProductId,
                     orderBy: q => q.OrderBy(x => x.Id),
                     trackChanges: false
                 );
 
-                if (!modelParts.Any())
+                if (!productParts.Any())
                     throw new KeyNotFoundException(
-                        $"Model with ID {dto.ModelId} does not have any parts."
+                        $"Product with ID {dto.ProductId} does not have any parts."
                     );
 
-                var requiredMap = modelParts.ToDictionary(
+                var requiredMap = productParts.ToDictionary(
                     x => x.PartId,
                     x => x.Quantity * dto.LotQuantity
                 );
@@ -479,7 +479,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 if (!candidateBatches.Any())
                     throw new InvalidOperationException(
-                        $"Model with ID {dto.ModelId} does not have any available part batches."
+                        $"Product with ID {dto.ProductId} does not have any available part batches."
                     );
 
                 var candidateIds = candidateBatches.Select(x => x.Id).Distinct().ToList();
@@ -494,7 +494,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 if (!partBatches.Any())
                     throw new InvalidOperationException(
-                        $"Model with ID {dto.ModelId} does not have any available part batches after locking."
+                        $"Product with ID {dto.ProductId} does not have any available part batches after locking."
                     );
 
                 var collectedMap = partIds.ToDictionary(partId => partId, _ => 0);
@@ -535,9 +535,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingOrder.Date = dto.Date;
                 existingOrder.LineId = dto.LineId;
                 existingOrder.MachineId = dto.MachineId;
-                existingOrder.ModelId = dto.ModelId;
+                existingOrder.ProductId = dto.ProductId;
                 existingOrder.LotQuantity = dto.LotQuantity;
-                existingOrder.OrderType = "MODEL";
+                existingOrder.OrderType = "PRODUCT";
                 existingOrder.UpdatedAt = DateTime.UtcNow;
 
                 existingOrder.OrderItems.Clear();
@@ -557,7 +557,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "UpdateByModelAsync failed for ModelId: {ModelId}", dto.ModelId);
+                _logger.LogError(ex, "UpdateByProductAsync failed for ProductId: {ProductId}", dto.ProductId);
                 await transaction.RollbackAsync();
                 throw;
             }
@@ -565,14 +565,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<OrderDto> GetByIdAsync(int id)
         {
-            var entity = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
+            var entity = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
         }
 
         public async Task<OrderDto> GetByOrderNumberAsync(string orderNumber)
         {
-            var entity = await _orderRepository.GetByAsync(x => x.OrderNumber == orderNumber, includeProperties: "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
+            var entity = await _orderRepository.GetByAsync(x => x.OrderNumber == orderNumber, includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
         }

@@ -1,18 +1,19 @@
 namespace ShinseiTraceabilitySystemApi.Application.Dtos;
 
-public class ModelDto
+public class ProductDto
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? CustomerId { get; set; }
     public string? CustomerName { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
-    public List<PartModelDto> Parts { get; set; } = new List<PartModelDto>();
+    public List<PartProductDto> Parts { get; set; } = new List<PartProductDto>();
 }
 
- public class PartModelDto
+ public class PartProductDto
 {
     public int Id { get; set; }
     public string? Name { get; set; }
@@ -24,23 +25,25 @@ public class ModelDto
     public DateTime? UpdatedAt { get; set; }
 }
 
-public class ModelCreateDto
+public class ProductCreateDto
 {
     public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? CustomerId { get; set; }
-    public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
+    public List<ProductPartRequestDto> Parts { get; set; } = new List<ProductPartRequestDto>();
 }
 
-public class ModelUpdateDto
+public class ProductUpdateDto
 {
     public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? CustomerId { get; set; }
-    public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
+    public List<ProductPartRequestDto> Parts { get; set; } = new List<ProductPartRequestDto>();
 }
 
-public class ModelPartRequestDto
+public class ProductPartRequestDto
 {
     public int PartId { get; set; }
     public int Quantity { get; set; }

@@ -2,11 +2,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace ShinseiTraceabilitySystemApi.Application.Dtos
 {
-    public class ModelPartDto
+    public class ProductPartDto
     {
         public int Id { get; set; }
-        public int ModelId { get; set; }
-        public string? ModelName { get; set; }
+        public int ProductId { get; set; }
+        public string? ProductName { get; set; }
         public int PartId { get; set; }
         public string? PartName { get; set; }
         public string? PartCode { get; set; }
@@ -15,10 +15,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public DateTime UpdatedAt { get; set; }
     }
 
-    public class ModelPartCreateDto
+    public class ProductPartCreateDto
     {
         [Required]
-        public int ModelId { get; set; }
+        public int ProductId { get; set; }
 
         [Required]
         public int PartId { get; set; }
@@ -27,10 +27,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public int Quantity { get; set; }
     }
 
-    public class ModelPartUpdateDto
+    public class ProductPartUpdateDto
     {
         [Required]
-        public int ModelId { get; set; }
+        public int ProductId { get; set; }
 
         [Required]
         public int PartId { get; set; }

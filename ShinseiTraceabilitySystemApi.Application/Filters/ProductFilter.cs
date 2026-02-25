@@ -1,5 +1,5 @@
 namespace ShinseiTraceabilitySystemApi.Application.Filters;
 
-public class ModelFilter : BaseFilter
+public class ProductFilter : BaseFilter
 {
 }

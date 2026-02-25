@@ -4,14 +4,14 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("model_parts")]
-public class ModelPart : BaseEntity<int>
+[Table("product_parts")]
+public class ProductPart : BaseEntity<int>
 {
     [Required]
-    public int ModelId { get; set; }
+    public int ProductId { get; set; }
     
-    [ForeignKey("ModelId")]
-    public Model? Model { get; set; }
+    [ForeignKey("ProductId")]
+    public Product? Product { get; set; }
 
     [Required]
     public int PartId { get; set; }

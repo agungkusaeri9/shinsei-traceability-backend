@@ -2,6 +2,6 @@ using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 
-public interface IModelRepository : IGenericRepository<Model>
+public interface IProductRepository : IGenericRepository<Product>
 {
 }

@@ -4,12 +4,16 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
-[Table("models")]
-public class Model : BaseEntity<int>
+[Table("products")]
+public class Product : BaseEntity<int>
 {
     [Required]
     [MaxLength(50)]
     public string Name { get; set; } = null!;
+
+    [Required]
+    [MaxLength(50)]
+    public string Code { get; set; } = null!;
 
     [MaxLength(255)]
     public string? Description { get; set; }
@@ -18,5 +22,5 @@ public class Model : BaseEntity<int>
     [ForeignKey("CustomerId")]
     public Customer? Customer { get; set; }
 
-    public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
+    public virtual ICollection<ProductPart> ProductParts { get; set; } = new List<ProductPart>();
 }

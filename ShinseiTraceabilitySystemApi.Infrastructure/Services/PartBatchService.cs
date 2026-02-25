@@ -13,18 +13,18 @@ public class PartBatchService : IPartBatchService
 {
     private readonly IPartBatchRepository _repository;
     private readonly IPartRepository _partRepository;
-    private readonly IModelPartRepository _modelPartRepository;
+    private readonly IProductPartRepository _productPartRepository;
 
-    private readonly IModelRepository _modelRepository;
+    private readonly IProductRepository _productRepository;
 
 
 
-    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IModelPartRepository modelPartRepository, IModelRepository modelRepository)
+    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository)
     {
         _repository = repository;
         _partRepository = partRepository;
-        _modelPartRepository = modelPartRepository; 
-        _modelRepository = modelRepository;
+        _productPartRepository = productPartRepository; 
+        _productRepository = productRepository;
     }
 
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
@@ -94,29 +94,29 @@ public class PartBatchService : IPartBatchService
         return true;
     }
 
-    public async Task<List<SelectedPartBatchDto>> GetAllPartBatchesByModelLotQuantity(
-    int modelId,
+    public async Task<List<SelectedPartBatchDto>> GetAllPartBatchesByProductLotQuantity(
+    int productId,
     int quantity)
     {
-        var model = await _modelRepository.GetByIdAsync(modelId);
-        if (model == null) throw new KeyNotFoundException($"Model with ID {modelId} not found.");
+        var product = await _productRepository.GetByIdAsync(productId);
+        if (product == null) throw new KeyNotFoundException($"Product with ID {productId} not found.");
 
         if (quantity <= 0)
             throw new ArgumentException("Quantity must be greater than zero.");
 
-        // 1. Ambil kebutuhan part per model
-        var modelParts = await _modelPartRepository.GetAllAsync(
-            filter: x => x.ModelId == modelId,
+        // 1. Ambil kebutuhan part per product
+        var productParts = await _productPartRepository.GetAllAsync(
+            filter: x => x.ProductId == productId,
             orderBy: q => q.OrderBy(x => x.Id)
         );
 
-        if (!modelParts.Any())
+        if (!productParts.Any())
             throw new KeyNotFoundException(
-                $"Model {model.Name} with ID {modelId} does not have any parts."
+                $"Product {product.Name} with ID {productId} does not have any parts."
             );
 
         // 2. Hitung total kebutuhan per PartId
-        var requiredMap = modelParts.ToDictionary(
+        var requiredMap = productParts.ToDictionary(
             x => x.PartId,
             x => x.Quantity * quantity
         );
@@ -137,7 +137,7 @@ public class PartBatchService : IPartBatchService
 
         if (!partBatches.Any())
             throw new InvalidOperationException(
-                $"Model with ID {modelId} does not have any available part batches."
+                $"Product with ID {productId} does not have any available part batches."
             );
 
         // 4. Siapkan penampung hasil
@@ -165,7 +165,7 @@ public class PartBatchService : IPartBatchService
 
         if (notEnoughPartIds.Any())
             throw new InvalidOperationException(
-                $"Model {model.Name} with ID {modelId} does not have enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
+                $"Product {product.Name} with ID {productId} does not have enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
             );
 
         var parts = await _partRepository.GetAllAsync(
@@ -179,7 +179,7 @@ public class PartBatchService : IPartBatchService
         var formattedResult = selectedPartBatches.Select(batch => new SelectedPartBatchDto
         {
             Id = batch.Id,
-            ModelName = model.Name,
+            ProductName = product.Name,
             PartCode = partMap[batch.PartId]?.Code ?? "Unknown",
             PartName = partMap[batch.PartId]?.Name ?? "Unknown",
             StkNumber = batch.StkNumber,
@@ -208,7 +208,7 @@ public class PartBatchService : IPartBatchService
         return partBatches.Select(batch => new SelectedPartBatchDto
         {
             Id = batch.Id,
-            ModelName = "-",
+            ProductName = "-",
             PartCode = part.Code,
             PartName = part.Name,
             StkNumber = batch.StkNumber,

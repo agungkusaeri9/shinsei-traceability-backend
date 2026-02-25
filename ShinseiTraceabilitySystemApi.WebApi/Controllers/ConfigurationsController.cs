@@ -375,26 +375,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return Ok(new { Status = true, Message = "Locations seeded successfully." });
         }
 
-        [HttpPost("seed-models")]
-        public async Task<IActionResult> SeedModels()
-        {
-            // Ensure parts exist first
-            if (!await _context.Parts.AnyAsync())
-            {
-                 for (int i = 1; i <= 5; i++)
-                {
-                    if (!await _context.Parts.AnyAsync(x => x.Code == $"PRT-{i:000}"))
-                    {
-                        _context.Parts.Add(new Part { Name = $"Part-{i:00}", Code = $"PRT-{i:000}" });
-                    }
-                }
-                await _context.SaveChangesAsync();
-            }
 
-            await SeedModelsInternal();
-            await _context.SaveChangesAsync();
-            return Ok(new { Status = true, Message = "Models seeded successfully." });
-        }
 
         private async Task SeedLocationsInternal()
         {
@@ -435,36 +416,55 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             }
         }
 
-        private async Task SeedModelsInternal()
+        [HttpGet("seed-products")]
+        public async Task<IActionResult> SeedProducts()
         {
-            var parts = await _context.Parts.ToListAsync();
-            if (!parts.Any()) return; // Should not happen if called correctly
+            // 1. Ensure Customers are seeded
+            await SeedCustomers();
 
-            for (int i = 1; i <= 5; i++)
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Product.txt");
+            if (!System.IO.File.Exists(filePath))
             {
-                var modelName = $"Model-{i:00}";
-                if (!await _context.Models.AnyAsync(x => x.Name == modelName))
-                {
-                    var model = new Model { Name = modelName, Description = $"Description for {modelName}" };
-                    _context.Models.Add(model);
-                    await _context.SaveChangesAsync(); // Save to get ID
+                return NotFound(new { Status = false, Message = "File M_Product.txt not found." });
+            }
 
-                    // Add ModelParts
-                    var random = new Random();
-                    // Pick 2 random parts
-                    var randomParts = parts.OrderBy(x => random.Next()).Take(2).ToList();
-                    
-                    foreach (var part in randomParts)
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            // Cache customers for performance
+            var customers = await _context.Customers.ToDictionaryAsync(c => c.Code, c => c.Id);
+
+            foreach (var line in lines.Skip(1))
+            {
+                var parts = ParseCsvLine(line);
+                if (parts.Count >= 3)
+                {
+                    var productCode = parts[0];
+                    var productName = parts[1];
+                    var customerCode = parts[2];
+
+                    if (!await _context.Products.AnyAsync(p => p.Code == productCode))
                     {
-                        _context.ModelParts.Add(new ModelPart 
-                        { 
-                            ModelId = model.Id, 
-                            PartId = part.Id, 
-                            Quantity = random.Next(1, 10) 
+                        int? customerId = null;
+                        if (customers.TryGetValue(customerCode, out var cId))
+                        {
+                            customerId = cId;
+                        }
+
+                        _context.Products.Add(new Product
+                        {
+                            Code = productCode,
+                            Name = productName,
+                            CustomerId = customerId,
+                            Description = $"Imported from M_Product.txt"
                         });
+                        seededCount++;
                     }
                 }
             }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"Products seeded. Count: {seededCount}" });
         }
 
 

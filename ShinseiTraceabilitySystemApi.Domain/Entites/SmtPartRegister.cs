@@ -1,4 +1,4 @@
-﻿using ShinseiTraceabilitySystemApi.Domain.Common;
+using ShinseiTraceabilitySystemApi.Domain.Common;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -20,7 +20,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         public int MachineId { get; set; }
 
         [Required]
-        public int ModelId { get; set; }
+        public int ProductId { get; set; }
 
         [Required]
         public char PCBModelFace { get; set; }
@@ -37,7 +37,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [ForeignKey("MachineId")]
         public Machine? Machine { get; set; }
 
-        [ForeignKey("ModelId")]
-        public Model? Model { get; set; }
+        [ForeignKey("ProductId")]
+        public Product? Product { get; set; }
     }
 }

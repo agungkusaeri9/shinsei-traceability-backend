@@ -16,7 +16,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
     {
         private static PartService CreateSut(
             Mock<IPartRepository> partRepositoryMock,
-            Mock<IModelPartRepository>? modelPartRepoMock = null,
+            Mock<IProductPartRepository>? productPartRepoMock = null,
             Mock<IOrderItemRepository>? orderItemRepoMock = null,
             Mock<ILocationRepository>? locationRepoMock = null,
             Mock<ISTKNumberSequenceRepository>? stkRepoMock = null,
@@ -34,7 +34,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             return new PartService(
                 dbContext,
                 partRepositoryMock.Object,
-                modelPartRepoMock?.Object ?? new Mock<IModelPartRepository>().Object,
+                productPartRepoMock?.Object ?? new Mock<IProductPartRepository>().Object,
                 orderItemRepoMock?.Object ?? new Mock<IOrderItemRepository>().Object,
                 locationRepoMock?.Object ?? new Mock<ILocationRepository>().Object,
                 stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object
@@ -274,17 +274,17 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         public async Task DeleteAsync_WhenFound_DeletesAndReturnsTrue()
         {
             var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
-            var modelPartRepoMock = new Mock<IModelPartRepository>(MockBehavior.Strict);
+            var productPartRepoMock = new Mock<IProductPartRepository>(MockBehavior.Strict);
             var orderItemRepoMock = new Mock<IOrderItemRepository>(MockBehavior.Strict);
-            var sut = CreateSut(partRepositoryMock, modelPartRepoMock, orderItemRepoMock);
+            var sut = CreateSut(partRepositoryMock, productPartRepoMock, orderItemRepoMock);
 
             var existing = new Part { Id = 5 };
             partRepositoryMock
                 .Setup(r => r.GetByIdAsync(5))
                 .ReturnsAsync(existing);
 
-            modelPartRepoMock
-                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<ModelPart, bool>>>()))
+            productPartRepoMock
+                .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<ProductPart, bool>>>()))
                 .ReturnsAsync(false);
 
             partRepositoryMock
@@ -295,7 +295,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             Assert.True(result);
             partRepositoryMock.VerifyAll();
-            modelPartRepoMock.VerifyAll();
+            productPartRepoMock.VerifyAll();
         }
 
         [Fact]

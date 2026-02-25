@@ -36,7 +36,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey(o => o.MachineId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            // Note: Model -> Order is already configured in ModelConfiguration.cs
+            // Note: Product -> Order is already configured in ProductConfiguration.cs
         }
     }
 }

@@ -15,9 +15,9 @@ public class Order : BaseEntity<int>
     [ForeignKey("CustomerId")]
     public Customer? Customer { get; set; }
 
-    public int? ModelId { get; set; }
-    [ForeignKey("ModelId")]
-    public Model? Model { get; set; }
+    public int? ProductId { get; set; }
+    [ForeignKey("ProductId")]
+    public Product? Product { get; set; }
 
     public int? PCBModelId { get; set; }
     

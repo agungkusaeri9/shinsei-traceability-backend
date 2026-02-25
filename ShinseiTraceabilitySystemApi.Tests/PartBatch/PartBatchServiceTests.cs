@@ -11,22 +11,22 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
     {
         private readonly Mock<IPartBatchRepository> _mockRepo;
         private readonly Mock<IPartRepository> _mockPartRepo;
-        private readonly Mock<IModelPartRepository> _mockModelPartRepo;
-        private readonly Mock<IModelRepository> _mockModelRepo;
+        private readonly Mock<IProductPartRepository> _mockProductPartRepo;
+        private readonly Mock<IProductRepository> _mockProductRepo;
         private readonly PartBatchService _service;
 
         public PartBatchServiceTests()
         {
             _mockRepo = new Mock<IPartBatchRepository>();
             _mockPartRepo = new Mock<IPartRepository>();
-            _mockModelPartRepo = new Mock<IModelPartRepository>();
-            _mockModelRepo = new Mock<IModelRepository>();
+            _mockProductPartRepo = new Mock<IProductPartRepository>();
+            _mockProductRepo = new Mock<IProductRepository>();
 
             _service = new PartBatchService(
                 _mockRepo.Object,
                 _mockPartRepo.Object,
-                _mockModelPartRepo.Object,
-                _mockModelRepo.Object
+                _mockProductPartRepo.Object,
+                _mockProductRepo.Object
             );
         }
 
@@ -67,7 +67,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
             Assert.Single(result);
             Assert.Equal("P001", result[0].PartCode);
             Assert.Equal("Part 1", result[0].PartName);
-            Assert.Equal("-", result[0].ModelName);
+            Assert.Equal("-", result[0].ProductName);
             Assert.Equal("STK002", result[0].StkNumber);
         }
         

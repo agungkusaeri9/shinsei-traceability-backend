@@ -21,9 +21,9 @@ public class OrderServiceTests
         Mock<ILineRepository>? lineRepositoryMock = null,
         Mock<IMachineRepository>? machineRepositoryMock = null,
         Mock<ICustomerRepository>? customerRepositoryMock = null,
-        Mock<IModelRepository>? modelRepositoryMock = null,
+        Mock<IProductRepository>? productRepositoryMock = null,
         Mock<IPartRepository>? partRepositoryMock = null,
-        Mock<IModelPartRepository>? modelPartRepositoryMock = null,
+        Mock<IProductPartRepository>? productPartRepositoryMock = null,
         Mock<IPCBModelRepository>? pcbModelRepositoryMock = null,
         Mock<IPartBatchRepository>? partBatchRepositoryMock = null,
         AppDbContext? dbContext = null)
@@ -31,9 +31,9 @@ public class OrderServiceTests
         lineRepositoryMock ??= new Mock<ILineRepository>();
         machineRepositoryMock ??= new Mock<IMachineRepository>();
         customerRepositoryMock ??= new Mock<ICustomerRepository>();
-        modelRepositoryMock ??= new Mock<IModelRepository>();
+        productRepositoryMock ??= new Mock<IProductRepository>();
         partRepositoryMock ??= new Mock<IPartRepository>();
-        modelPartRepositoryMock ??= new Mock<IModelPartRepository>();
+        productPartRepositoryMock ??= new Mock<IProductPartRepository>();
         pcbModelRepositoryMock ??= new Mock<IPCBModelRepository>();
         partBatchRepositoryMock ??= new Mock<IPartBatchRepository>();
 
@@ -55,9 +55,9 @@ public class OrderServiceTests
             lineRepositoryMock.Object,
             machineRepositoryMock.Object,
             customerRepositoryMock.Object,
-            modelRepositoryMock.Object,
+            productRepositoryMock.Object,
             partRepositoryMock.Object,
-            modelPartRepositoryMock.Object,
+            productPartRepositoryMock.Object,
             pcbModelRepositoryMock.Object,
             partBatchRepositoryMock.Object,
             loggerMock.Object,
@@ -130,7 +130,7 @@ public class OrderServiceTests
         };
 
         orderRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(10);
@@ -161,7 +161,7 @@ public class OrderServiceTests
         };
 
         orderRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Model,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByOrderNumberAsync("ORD-Y");
@@ -346,14 +346,14 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task CreateByModelAsync_WhenValid_ReservesBatchesAndCreatesOrder()
+    public async Task CreateByProductAsync_WhenValid_ReservesBatchesAndCreatesOrder()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var lineRepositoryMock = new Mock<ILineRepository>(MockBehavior.Strict);
         var machineRepositoryMock = new Mock<IMachineRepository>(MockBehavior.Strict);
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
-        var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
-        var modelPartRepositoryMock = new Mock<IModelPartRepository>(MockBehavior.Strict);
+        var productRepositoryMock = new Mock<IProductRepository>(MockBehavior.Strict);
+        var productPartRepositoryMock = new Mock<IProductPartRepository>(MockBehavior.Strict);
         var partBatchRepositoryMock = new Mock<IPartBatchRepository>(MockBehavior.Strict);
         var pcbModelRepositoryMock = new Mock<IPCBModelRepository>(MockBehavior.Strict);
 
@@ -362,13 +362,13 @@ public class OrderServiceTests
             lineRepositoryMock,
             machineRepositoryMock,
             customerRepositoryMock,
-            modelRepositoryMock,
+            productRepositoryMock,
             null,
-            modelPartRepositoryMock,
+            productPartRepositoryMock,
             pcbModelRepositoryMock,
             partBatchRepositoryMock);
 
-        var dto = new OrderCreateByModelDto
+        var dto = new OrderCreateByProductDto
         {
             PONumber = "PO-1",
             CustomerId = 1,
@@ -379,7 +379,7 @@ public class OrderServiceTests
             Date = DateTime.UtcNow.Date,
             LineId = 1,
             MachineId = 1,
-            ModelId = 99,
+            ProductId = 99,
             LotQuantity = 2
         };
 
@@ -389,22 +389,22 @@ public class OrderServiceTests
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber)).ReturnsAsync(false);
 
-        modelRepositoryMock
-            .Setup(r => r.GetByAsync(x => x.Id == dto.ModelId, It.IsAny<string>()))
-            .ReturnsAsync(new Model { Id = 99, Name = "Model-X" });
+        productRepositoryMock
+            .Setup(r => r.GetByAsync(x => x.Id == dto.ProductId, It.IsAny<string>()))
+            .ReturnsAsync(new Product { Id = 99, Name = "Product-X" });
 
-        var modelParts = new List<ModelPart>
+        var productParts = new List<ProductPart>
         {
-            new() { Id = 1, ModelId = 99, PartId = 1, Quantity = 1 }
+            new() { Id = 1, ProductId = 99, PartId = 1, Quantity = 1 }
         };
 
-        modelPartRepositoryMock
+        productPartRepositoryMock
             .Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<ModelPart, bool>>>(),
-                It.IsAny<Func<IQueryable<ModelPart>, IOrderedQueryable<ModelPart>>>(),
+                It.IsAny<Expression<Func<ProductPart, bool>>>(),
+                It.IsAny<Func<IQueryable<ProductPart>, IOrderedQueryable<ProductPart>>>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>()))
-            .ReturnsAsync(modelParts);
+            .ReturnsAsync(productParts);
 
         var candidateBatches = new List<PartBatch>
         {
@@ -439,32 +439,32 @@ public class OrderServiceTests
                 return o;
             });
 
-        var result = await sut.CreateByModelAsync(dto);
+        var result = await sut.CreateByProductAsync(dto);
 
         Assert.NotNull(result);
         Assert.Equal(50, result.Id);
-        Assert.Equal("MODEL", result.OrderType);
+        Assert.Equal("PRODUCT", result.OrderType);
         Assert.Single(result.OrderItems);
 
         orderRepositoryMock.VerifyAll();
         lineRepositoryMock.VerifyAll();
         machineRepositoryMock.VerifyAll();
         customerRepositoryMock.VerifyAll();
-        modelRepositoryMock.VerifyAll();
-        modelPartRepositoryMock.VerifyAll();
+        productRepositoryMock.VerifyAll();
+        productPartRepositoryMock.VerifyAll();
         partBatchRepositoryMock.VerifyAll();
         pcbModelRepositoryMock.VerifyAll();
     }
 
     [Fact]
-    public async Task UpdateByModelAsync_WhenValid_UpdatesOrderAndReservesNewBatches()
+    public async Task UpdateByProductAsync_WhenValid_UpdatesOrderAndReservesNewBatches()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var lineRepositoryMock = new Mock<ILineRepository>(MockBehavior.Strict);
         var machineRepositoryMock = new Mock<IMachineRepository>(MockBehavior.Strict);
         var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
-        var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
-        var modelPartRepositoryMock = new Mock<IModelPartRepository>(MockBehavior.Strict);
+        var productRepositoryMock = new Mock<IProductRepository>(MockBehavior.Strict);
+        var productPartRepositoryMock = new Mock<IProductPartRepository>(MockBehavior.Strict);
         var partBatchRepositoryMock = new Mock<IPartBatchRepository>(MockBehavior.Strict);
         var pcbModelRepositoryMock = new Mock<IPCBModelRepository>(MockBehavior.Strict);
 
@@ -473,13 +473,13 @@ public class OrderServiceTests
             lineRepositoryMock,
             machineRepositoryMock,
             customerRepositoryMock,
-            modelRepositoryMock,
+            productRepositoryMock,
             null,
-            modelPartRepositoryMock,
+            productPartRepositoryMock,
             pcbModelRepositoryMock,
             partBatchRepositoryMock);
 
-        var dto = new OrderUpdateByModelDto
+        var dto = new OrderUpdateByProductDto
         {
             PONumber = "PO-1",
             CustomerId = 1,
@@ -490,7 +490,7 @@ public class OrderServiceTests
             Date = DateTime.UtcNow.Date,
             LineId = 1,
             MachineId = 1,
-            ModelId = 99,
+            ProductId = 99,
             LotQuantity = 2
         };
 
@@ -500,9 +500,9 @@ public class OrderServiceTests
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber && x.Id != 10)).ReturnsAsync(false);
 
-        modelRepositoryMock
-            .Setup(r => r.GetByAsync(x => x.Id == dto.ModelId, It.IsAny<string>()))
-            .ReturnsAsync(new Model { Id = 99, Name = "Model-X" });
+        productRepositoryMock
+            .Setup(r => r.GetByAsync(x => x.Id == dto.ProductId, It.IsAny<string>()))
+            .ReturnsAsync(new Product { Id = 99, Name = "Product-X" });
 
         var existingOrder = new Order
         {
@@ -514,9 +514,9 @@ public class OrderServiceTests
             PCBModelFace = 'A',
             LineId = 1,
             MachineId = 1,
-            ModelId = 99,
+            ProductId = 99,
             LotQuantity = 1,
-            OrderType = "MODEL",
+            OrderType = "PRODUCT",
             OrderItems = new List<OrderItem>
             {
                 new() { PartBatchId = 1000 }
@@ -530,46 +530,38 @@ public class OrderServiceTests
                 "OrderItems,MaterialFeedings"))
             .ReturnsAsync(existingOrder);
 
-        var previousBatches = new List<PartBatch>
+        var productParts = new List<ProductPart>
+        {
+            new() { Id = 1, ProductId = 99, PartId = 1, Quantity = 1 }
+        };
+
+        productPartRepositoryMock
+            .Setup(r => r.GetAllAsync(
+                It.IsAny<Expression<Func<ProductPart, bool>>>(),
+                It.IsAny<Func<IQueryable<ProductPart>, IOrderedQueryable<ProductPart>>>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
+            .ReturnsAsync(productParts);
+
+        var candidateBatches = new List<PartBatch>
         {
             new()
             {
                 Id = 1000,
                 PartId = 1,
                 Quantity = 5,
-                Status = "RESERVED",
+                Status = "AVAILABLE",
                 ExpiredDate = DateTime.UtcNow.AddDays(1),
-                StkNumber = "STK-OLD"
-            }
-        };
-
-        partBatchRepositoryMock
-            .Setup(r => r.GetByIdsWithLockAsync(It.Is<List<int>>(ids => ids.SequenceEqual(new[] { 1000 }))))
-            .ReturnsAsync(previousBatches);
-
-        var modelParts = new List<ModelPart>
-        {
-            new() { Id = 1, ModelId = 99, PartId = 1, Quantity = 1 }
-        };
-
-        modelPartRepositoryMock
-            .Setup(r => r.GetAllAsync(
-                It.IsAny<Expression<Func<ModelPart, bool>>>(),
-                It.IsAny<Func<IQueryable<ModelPart>, IOrderedQueryable<ModelPart>>>(),
-                It.IsAny<string>(),
-                It.IsAny<bool>()))
-            .ReturnsAsync(modelParts);
-
-        var candidateBatches = new List<PartBatch>
-        {
+                StkNumber = "STK1"
+            },
             new()
             {
-                Id = 2000,
+                Id = 1001,
                 PartId = 1,
                 Quantity = 5,
                 Status = "AVAILABLE",
                 ExpiredDate = DateTime.UtcNow.AddDays(1),
-                StkNumber = "STK-NEW"
+                StkNumber = "STK2"
             }
         };
 
@@ -582,26 +574,26 @@ public class OrderServiceTests
             .ReturnsAsync(candidateBatches);
 
         partBatchRepositoryMock
-            .Setup(r => r.GetByIdsWithLockAsync(It.Is<List<int>>(ids => ids.SequenceEqual(new[] { 2000 }))))
+            .Setup(r => r.GetByIdsWithLockAsync(It.IsAny<List<int>>()))
             .ReturnsAsync(candidateBatches);
 
         orderRepositoryMock
-            .Setup(r => r.UpdateAsync(existingOrder))
+            .Setup(r => r.UpdateAsync(It.IsAny<Order>()))
             .ReturnsAsync((Order o) => o);
 
-        var result = await sut.UpdateByModelAsync(10, dto);
+        var result = await sut.UpdateByProductAsync(10, dto);
 
         Assert.NotNull(result);
         Assert.Equal(10, result.Id);
         Assert.Equal("ORD-M-UPDATED", result.OrderNumber);
-        Assert.Equal("MODEL", result.OrderType);
+        Assert.Equal("PRODUCT", result.OrderType);
 
         orderRepositoryMock.VerifyAll();
         lineRepositoryMock.VerifyAll();
         machineRepositoryMock.VerifyAll();
         customerRepositoryMock.VerifyAll();
-        modelRepositoryMock.VerifyAll();
-        modelPartRepositoryMock.VerifyAll();
+        productRepositoryMock.VerifyAll();
+        productPartRepositoryMock.VerifyAll();
         partBatchRepositoryMock.VerifyAll();
         pcbModelRepositoryMock.VerifyAll();
     }

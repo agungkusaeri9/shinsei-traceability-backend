@@ -4,9 +4,9 @@ using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
 {
-    public class ModelPartRepository : GenericRepository<ModelPart>, IModelPartRepository
+    public class ProductPartRepository : GenericRepository<ProductPart>, IProductPartRepository
     {
-        public ModelPartRepository(AppDbContext context) : base(context)
+        public ProductPartRepository(AppDbContext context) : base(context)
         {
         }
     }

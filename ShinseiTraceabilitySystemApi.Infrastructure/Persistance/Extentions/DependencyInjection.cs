@@ -33,12 +33,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IRoleService, RoleService>();
             services.AddScoped<IPartService, PartService>();
             services.AddScoped<IMachineService, MachineService>();
-            services.AddScoped<IModelService, ModelService>();
+            services.AddScoped<IProductService, ProductService>();
             services.AddScoped<IMakerService, MakerService>();
             services.AddScoped<IAreaService, AreaService>();
             services.AddScoped<IOrderService, OrderService>();
             services.AddScoped<IOrderItemService, OrderItemService>();
-            services.AddScoped<IModelPartService, ModelPartService>();
+            services.AddScoped<IProductPartService, ProductPartService>();
             services.AddScoped<IPCBModelService, PCBModelService>();
             services.AddScoped<IPartBatchService, PartBatchService>();
             services.AddScoped<IPartAcceptanceService, PartAcceptanceService>();
@@ -55,8 +55,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISupplierRepository, SupplierRepository>();
             services.AddScoped<ILineRepository, LineRepository>();
             services.AddScoped<IMachineRepository, MachineRepository>();
-            services.AddScoped<IModelRepository, ModelRepository>();
-            services.AddScoped<IModelPartRepository, ModelPartRepository>();
+            services.AddScoped<IProductRepository, ProductRepository>();
+            services.AddScoped<IProductPartRepository, ProductPartRepository>();
             services.AddScoped<IPartRepository, PartRepository>();
             services.AddScoped<IMakerRepository, MakerRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();

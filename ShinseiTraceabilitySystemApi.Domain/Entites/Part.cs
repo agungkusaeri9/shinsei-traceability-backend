@@ -19,7 +19,7 @@ public class Part : BaseEntity<int>
     [ForeignKey("LocationId")]
     public Location? Location { get; set; }
 
-    public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
+    public virtual ICollection<ProductPart> ProductParts { get; set; } = new List<ProductPart>();
 
     public virtual ICollection<PartBatch> PartBatches { get; set; } = new List<PartBatch>();
 }

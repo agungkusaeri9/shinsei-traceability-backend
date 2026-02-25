@@ -1,0 +1,235 @@
+using Mapster;
+using Microsoft.Extensions.Logging;
+using ShinseiTraceabilitySystemApi.Application.Common;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
+using System.Linq;
+
+namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
+
+public class ProductService : IProductService
+{
+    private readonly IProductRepository _productRepo;
+    private readonly IPartRepository _partRepo;
+    private readonly IProductPartRepository _productPartRepo;
+    private readonly IPartBatchRepository _partBatchRepo;
+
+    private readonly ILogger<ProductService> _logger;
+
+    public ProductService(IProductRepository productRepo, IPartRepository partRepo, IProductPartRepository productPartRepository, IPartBatchRepository partBatchRepo, ILogger<ProductService> logger)
+    {
+        _productRepo = productRepo;
+        _partRepo = partRepo;
+        _productPartRepo = productPartRepository;
+        _partBatchRepo = partBatchRepo;
+        _logger = logger;
+    }
+
+    public async Task<PaginatedList<ProductDto>> GetAllAsync(ProductFilter filter)
+    {
+        var data = await _productRepo.GetPagedAsync(
+            filter.Page,
+            filter.Limit,
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         x.Code.Contains(filter.Search) ||
+                         (x.Description != null && x.Description.Contains(filter.Search)),
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "ProductParts.Part,Customer"
+        );
+        var dtoList = data.Items.Adapt<List<ProductDto>>();
+        
+        // Map ProductParts to Parts property in DTO
+        foreach (var dto in dtoList)
+        {
+            var entity = data.Items.FirstOrDefault(x => x.Id == dto.Id);
+            if (entity != null)
+            {
+                dto.CustomerName = entity.Customer?.Name;
+                dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+                {
+                    Id = mp.PartId,
+                    Name = mp.Part?.Name,
+                    Code = mp.Part?.Code,
+                    JetNumber = mp.JetNumber,
+                    Quantity = mp.Quantity,
+                    CreatedAt = mp.Part?.CreatedAt,
+                    UpdatedAt = mp.Part?.UpdatedAt
+                }).ToList();
+            }
+        }
+        
+        return new PaginatedList<ProductDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+    }
+
+    public async Task<List<ProductDto>> GetAllWithoutPagination(ProductFilter filter)
+    {
+        var data = await _productRepo.GetAllAsync(
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         x.Code.Contains(filter.Search) ||
+                         (x.Description != null && x.Description.Contains(filter.Search)),
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "ProductParts.Part,Customer"
+        );
+        var dtoList = data.Adapt<List<ProductDto>>();
+        
+        // Map ProductParts to Parts property in DTO
+        foreach (var dto in dtoList)
+        {
+            var entity = data.FirstOrDefault(x => x.Id == dto.Id);
+            if (entity != null)
+            {
+                dto.CustomerName = entity.Customer?.Name;
+                dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+                {
+                    Id = mp.PartId,
+                    Name = mp.Part?.Name,
+                    Code = mp.Part?.Code,
+                    JetNumber = mp.JetNumber,
+                    Quantity = mp.Quantity,
+                    CreatedAt = mp.Part?.CreatedAt,
+                    UpdatedAt = mp.Part?.UpdatedAt
+                }).ToList();
+            }
+        }
+        
+        return dtoList;
+    }
+
+    public async Task<ProductDto> CreateAsync(ProductCreateDto dto)
+    {
+        var entity = dto.Adapt<Product>();
+        entity.CustomerId = dto.CustomerId;
+        var check = await _productRepo.GetByAsync(x => x.Name == entity.Name);
+        if (check != null) throw new InvalidCastException("Product already exists.");
+
+        if (dto.Parts != null && dto.Parts.Any())
+        {
+            var partIds = dto.Parts.Select(p => p.PartId).ToList();
+            var parts = await _partRepo.GetAllAsync(x => partIds.Contains(x.Id));
+            if (parts.Count() != partIds.Distinct().Count())
+                throw new KeyNotFoundException("One or more parts not found.");
+            
+            foreach (var item in dto.Parts)
+            {
+                entity.ProductParts.Add(new ProductPart
+                {
+                    PartId = item.PartId,
+                    Quantity = item.Quantity,
+                    JetNumber = item.JetNumber
+                });
+            }
+        }
+        
+        var savedEntity = await _productRepo.AddAsync(entity);
+        var result = savedEntity.Adapt<ProductDto>();
+        
+        result.Parts = savedEntity.ProductParts.Select(mp => new PartProductDto
+        {
+            Id = mp.PartId,
+            Quantity = mp.Quantity,
+            JetNumber = mp.JetNumber
+        }).ToList();
+        
+        return result;
+    }
+
+    public async Task<ProductDto?> GetByIdAsync(int id)
+    {
+        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,Customer");
+        if (entity == null) throw new KeyNotFoundException("Product not found.");
+        
+        var dto = entity.Adapt<ProductDto>();
+        dto.CustomerName = entity.Customer?.Name;
+        dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+        {
+            Id = mp.PartId,
+            Name = mp.Part?.Name,
+            Code = mp.Part?.Code,
+            JetNumber = mp.JetNumber,
+            Quantity = mp.Quantity,
+            CreatedAt = mp.Part?.CreatedAt,
+            UpdatedAt = mp.Part?.UpdatedAt
+        }).ToList();
+        
+        return dto;
+    }
+
+    public async Task<ProductDto?> UpdateAsync(int id, ProductUpdateDto dto)
+    {
+        var existing = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts");
+        if (existing == null) throw new KeyNotFoundException("Product not found.");
+
+        dto.Adapt(existing);
+        existing.CustomerId = dto.CustomerId;
+
+        // Update parts logic
+        if (dto.Parts != null)
+        {
+            // Remove parts not in new list
+            var partsToRemove = existing.ProductParts.Where(mp => !dto.Parts.Any(p => p.PartId == mp.PartId)).ToList();
+            foreach (var part in partsToRemove)
+            {
+                existing.ProductParts.Remove(part);
+            }
+
+            // Add or update parts
+            foreach (var partDto in dto.Parts)
+            {
+                var existingPart = existing.ProductParts.FirstOrDefault(mp => mp.PartId == partDto.PartId);
+                if (existingPart != null)
+                {
+                    existingPart.Quantity = partDto.Quantity;
+                    existingPart.JetNumber = partDto.JetNumber;
+                }
+                else
+                {
+                    existing.ProductParts.Add(new ProductPart
+                    {
+                        PartId = partDto.PartId,
+                        Quantity = partDto.Quantity,
+                        JetNumber = partDto.JetNumber
+                    });
+                }
+            }
+        }
+
+        var updatedEntity = await _productRepo.UpdateAsync(existing);
+        
+        // Re-fetch to get included data for DTO mapping
+        var reFetched = await _productRepo.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "ProductParts.Part,Customer");
+        
+        if (reFetched == null)
+        {
+            // Should not happen as we just updated it, but for safety
+            return updatedEntity.Adapt<ProductDto>();
+        }
+
+        var resultDto = reFetched.Adapt<ProductDto>();
+        resultDto.CustomerName = reFetched.Customer?.Name;
+        resultDto.Parts = reFetched.ProductParts.Select(mp => new PartProductDto
+        {
+            Id = mp.PartId,
+            Name = mp.Part?.Name,
+            Code = mp.Part?.Code,
+            JetNumber = mp.JetNumber,
+            Quantity = mp.Quantity,
+            CreatedAt = mp.Part?.CreatedAt,
+            UpdatedAt = mp.Part?.UpdatedAt
+        }).ToList();
+
+        return resultDto;
+    }
+
+    public async Task<bool> DeleteAsync(int id)
+    {
+        var existing = await _productRepo.GetByIdAsync(id);
+        if (existing == null) throw new KeyNotFoundException("Product not found.");
+        await _productRepo.DeleteAsync(existing);
+        return true;
+    }
+}

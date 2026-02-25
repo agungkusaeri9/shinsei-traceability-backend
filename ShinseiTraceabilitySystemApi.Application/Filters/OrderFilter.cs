@@ -5,7 +5,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Filters;
 public class OrderFilter : BaseFilter
 {
     public int? CustomerId { get; set; }
-    public int? ModelId { get; set; }
+    public int? ProductId { get; set; }
     public int? LineId { get; set; }
     public int? MachineId { get; set; }
     public DateTime? DateFrom { get; set; }

@@ -40,9 +40,9 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpGet("allocation-preview")]
-        public async Task<IActionResult> GetAllocationPreviewAsync([FromQuery] int modelId, [FromQuery] int quantity)
+        public async Task<IActionResult> GetAllocationPreviewAsync([FromQuery] int productId, [FromQuery] int quantity)
         {
-            var result = await _partBatchService.GetAllPartBatchesByModelLotQuantity(modelId, quantity);
+            var result = await _partBatchService.GetAllPartBatchesByProductLotQuantity(productId, quantity);
             return ResponseFormatter.Success(result, "Part Batches retrieved successfully");
         }
 

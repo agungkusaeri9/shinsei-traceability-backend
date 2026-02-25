@@ -3,9 +3,9 @@ using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 
-public class ModelRepository : GenericRepository<Model>, IModelRepository
+public class ProductRepository : GenericRepository<Product>, IProductRepository
 {
-    public ModelRepository(AppDbContext dbContext) : base(dbContext)
+    public ProductRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
 }
