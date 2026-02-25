@@ -325,6 +325,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
@@ -338,6 +341,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("models");
                 });
@@ -987,6 +992,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("MaterialFeeding");
 
                     b.Navigation("PartBatch");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Model", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.ModelPart", b =>

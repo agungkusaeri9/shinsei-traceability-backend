@@ -37,7 +37,7 @@ public class ModelService : IModelService
                          x.Name.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ModelParts.Part"
+            includeProperties: "ModelParts.Part,Customer"
         );
         var dtoList = data.Items.Adapt<List<ModelDto>>();
         
@@ -47,6 +47,7 @@ public class ModelService : IModelService
             var entity = data.Items.FirstOrDefault(x => x.Id == dto.Id);
             if (entity != null)
             {
+                dto.CustomerName = entity.Customer?.Name; // Map CustomerName manually if Mapster doesn't catch it automatically
                 dto.Parts = entity.ModelParts.Select(mp => new PartModelDto
                 {
                     Id = mp.PartId,
@@ -66,6 +67,7 @@ public class ModelService : IModelService
     public async Task<ModelDto> CreateAsync(ModelCreateDto dto)
     {
         var entity = dto.Adapt<Model>();
+        entity.CustomerId = dto.CustomerId;
         var check = await _modelRepo.GetByAsync(x => x.Name == entity.Name);
         if (check != null) throw new InvalidCastException("Model already exists.");
 
@@ -131,23 +133,22 @@ public class ModelService : IModelService
 
     public async Task<ModelDto?> GetByIdAsync(int id)
     {
-        var result = await _modelRepo.GetByAsync(x => x.Id == id, includeProperties: "ModelParts.Part");
-        if (result == null) throw new KeyNotFoundException("Model not found.");
-
-        var dto = result.Adapt<ModelDto?>();
-        if (dto != null)
+        var entity = await _modelRepo.GetByAsync(x => x.Id == id, includeProperties: "ModelParts.Part,Customer");
+        if (entity == null) return null;
+        
+        var dto = entity.Adapt<ModelDto>();
+        dto.CustomerName = entity.Customer?.Name;
+        dto.Parts = entity.ModelParts.Select(mp => new PartModelDto
         {
-            dto.Parts = result.ModelParts.Select(mp => new PartModelDto
-            {
-                Id = mp.PartId,
-                Name = mp.Part?.Name,
-                Code = mp.Part?.Code,
-                Quantity = mp.Quantity,
-                JetNumber = mp.JetNumber,
-                CreatedAt = mp.Part?.CreatedAt,
-                UpdatedAt = mp.Part?.UpdatedAt
-            }).ToList();
-        }
+            Id = mp.PartId,
+            Name = mp.Part?.Name,
+            Code = mp.Part?.Code,
+            JetNumber = mp.JetNumber,
+            Quantity = mp.Quantity,
+            CreatedAt = mp.Part?.CreatedAt,
+            UpdatedAt = mp.Part?.UpdatedAt
+        }).ToList();
+        
         return dto;
     }
 

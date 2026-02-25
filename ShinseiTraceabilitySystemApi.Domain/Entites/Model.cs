@@ -14,5 +14,9 @@ public class Model : BaseEntity<int>
     [MaxLength(255)]
     public string? Description { get; set; }
 
+    public int? CustomerId { get; set; }
+    [ForeignKey("CustomerId")]
+    public Customer? Customer { get; set; }
+
     public virtual ICollection<ModelPart> ModelParts { get; set; } = new List<ModelPart>();
 }

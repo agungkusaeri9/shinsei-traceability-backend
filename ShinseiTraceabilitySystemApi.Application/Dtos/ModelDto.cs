@@ -5,6 +5,8 @@ public class ModelDto
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public int? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public List<PartModelDto> Parts { get; set; } = new List<PartModelDto>();
@@ -26,6 +28,7 @@ public class ModelCreateDto
 {
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public int? CustomerId { get; set; }
     public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
 }
 
@@ -33,6 +36,7 @@ public class ModelUpdateDto
 {
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public int? CustomerId { get; set; }
     public List<ModelPartRequestDto> Parts { get; set; } = new List<ModelPartRequestDto>();
 }
 

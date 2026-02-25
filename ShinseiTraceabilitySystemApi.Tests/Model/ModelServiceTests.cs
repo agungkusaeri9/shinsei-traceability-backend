@@ -117,15 +117,15 @@ public class ModelServiceTests
         var modelRepositoryMock = new Mock<IModelRepository>(MockBehavior.Strict);
         var sut = CreateSut(modelRepositoryMock);
 
-        var dto = new ModelCreateDto { Name = "NewModel", Description = "Desc" };
-        var createdEntity = new Model { Id = 100, Name = "NewModel", Description = "Desc" };
+        var dto = new ModelCreateDto { Name = "NewModel", Description = "Desc", CustomerId = 1 };
+        var createdEntity = new Model { Id = 100, Name = "NewModel", Description = "Desc", CustomerId = 1 };
 
         modelRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((Model?)null);
 
         modelRepositoryMock
-            .Setup(r => r.AddAsync(It.Is<Model>(m => m.Name == "NewModel")))
+            .Setup(r => r.AddAsync(It.Is<Model>(m => m.Name == "NewModel" && m.CustomerId == 1)))
             .ReturnsAsync(createdEntity);
 
         var result = await sut.CreateAsync(dto);
@@ -133,6 +133,7 @@ public class ModelServiceTests
         Assert.NotNull(result);
         Assert.Equal(100, result.Id);
         Assert.Equal("NewModel", result.Name);
+        Assert.Equal(1, result.CustomerId);
         modelRepositoryMock.VerifyAll();
     }
 
@@ -286,7 +287,7 @@ public class ModelServiceTests
             } 
         };
         modelRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "ModelParts.Part"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "ModelParts.Part,Customer"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(10);
@@ -320,14 +321,15 @@ public class ModelServiceTests
         var sut = CreateSut(modelRepositoryMock);
 
         var id = 5;
-        var dto = new ModelUpdateDto { Name = "Updated", Description = "Desc" };
-        var existing = new Model { Id = 5, Name = "Old" };
-        var updated = new Model { Id = 5, Name = "Updated", Description = "Desc" };
+        var dto = new ModelUpdateDto { Name = "Updated", Description = "Desc", CustomerId = 2 };
+        var existing = new Model { Id = 5, Name = "Old", CustomerId = 1 };
+        var updated = new Model { Id = 5, Name = "Updated", Description = "Desc", CustomerId = 2 };
         var reFetchedEntity = new Model
         {
             Id = 5,
             Name = "Updated",
             Description = "Desc",
+            CustomerId = 2,
             ModelParts = new List<ModelPart>()
         };
 
@@ -344,7 +346,7 @@ public class ModelServiceTests
             .ReturnsAsync(updated);
 
         modelRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "ModelParts.Part"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Model, bool>>>(), "ModelParts.Part,Customer"))
             .ReturnsAsync(reFetchedEntity);
 
         var result = await sut.UpdateAsync(id, dto);
@@ -352,6 +354,7 @@ public class ModelServiceTests
         Assert.NotNull(result);
         Assert.Equal("Updated", result.Name);
         Assert.Equal("Desc", result.Description);
+        Assert.Equal(2, result.CustomerId);
         modelRepositoryMock.VerifyAll();
     }
 

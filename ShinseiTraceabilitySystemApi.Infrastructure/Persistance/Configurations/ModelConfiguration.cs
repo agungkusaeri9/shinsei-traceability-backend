@@ -8,6 +8,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
     {
         public void Configure(EntityTypeBuilder<Model> builder)
         {
+            // Relationship: Model -> Customer (Many-to-One)
+            builder
+                .HasOne(m => m.Customer)
+                .WithMany() // Assuming Customer does not need a Models collection navigation property for now
+                .HasForeignKey(m => m.CustomerId)
+                .OnDelete(DeleteBehavior.SetNull); // Or Restrict, depending on requirement. SetNull allows keeping models if customer is deleted.
+
             // Relationship: Model -> ModelParts (One-to-Many)
             builder
                 .HasMany(m => m.ModelParts)
