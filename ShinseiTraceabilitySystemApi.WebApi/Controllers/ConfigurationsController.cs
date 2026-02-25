@@ -419,8 +419,9 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         [HttpGet("seed-products")]
         public async Task<IActionResult> SeedProducts()
         {
-            // 1. Ensure Customers are seeded
+            // 1. Ensure Customers and Parts are seeded
             await SeedCustomers();
+            await SeedParts();
 
             var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Product.txt");
             if (!System.IO.File.Exists(filePath))
@@ -464,7 +465,62 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             }
 
             await _context.SaveChangesAsync();
-            return Ok(new { Status = true, Message = $"Products seeded. Count: {seededCount}" });
+
+            // Seed ProductParts from D_Parts_List.txt
+            var partsListPath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "D_Parts_List.txt");
+            var productPartsSeededCount = 0;
+
+            if (System.IO.File.Exists(partsListPath))
+            {
+                var partLines = await System.IO.File.ReadAllLinesAsync(partsListPath);
+                
+                // Cache Products and Parts for performance
+                var productsCache = await _context.Products.ToDictionaryAsync(p => p.Code, p => p.Id);
+                var partsCache = await _context.Parts.ToDictionaryAsync(p => p.Code, p => p.Id);
+
+                // Check existing ProductParts to avoid duplicates (composite key check might be needed, or just simple check)
+                // For simplicity, we'll check in memory or DB. Since volume might be high, let's load existing into a HashSet
+                // Key: "ProductId-PartId"
+                var existingProductParts = await _context.ProductParts
+                    .Select(pp => new { pp.ProductId, pp.PartId })
+                    .ToListAsync();
+                var existingSet = new HashSet<string>(existingProductParts.Select(x => $"{x.ProductId}-{x.PartId}"));
+
+                foreach (var line in partLines.Skip(1))
+                {
+                    // Format: Product_Code,Process_No,Part_Code,Num,Com_No,Sub_Code,Set_No,Action_Day
+                    var csvParts = ParseCsvLine(line);
+                    if (csvParts.Count >= 4)
+                    {
+                        var productCode = csvParts[0];
+                        var partCode = csvParts[2];
+                        var numStr = csvParts[3];
+
+                        if (productsCache.TryGetValue(productCode, out var productId) && 
+                            partsCache.TryGetValue(partCode, out var partId))
+                        {
+                            if (!existingSet.Contains($"{productId}-{partId}"))
+                            {
+                                if (int.TryParse(numStr, out var quantity))
+                                {
+                                    _context.ProductParts.Add(new ProductPart
+                                    {
+                                        ProductId = productId,
+                                        PartId = partId,
+                                        Quantity = quantity,
+                                        JetNumber = 0 // Default value as not provided in mapping instructions
+                                    });
+                                    existingSet.Add($"{productId}-{partId}");
+                                    productPartsSeededCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new { Status = true, Message = $"Products seeded. Count: {seededCount}. ProductParts seeded: {productPartsSeededCount}" });
         }
 
 
