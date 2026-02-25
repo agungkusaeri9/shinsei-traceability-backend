@@ -25,7 +25,7 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Logger & Core Services
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
     .Enrich.FromLogContext()
     .WriteTo.Console()
     .WriteTo.Logger(l => l
