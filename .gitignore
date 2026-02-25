@@ -364,3 +364,4 @@ FodyWeavers.xsd
 
 # Local appsettings for WebApi (contains secrets, do not commit)
 ShinseiTraceabilitySystemApi.WebApi/appsettings.json
+data-txt/
