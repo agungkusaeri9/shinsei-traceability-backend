@@ -367,7 +367,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return trimmed;
         }
 
-        [HttpPost("seed-locations")]
+        [HttpGet("seed-locations")]
         public async Task<IActionResult> SeedLocations()
         {
             await SeedLocationsInternal();
@@ -523,6 +523,97 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return Ok(new { Status = true, Message = $"Products seeded. Count: {seededCount}. ProductParts seeded: {productPartsSeededCount}" });
         }
 
+
+        [HttpGet("seed-part-acceptances")]
+        public async Task<IActionResult> SeedPartAcceptances()
+        {
+            // 1. Ensure dependencies are seeded
+            await SeedParts();
+            await SeedMakers();
+            await SeedSuppliers();
+            await UserSeeder();
+
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "Stock_Part_Merge.txt");
+            if (!System.IO.File.Exists(filePath))
+            {
+                return NotFound(new { Status = false, Message = "File Stock_Part_Merge.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            // Cache dependencies for performance
+            var partsCache = await _context.Parts.ToDictionaryAsync(p => p.Code, p => p.Id);
+            var makersCache = await _context.Makers.ToDictionaryAsync(m => m.Code, m => m.Id);
+            var suppliersCache = await _context.Suppliers.ToDictionaryAsync(s => s.Code, s => s.Id);
+            var usersCache = await _context.Users.ToDictionaryAsync(u => u.Code, u => u.Id); // Assuming Operator_ID maps to User Code
+
+            // Check existing PartBatches to avoid duplicates
+            var existingStkNumbers = await _context.PartBatches
+                .Select(pb => pb.StkNumber)
+                .ToListAsync();
+            var existingSet = new HashSet<string>(existingStkNumbers);
+
+            foreach (var line in lines.Skip(1))
+            {
+                // Format: Stock_Parts_ID,Customer_CD,Product_Code,Part_Code,Num_In,Action_Day,Operator_ID,Maker_Code,Supplier_Code
+                var csvParts = ParseCsvLine(line);
+                if (csvParts.Count >= 9)
+                {
+                    var stkNumber = csvParts[0];
+                    // var customerCd = csvParts[1]; // Not used
+                    // var productCode = csvParts[2]; // Not used
+                    var partCode = csvParts[3];
+                    var numInStr = csvParts[4];
+                    var actionDayStr = csvParts[5];
+                    var operatorId = csvParts[6];
+                    var makerCode = csvParts[7];
+                    var supplierCode = csvParts[8];
+
+                    if (!existingSet.Contains(stkNumber))
+                    {
+                        if (partsCache.TryGetValue(partCode, out var partId) &&
+                            makersCache.TryGetValue(makerCode, out var makerId) &&
+                            suppliersCache.TryGetValue(supplierCode, out var supplierId) &&
+                            usersCache.TryGetValue(operatorId, out var workerId))
+                        {
+                            if (int.TryParse(numInStr, out var quantity) && 
+                                DateTime.TryParseExact(actionDayStr, "dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var receivedDate))
+                            {
+                                var partBatch = new PartBatch
+                                {
+                                    StkNumber = stkNumber,
+                                    Quantity = quantity,
+                                    Status = "Available", // Default status
+                                    ReceivedDate = receivedDate,
+                                    PartId = partId,
+                                    MakerId = makerId,
+                                    SupplierId = supplierId,
+                                    MoistureProof = false,
+                                    // ExpiredDate is not provided in file, leaving null
+                                };
+
+                                var partAcceptance = new PartAcceptance
+                                {
+                                    PartBatch = partBatch, // One-to-One relationship
+                                    ReceivedDate = receivedDate,
+                                    WorkerId = workerId
+                                };
+
+                                _context.PartBatches.Add(partBatch);
+                                _context.PartAcceptances.Add(partAcceptance);
+                                
+                                existingSet.Add(stkNumber);
+                                seededCount++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"PartAcceptances and PartBatches seeded. Count: {seededCount}" });
+        }
 
     }
 }
