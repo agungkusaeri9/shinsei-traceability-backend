@@ -9,6 +9,7 @@ public static class UserMapper
         {
             Id = user.Id,
             Name = user.Name,
+            Code = user.Code,
             Username = user.Username,
             Role = user.Role == null
                 ? null

@@ -28,6 +28,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter.Limit,
                 filter: x => string.IsNullOrEmpty(filter.Search) ||
                              x.Name.Contains(filter.Search) ||
+                             x.Code.Contains(filter.Search) ||
                              x.Username.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Role"
@@ -45,8 +46,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<UserSimpleDto> CreateAsync(UserCreateDto dto)
         {
             var userEntity = dto.Adapt<User>();
-            var check = await _userRepository.GetByAsync(x => x.Username == userEntity.Username);
-            if (check != null) throw new InvalidCastException("User already exists.");
+            var check = await _userRepository.GetByAsync(x => x.Username == userEntity.Username || x.Code == userEntity.Code);
+            if (check != null) throw new InvalidCastException("Username or Code already exists.");
             userEntity.Password = _passwordHasher.HashPassword(userEntity.Password);
             var savedEntity = await _userRepository.AddAsync(userEntity);
             var user = await _userRepository.GetByAsync(x => x.Id == savedEntity.Id, includeProperties: "Role");
@@ -54,6 +55,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var resultDto = new UserSimpleDto
             {
                 Name = user.Name,
+                Code = user.Code,
                 Username = user.Username,
                 Role = user.Role != null ? user.Role.Name : null
             };
@@ -68,6 +70,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var resultDto = new UserSimpleDto
             {
                 Name = result.Name,
+                Code = result.Code,
                 Username = result.Username,
                 Role = result.Role != null ? result.Role.Name : null,
             };
@@ -80,10 +83,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var existing = await _userRepository.GetByIdAsync(id);
             if (existing == null) throw new KeyNotFoundException("User not found.");
             var duplicate = await _userRepository.GetByAsync(x =>
-                x.Username == dto.Username &&
+                (x.Username == dto.Username || x.Code == dto.Code) &&
                 x.Id != id);
             if (duplicate != null)
-                throw new InvalidOperationException("User already exists.");
+                throw new InvalidOperationException("Username or Code already exists.");
 
             dto.Adapt(existing);
             existing.UpdatedAt = DateTime.UtcNow;
@@ -99,6 +102,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var resultDto = new UserSimpleDto
             {
                 Name = user.Name,
+                Code = user.Code,
                 Username = user.Username,
                 Role = user.Role != null ? user.Role.Name : null
             };

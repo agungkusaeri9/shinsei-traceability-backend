@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Dtos.Auth;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
@@ -63,6 +63,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 User = new UserSimpleDto
                 {
                     Name = user.Name,
+                    Code = user.Code,
                     Username = user.Username,
                     Role = user.Role!.Name
                 },

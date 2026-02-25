@@ -11,6 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public Role Role { get; set; } = new Role();
         public DateTime CreatedAt { get; set; }
@@ -19,6 +20,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class UserSimpleDto
     {
         public string Name { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string? Role { get; set; }
 
@@ -28,6 +30,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public RoleDto? Role { get; set; }
         // public bool IsPinned { get; set; } = false;
@@ -41,6 +44,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class UserCreateDto
     {
         public string Name { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
         public string PasswordConfirmation { get; set; } = string.Empty;
@@ -50,6 +54,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class UserUpdateDto
     {
         public string Name { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
         public string PasswordConfirmation { get; set; } = string.Empty;

@@ -12,6 +12,11 @@ public class UserCreateValidator : AbstractValidator<UserCreateDto>
             .MinimumLength(3).WithMessage("Nama minimal 3 karakter.")
             .MaximumLength(100).WithMessage("Nama maksimal 100 karakter.");
 
+        RuleFor(x => x.Code)
+            .NotEmpty().WithMessage("Code wajib diisi.")
+            .MinimumLength(3).WithMessage("Code minimal 3 karakter.")
+            .MaximumLength(30).WithMessage("Code maksimal 30 karakter.");
+
         RuleFor(x => x.Username)
             .NotEmpty().WithMessage("Username wajib diisi.")
             .MinimumLength(3).WithMessage("Username minimal 3 karakter.")
@@ -40,6 +45,11 @@ public class UserUpdateValidator : AbstractValidator<UserUpdateDto>
             .NotEmpty().WithMessage("Nama wajib diisi.")
             .MinimumLength(3).WithMessage("Nama minimal 3 karakter.")
             .MaximumLength(100).WithMessage("Nama maksimal 100 karakter.");
+
+        RuleFor(x => x.Code)
+            .NotEmpty().WithMessage("Code wajib diisi.")
+            .MinimumLength(3).WithMessage("Code minimal 3 karakter.")
+            .MaximumLength(30).WithMessage("Code maksimal 30 karakter.");
 
         RuleFor(x => x.Username)
             .NotEmpty().WithMessage("Username wajib diisi.")
