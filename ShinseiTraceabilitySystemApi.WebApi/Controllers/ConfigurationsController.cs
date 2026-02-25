@@ -259,6 +259,46 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return Ok(new { Status = true, Message = $"Customers seeded. Count: {seededCount}" });
         }
 
+        [HttpGet("seed-parts")]
+        public async Task<IActionResult> SeedParts()
+        {
+            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "..", "data-txt", "M_Parts.txt");
+            if (!System.IO.File.Exists(filePath))
+            {
+                return NotFound(new { Status = false, Message = "File M_Parts.txt not found." });
+            }
+
+            var lines = await System.IO.File.ReadAllLinesAsync(filePath);
+            var seededCount = 0;
+
+            foreach (var line in lines.Skip(1))
+            {
+                var parts = ParseCsvLine(line);
+                if (parts.Count >= 2)
+                {
+                    var code = parts[0];
+                    var name = parts[1];
+
+                    // // Truncate to MaxLength
+                    // if (code.Length > 30) code = code.Substring(0, 30);
+                    // if (name.Length > 50) name = name.Substring(0, 50);
+
+                    if (!await _context.Parts.AnyAsync(p => p.Code == code))
+                    {
+                        _context.Parts.Add(new Part
+                        {
+                            Code = code,
+                            Name = name
+                        });
+                        seededCount++;
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Status = true, Message = $"Parts seeded. Count: {seededCount}" });
+        }
+
         private (string Code, string Name, string Address, string Phone, string Fax)? ParseSeedLine(string line)
         {
             var parts = ParseCsvLine(line);
