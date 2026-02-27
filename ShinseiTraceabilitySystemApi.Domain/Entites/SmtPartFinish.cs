@@ -7,6 +7,10 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
     [Table("smt_part_finish")]
     public class SmtPartFinish : BaseEntity<int>
     {
+        /**
+        * format: {3 digit increment}{ddmmyyyy}
+        * example: 00127022026
+        */
         [Required]
         public string LotNumber {get; set;} = string.Empty;
 
@@ -16,4 +20,4 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public int Quantity {get; set;}
     }
-}
+}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
