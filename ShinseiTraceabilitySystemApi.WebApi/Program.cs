@@ -161,7 +161,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 // 9. Mapster Configurations
 LocationMappingConfig.Register();
-
+SmtPartFinishMappingConfig.Register();
 
 var app = builder.Build();
 

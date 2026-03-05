@@ -12,12 +12,21 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         * example: 00127022026
         */
         [Required]
-        public string LotNumber {get; set;} = string.Empty;
+        public int RunningNumber {get; set;}
+        
+        [Required]
+        public DateOnly LotDate {get; set;}
 
         [Required]
-        public string OrderNumber {get; set;} = string.Empty;
+        public int OrderId {get; set;}
 
         [Required]
         public int Quantity {get; set;}
+
+        [NotMapped]
+        public string LotNumber => $"{RunningNumber:D3}{LotDate:yyMMdd}";
+
+        [ForeignKey("OrderId")]
+        public Order? Order {get; set;}
     }
 }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
