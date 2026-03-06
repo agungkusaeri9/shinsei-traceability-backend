@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -104,7 +105,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<OrderDto> GetDetailAsync(string smtLotNumber)
         {
             var number = int.Parse(smtLotNumber[..3]);
-            var date = DateOnly.Parse(smtLotNumber[3..11]);
+            var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);;
 
             var smtPartFinish = await _smtPartFinishRepository.GetByAsync(
                 predicate: spf => spf.RunningNumber == number && spf.LotDate == date, 
