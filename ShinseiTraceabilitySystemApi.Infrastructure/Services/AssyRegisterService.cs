@@ -102,10 +102,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return exist.Adapt<AssyRegisterDto>();
         }
 
-        public async Task<OrderDto> GetDetailAsync(string smtLotNumber)
+        public async Task<AssyRegisterDetailDto> GetDetailAsync(string smtLotNumber)
         {
             var number = int.Parse(smtLotNumber[..3]);
-            var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);;
+            var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);
 
             var smtPartFinish = await _smtPartFinishRepository.GetByAsync(
                 predicate: spf => spf.RunningNumber == number && spf.LotDate == date, 
@@ -115,8 +115,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (smtPartFinish == null)
                 throw new KeyNotFoundException("Smt part finish not found");
 
-            var order = smtPartFinish.Order;
-            return order.Adapt<OrderDto>();
+            var order = smtPartFinish.Order ?? new Order ();
+            var productionNumber = $"PRD-{smtLotNumber}";
+
+            return new AssyRegisterDetailDto {
+                Order = order,
+                ProductionNumber = productionNumber
+            };
         }
 
         public async Task<PaginatedList<AssyRegisterDto>> GetPaginatedAsync(AssyRegisterFilter filter)

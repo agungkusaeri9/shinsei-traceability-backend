@@ -10,6 +10,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task DeleteAsync(int id);
         Task<AssyRegisterDto> GetByIdAsync(int id);
         Task<PaginatedList<AssyRegisterDto>> GetPaginatedAsync(AssyRegisterFilter filter);
-        Task<OrderDto> GetDetailAsync(string smtLotNumber);
+        Task<AssyRegisterDetailDto> GetDetailAsync(string smtLotNumber);
     }
 }

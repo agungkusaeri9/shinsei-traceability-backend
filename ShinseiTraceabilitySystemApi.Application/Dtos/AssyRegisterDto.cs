@@ -19,4 +19,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public int SmtFinishId { get; set; }
         public int AreaId { get; set; }
     }
+
+    public class AssyRegisterDetailDto
+    {
+        public Order Order {get; set;} = null!;
+        public string ProductionNumber {get; set;} = null!;
+    }
 }
