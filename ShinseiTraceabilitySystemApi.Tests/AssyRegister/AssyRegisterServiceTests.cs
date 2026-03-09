@@ -378,8 +378,9 @@ public class AssyRegisterServiceTests
         var result = await _sut.GetDetailAsync(smtLotNumber);
 
         Assert.NotNull(result);
-        Assert.Equal(10, result.Id);
-        Assert.Equal("ORD10", result.OrderNumber);
+        Assert.Equal("PRD-00127022026", result.ProductionNumber);
+        Assert.Equal(10, result.Order.Id);
+        Assert.Equal("ORD10", result.Order.OrderNumber);
 
         _smtPartFinishRepositoryMock.VerifyAll();
     }
