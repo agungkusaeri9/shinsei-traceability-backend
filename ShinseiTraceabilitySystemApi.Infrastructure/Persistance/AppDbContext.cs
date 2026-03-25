@@ -41,6 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<SmtPartRegister> SmtPartRegisters { get; set; }
         public DbSet<SmtPartFinish> SmtPartFinishes { get; set; }
         public DbSet<AssyRegister> AssyRegisters { get; set; }
+        public DbSet<AssyFinish> AssyFinishes {get; set;}
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
