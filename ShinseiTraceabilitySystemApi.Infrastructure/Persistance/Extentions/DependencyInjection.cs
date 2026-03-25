@@ -47,6 +47,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtPartRegisterService, SmtPartRegisterService>();
             services.AddScoped<ISmtFinishService, SmtFinishService>();
             services.AddScoped<IAssyRegisterService, AssyRegisterService>();
+            services.AddScoped<IAssyFinishService, AssyFinishService>();
 
 
 
@@ -78,6 +79,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtPartRegisterRepository, SmtPartRegisterRepository>();
             services.AddScoped<ISmtPartFinishRepository, SmtFinishRepository>();
             services.AddScoped<IAssyRegisterRepository, AssyRegisterRepository>();
+            services.AddScoped<IAssyFinishRepository, AssyFinishRepository>();
             
             return services;
         }
