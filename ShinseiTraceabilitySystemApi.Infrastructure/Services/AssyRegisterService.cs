@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Transactions;
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -65,29 +66,38 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<AssyRegisterDto> CreateAsync(AssyRegisterCreateDto dto)
         {
             await ValidateAssyRegister(dto);
+            using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
 
-            var entity = dto.Adapt<AssyRegister>();
-            var result = await _assyRegisterRepository.AddAsync(entity);
-
-            var order = await _orderRepository.GetByAsync(
-                predicate: o => o.Id == dto.OrderId,
-                includeProperties: "OrderItems"
-            );
-
-            if (order == null)
-                throw new KeyNotFoundException("Order not found");
-
-            foreach (var item in order.OrderItems)
+            try
             {
-                await _partHistoryRepository.AddAsync(
-                    new PartHistory {
-                        PartBatchId = item.PartBatchId,
-                        AreaId = dto.AreaId
-                    }
-                );
-            }
+                var entity = dto.Adapt<AssyRegister>();
+                var result = await _assyRegisterRepository.AddAsync(entity);
 
-            return result.Adapt<AssyRegisterDto>();
+                var order = await _orderRepository.GetByAsync(
+                    predicate: o => o.Id == dto.OrderId,
+                    includeProperties: "OrderItems"
+                );
+
+                if (order == null)
+                    throw new KeyNotFoundException("Order not found");
+
+                foreach (var item in order.OrderItems)
+                {
+                    await _partHistoryRepository.AddAsync(
+                        new PartHistory {
+                            PartBatchId = item.PartBatchId,
+                            AreaId = dto.AreaId
+                        }
+                    );
+                }
+
+                transaction.Complete();
+                return result.Adapt<AssyRegisterDto>();
+            }
+            catch
+            {
+                throw;
+            }
         }
 
         public async Task DeleteAsync(int id)
@@ -102,10 +112,23 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return exist.Adapt<AssyRegisterDto>();
         }
 
+        private (int number, DateOnly date) GetParsedLotNumber(string smtLotNumber)
+        {
+            try
+            {
+                var number = int.Parse(smtLotNumber[..3]);
+                var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);
+                return (number, date);
+            }
+            catch (System.Exception)
+            {
+                throw new ArgumentException("Invalid SMT lot number format");
+            }
+        }
+
         public async Task<AssyRegisterDetailDto> GetDetailAsync(string smtLotNumber)
         {
-            var number = int.Parse(smtLotNumber[..3]);
-            var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);
+            var (number, date) = GetParsedLotNumber(smtLotNumber);
 
             var smtPartFinish = await _smtPartFinishRepository.GetByAsync(
                 predicate: spf => spf.RunningNumber == number && spf.LotDate == date, 
