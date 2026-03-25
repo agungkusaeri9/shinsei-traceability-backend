@@ -86,12 +86,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (assyRegister == null)
                 throw new KeyNotFoundException("Assy register not found");
 
-            return new AssyFinishDetailDto
-            {
-                AssyRegisterId = assyRegister.Id,
-                Order = assyRegister.Order,
-                ProductionNumber = assyRegister.ProductionNumber
-            };
+            return assyRegister.Adapt<AssyFinishDetailDto>();
         }
 
         public async Task<PaginatedList<AssyFinishDto>> GetPaginatedAsync(AssyFinishFilter filter)

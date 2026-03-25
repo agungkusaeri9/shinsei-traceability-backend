@@ -3,6 +3,7 @@ using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
@@ -18,6 +19,8 @@ public class AssyFinishServiceTests
 
     public AssyFinishServiceTests()
     {
+        AssyFinishMappingConfig.Register();
+
         _assyFinishRepositoryMock = new Mock<IAssyFinishRepository>(MockBehavior.Strict);
         _assyRegisterRepositoryMock = new Mock<IAssyRegisterRepository>(MockBehavior.Strict);
         _partHistoryRepositoryMock = new Mock<IPartHistoryRepository>(MockBehavior.Strict);
@@ -283,3 +286,4 @@ public class AssyFinishServiceTests
         _assyFinishRepositoryMock.VerifyAll();
     }
 }
+
