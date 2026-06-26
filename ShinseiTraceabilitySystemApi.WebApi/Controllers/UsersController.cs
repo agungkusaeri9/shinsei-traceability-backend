@@ -8,7 +8,7 @@ using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers;
 
-[Authorize]
+// [Authorize]
 [Route("api/[controller]")]
 [ApiController]
 public class UsersController : ControllerBase

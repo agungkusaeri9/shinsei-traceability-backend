@@ -13,12 +13,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IJwtService _jwtService;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IAuthRepository _authRepo;
-        public AuthService(IUserRepository userRepo, IJwtService jwtService, IHttpContextAccessor httpContextAccessor, IAuthRepository authRepo)
+        private readonly ICurrentUserService _currentUserService;
+        public AuthService(IUserRepository userRepo, IJwtService jwtService, IHttpContextAccessor httpContextAccessor, IAuthRepository authRepo, ICurrentUserService currentUserService)
         {
             _userRepo = userRepo;
             _jwtService = jwtService;
             _httpContextAccessor = httpContextAccessor;
             _authRepo = authRepo;
+            _currentUserService = currentUserService;
         }
 
         public async Task<LoginResponseDto> LoginAsync(LoginRequestDto dto)
@@ -68,6 +70,35 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     Role = user.Role!.Name
                 },
                 AccessToken = accessToken
+            };
+        }
+
+        public async Task<UserPinSimpleDto> GetMeAsync()
+        {
+            var user = await _userRepo.GetByAsync(
+                x => x.Id == _currentUserService.UserId,
+                nameof(User.Role)
+            );
+
+            if (user == null)
+                throw new InvalidOperationException("User not found");
+
+            return new UserPinSimpleDto
+            {
+                Id = user.Id,
+                Name = user.Name,
+                Code = user.Code,
+                Username = user.Username,
+                Role = user.Role != null ? new RoleDto
+                {
+                    Id = user.Role.Id,
+                    Name = user.Role.Name,
+                    Description = user.Role.Description,
+                    CreatedAt = user.Role.CreatedAt,
+                    UpdatedAt = user.Role.UpdatedAt
+                } : null,
+                CreatedAt = user.CreatedAt,
+                UpdatedAt = user.UpdatedAt
             };
         }
 
