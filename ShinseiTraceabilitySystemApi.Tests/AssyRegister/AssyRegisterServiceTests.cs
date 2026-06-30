@@ -38,17 +38,29 @@ public class AssyRegisterServiceTests
         );
     }
 
+    private static AssyRegisterCreateDto BuildCreateDto(
+        int orderId = 1,
+        int workerId = 10,
+        int lineId = 20,
+        int smtFinishId = 30,
+        int areaId = 5,
+        string productionNumber = "PRD-00127022026")
+    {
+        return new AssyRegisterCreateDto
+        {
+            OrderId = orderId,
+            WorkerId = workerId,
+            LineId = lineId,
+            SmtFinishId = smtFinishId,
+            AreaId = areaId,
+            ProductionNumber = productionNumber
+        };
+    }
+
     [Fact]
     public async Task CreateAsync_WhenValidationPasses_CreatesRegisterAndPartHistoriesAndReturnsDto()
     {
-        var dto = new AssyRegisterCreateDto
-        {
-            OrderId = 1,
-            WorkerId = 10,
-            LineId = 20,
-            SmtFinishId = 30,
-            AreaId = 5
-        };
+        var dto = BuildCreateDto();
 
         var savedAssy = new AssyRegister
         {
@@ -127,14 +139,7 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task CreateAsync_WhenOrderCheckFails_ThrowsKeyNotFoundException()
     {
-        var dto = new AssyRegisterCreateDto
-        {
-            OrderId = 1,
-            WorkerId = 10,
-            LineId = 20,
-            SmtFinishId = 30,
-            AreaId = 5
-        };
+        var dto = BuildCreateDto();
 
         _assyRegisterRepositoryMock
             .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>()))
@@ -149,14 +154,7 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task CreateAsync_WhenSmtPartFinishNotFound_ThrowsKeyNotFoundException()
     {
-        var dto = new AssyRegisterCreateDto
-        {
-            OrderId = 1,
-            WorkerId = 10,
-            LineId = 20,
-            SmtFinishId = 999,
-            AreaId = 5
-        };
+        var dto = BuildCreateDto(smtFinishId: 999);
 
         _assyRegisterRepositoryMock
             .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>()))
@@ -175,14 +173,7 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task CreateAsync_WhenWorkerNotFound_ThrowsKeyNotFoundException()
     {
-        var dto = new AssyRegisterCreateDto
-        {
-            OrderId = 1,
-            WorkerId = 999,
-            LineId = 20,
-            SmtFinishId = 30,
-            AreaId = 5
-        };
+        var dto = BuildCreateDto(workerId: 999);
 
         _assyRegisterRepositoryMock
             .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>()))
@@ -207,14 +198,7 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task CreateAsync_WhenLineNotFound_ThrowsKeyNotFoundException()
     {
-        var dto = new AssyRegisterCreateDto
-        {
-            OrderId = 1,
-            WorkerId = 10,
-            LineId = 999,
-            SmtFinishId = 30,
-            AreaId = 5
-        };
+        var dto = BuildCreateDto(lineId: 999);
 
         _assyRegisterRepositoryMock
             .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>()))
@@ -236,6 +220,71 @@ public class AssyRegisterServiceTests
         Assert.Equal("Line not found", ex.Message);
 
         _lineRepositoryMock.VerifyAll();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenPartHistoryInsertFails_ThrowsAndStopsFurtherPartHistoryWrites()
+    {
+        var dto = BuildCreateDto();
+        var savedAssy = new AssyRegister
+        {
+            Id = 7,
+            OrderId = dto.OrderId,
+            WorkerId = dto.WorkerId,
+            LineId = dto.LineId,
+            SmtFinishId = dto.SmtFinishId,
+            ProductionNumber = dto.ProductionNumber,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        var orderWithItems = new Order
+        {
+            Id = dto.OrderId,
+            OrderItems = new List<OrderItem>
+            {
+                new() { Id = 1, PartBatchId = 100 },
+                new() { Id = 2, PartBatchId = 101 }
+            }
+        };
+
+        _assyRegisterRepositoryMock
+            .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>()))
+            .ReturnsAsync(true);
+        _smtPartFinishRepositoryMock
+            .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<SmtPartFinish, bool>>>()))
+            .ReturnsAsync(true);
+        _orderRepositoryMock
+            .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>()))
+            .ReturnsAsync(true);
+        _userRepositoryMock
+            .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<User, bool>>>()))
+            .ReturnsAsync(true);
+        _lineRepositoryMock
+            .Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Line, bool>>>()))
+            .ReturnsAsync(true);
+
+        _assyRegisterRepositoryMock
+            .Setup(r => r.AddAsync(It.IsAny<AssyRegister>()))
+            .ReturnsAsync(savedAssy);
+
+        _orderRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "OrderItems"))
+            .ReturnsAsync(orderWithItems);
+
+        _partHistoryRepositoryMock
+            .Setup(r => r.AddAsync(It.Is<PartHistory>(ph => ph.PartBatchId == 100 && ph.AreaId == dto.AreaId)))
+            .ThrowsAsync(new InvalidOperationException("insert failed"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateAsync(dto));
+        Assert.Equal("insert failed", ex.Message);
+
+        _partHistoryRepositoryMock.Verify(
+            r => r.AddAsync(It.Is<PartHistory>(ph => ph.PartBatchId == 100 && ph.AreaId == dto.AreaId)),
+            Times.Once);
+        _partHistoryRepositoryMock.Verify(
+            r => r.AddAsync(It.Is<PartHistory>(ph => ph.PartBatchId == 101 && ph.AreaId == dto.AreaId)),
+            Times.Never);
     }
 
     [Fact]
