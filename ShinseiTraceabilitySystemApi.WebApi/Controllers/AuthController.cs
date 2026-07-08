@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Dtos.Auth;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
@@ -22,6 +23,14 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         {
             var result = await _authService.LoginAsync(dto);
             return ResponseFormatter.Success(result, "Login successful");
+        }
+
+        [Authorize]
+        [HttpGet("me")]
+        public async Task<IActionResult> GetMe()
+        {
+            var result = await _authService.GetMeAsync();
+            return ResponseFormatter.Success(result, "User retrieved successfully");
         }
 
     }
