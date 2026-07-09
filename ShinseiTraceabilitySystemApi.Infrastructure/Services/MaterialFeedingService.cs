@@ -77,24 +77,26 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task<MaterialFeedingDto> CreateAsync(MaterialFeedingCreateDto dto)
     {
+        var partBatchIds = dto.MaterialFeedingItems
+             .Select(x => x.PartBatchId)
+             .ToList();
+
+        if (!partBatchIds.Any())
+            throw new InvalidOperationException("MaterialFeedingItems cannot be empty.");
+
+        if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
+            throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
+
+        if (!await _userRepository.ExistsAsync(x => x.Id == dto.WorkerId))
+            throw new KeyNotFoundException($"Worker (User) with ID {dto.WorkerId} not found.");
+
+        if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId))
+            throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
+
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
-            var partBatchIds = dto.MaterialFeedingItems
-                .Select(x => x.PartBatchId)
-                .ToList();
-
-            if (!partBatchIds.Any())
-                throw new InvalidOperationException("MaterialFeedingItems cannot be empty.");
-
-            if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
-                throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
-
-            if (!await _userRepository.ExistsAsync(x => x.Id == dto.WorkerId))
-                throw new KeyNotFoundException($"Worker (User) with ID {dto.WorkerId} not found.");
-
-            if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId))
-                throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
+         
 
             var orderItems = await _orderItemRepository.GetAllAsync(x => x.OrderId == dto.OrderId);
             var orderItemPartBatchIds = orderItems
