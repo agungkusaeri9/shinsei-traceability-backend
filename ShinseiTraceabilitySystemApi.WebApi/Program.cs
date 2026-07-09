@@ -170,11 +170,15 @@ var app = builder.Build();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 DebugHelper.Init(app.Services.GetRequiredService<ILoggerFactory>());
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+//if (app.Environment.IsDevelopment())
+//{
+//    app.UseSwagger();
+//    app.UseSwaggerUI();
+//}
+
+app.UseSwagger();
+app.UseSwaggerUI();
+
 
 app.UseStaticFiles();
 app.UseRouting(); // Tambahkan routing explisit sebelum CORS & Auth
