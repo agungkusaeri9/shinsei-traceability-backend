@@ -22,6 +22,9 @@ using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Host.UseWindowsService();
+
+
 // 1. Logger & Core Services
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
