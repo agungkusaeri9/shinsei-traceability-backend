@@ -3,18 +3,14 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
-using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Application.Mappers;
-using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Middlewares;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
-using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Text;
 
 using Serilog;
