@@ -44,5 +44,7 @@ public class PartBatch : BaseEntity<int>
 
     public bool MoistureProof { get; set; } = false;
 
+    public string? LotNumber { get; set; }
+
     public virtual PartAcceptance? PartAcceptance { get; set; }
 }

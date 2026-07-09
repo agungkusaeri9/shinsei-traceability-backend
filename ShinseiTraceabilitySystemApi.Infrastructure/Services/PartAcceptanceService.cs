@@ -8,6 +8,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using Microsoft.Extensions.Logging;
+using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -26,8 +27,11 @@ public class PartAcceptanceService : IPartAcceptanceService
     private readonly IUserRepository _workerRepository;
 
     private readonly ILogger<PartAcceptanceService> _logger;
+    private readonly ICurrentUserService _currentUserService;
+    private readonly IPartService _partService;
+    private readonly IPrinterService _printerService;
 
-    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, ILogger<PartAcceptanceService> logger)     
+    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService)     
     {
         _context = context;
         _partBatchRepository = partBatchRepository;
@@ -37,14 +41,27 @@ public class PartAcceptanceService : IPartAcceptanceService
         _supplierRepository = supplierRepository;
         _workerRepository = workerRepository;
         _logger = logger;
+        _currentUserService = currentUserService;
+        _partService = partService;
+        _printerService = printerService;
     }
 
     public async Task<PaginatedList<PartAcceptanceDto>> GetAllAsync(PartAcceptanceFilter filter)
     {
+        DateTime? startDate = filter.StartDate?.ToDateTime(TimeOnly.MinValue);
+        DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
+
         var data = await _partAcceptanceRepository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => string.IsNullOrEmpty(filter.Search),
+            filter: x =>
+                (string.IsNullOrWhiteSpace(filter.Search)
+                    || x.PartBatch.StkNumber.Contains(filter.Search)
+                    || x.PartBatch.Part.Code.Contains(filter.Search))
+                &&
+                (startDate == null || x.ReceivedDate >= startDate.Value)
+                &&
+                (endDate == null || x.ReceivedDate <= endDate.Value),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier"
         );
@@ -69,34 +86,48 @@ public class PartAcceptanceService : IPartAcceptanceService
     }
 
 
+    public async Task<PartAcceptanceDto> GetByStkNumberAsync(string stkNumber)
+    {
+        var entity = await _partAcceptanceRepository.GetByAsync(x => x.PartBatch.StkNumber == stkNumber, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier");
+        if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
+        return entity.Adapt<PartAcceptanceDto>();
+    }
+
+
     public async Task<PartAcceptanceDto> CreateAsync(PartAcceptanceCreateDto dto)
     {
+
+        int workerId = _currentUserService.UserId;
+        string newStkNumber = await _partService.GenerateSTKAsync(dto.PartNumber);
+
+        if (workerId < 1) throw new KeyNotFoundException($"Worker with ID {workerId} not found.");
+
+
+        var part = await _partRepository.GetByAsync(x => x.Code == dto.PartNumber);
+        if (part == null) throw new KeyNotFoundException($"Part with Number {dto.PartNumber} not found.");
+
+        var maker = await _makerRepository.GetByAsync(x => x.Id == dto.MakerId);
+        if (maker == null) throw new InvalidOperationException($"Maker with ID {dto.MakerId} not found.");
+
+        var supplier = await _supplierRepository.GetByAsync(x => x.Id == dto.SupplierId);
+        if (supplier == null) throw new InvalidOperationException($"Supplier with ID {dto.SupplierId} not found.");
+
+        var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == newStkNumber && x.Part.Code == dto.PartNumber);
+        if (partBatch != null) throw new InvalidOperationException($"PartBatch with STKNumber {newStkNumber} already exists.");
+
         using var transaction = await _context.Database.BeginTransactionAsync();
         try 
         {
-            var part = await _partRepository.GetByAsync(x => x.Id == dto.PartId);
-            if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
 
-            var maker = await _makerRepository.GetByAsync(x => x.Id == dto.MakerId);
-            if (maker == null) throw new InvalidOperationException($"Maker with ID {dto.MakerId} not found.");
 
-            var supplier = await _supplierRepository.GetByAsync(x => x.Id == dto.SupplierId);
-            if (supplier == null) throw new InvalidOperationException($"Supplier with ID {dto.SupplierId} not found.");
-
-            var worker = await _workerRepository.GetByAsync(x => x.Id == dto.WorkerId);
-            if (worker == null) throw new InvalidOperationException($"Worker with ID {dto.WorkerId} not found.");
-
-            var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == dto.STKNumber && x.PartId == dto.PartId);
-            if (partBatch != null) throw new InvalidOperationException($"PartBatch with STKNumber {dto.STKNumber} already exists.");
-
-            
             // Map explicitly to avoid null-to-default pitfalls and ensure all required FKs are set
             var entityPartBatch = new PartBatch
             {
-                PartId = dto.PartId!.Value,
+                PartId = part!.Id,
+                LotNumber = dto.LotNumber,
                 MakerId = dto.MakerId!.Value,
                 SupplierId = dto.SupplierId!.Value,
-                StkNumber = dto.STKNumber.Trim(),
+                StkNumber = newStkNumber,
                 Quantity = dto.Quantity,
                 ExpiredDate = dto.ExpiredDate,
                 ReceivedDate = DateTime.UtcNow,
@@ -108,10 +139,14 @@ public class PartAcceptanceService : IPartAcceptanceService
             var entityPartAcceptance = dto.Adapt<PartAcceptance>();
             entityPartAcceptance.PartBatchId = savedEntityPartBatch.Id;
             entityPartAcceptance.ReceivedDate = DateTime.UtcNow;
+            entityPartAcceptance.WorkerId = workerId;
             
             var savedEntityPartAcceptance = await _partAcceptanceRepository.AddAsync(entityPartAcceptance);
 
             await transaction.CommitAsync();
+
+            // print barcode new
+            await _printerService.PrintPartAcceptanceWh(newStkNumber);
 
             return savedEntityPartAcceptance.Adapt<PartAcceptanceDto>();
         }

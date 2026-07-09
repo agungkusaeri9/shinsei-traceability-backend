@@ -17,5 +17,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             await stream.WriteAsync(data);
             await stream.FlushAsync();
         }
+
+        public async Task PrintPartAcceptanceWh(string stkNumber, CancellationToken cancellationToken)
+        {
+            Console.WriteLine("Printing part acceptance processing...");
+            try
+            {
+                Console.WriteLine("Printing succes...");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Printing part acceptance failed.", ex.ToString());
+            }
+        }
     }
 }

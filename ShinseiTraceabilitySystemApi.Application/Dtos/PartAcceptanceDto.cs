@@ -15,7 +15,9 @@ public class PartAcceptanceDto
 public class PartAcceptanceCreateDto
 {
     [Required]
-    public int? PartId { get; set; }
+    public string PartNumber { get; set; } = string.Empty;
+
+    public string? LotNumber { get; set; }
 
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
@@ -27,11 +29,8 @@ public class PartAcceptanceCreateDto
     [Required]
     public int? SupplierId { get; set; }
 
-    [Required]
-    public int? WorkerId { get; set; }
-
-    [Required]
-    public string STKNumber { get; set; } = null!;
+    //[Required]
+    //public string STKNumber { get; set; } = null!;
     
     public DateTime? ExpiredDate { get; set; }
 }

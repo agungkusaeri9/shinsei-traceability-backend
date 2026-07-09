@@ -2,4 +2,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Filters;
 
 public class PartAcceptanceFilter : BaseFilter
 {
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
 }

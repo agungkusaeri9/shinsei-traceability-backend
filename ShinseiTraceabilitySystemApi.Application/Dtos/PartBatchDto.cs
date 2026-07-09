@@ -6,6 +6,7 @@ public class PartBatchDto
 {
     public int Id { get; set; }
     public string StkNumber { get; set; } = null!;
+    public string? LotNumber { get; set; }
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
     public bool MoistureProof { get; set; }

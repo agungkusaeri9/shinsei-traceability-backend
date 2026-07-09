@@ -78,6 +78,34 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("areas");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyFinish", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssyRegisterId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BoxCode")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssyRegisterId");
+
+                    b.ToTable("assy_finishes");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyRegister", b =>
                 {
                     b.Property<int>("Id")
@@ -568,6 +596,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime?>("ExpiredDate")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("LotNumber")
+                        .HasColumnType("longtext");
+
                     b.Property<int>("MakerId")
                         .HasColumnType("int");
 
@@ -1029,6 +1060,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("users");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyFinish", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.AssyRegister", "AssyRegister")
+                        .WithMany()
+                        .HasForeignKey("AssyRegisterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssyRegister");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyRegister", b =>

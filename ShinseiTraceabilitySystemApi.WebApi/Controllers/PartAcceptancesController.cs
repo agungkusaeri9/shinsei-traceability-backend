@@ -7,7 +7,7 @@ using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
 {
-    // [Authorize]
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class PartAcceptancesController : ControllerBase
@@ -36,6 +36,14 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         public async Task<IActionResult> GetByIdAsync(int id)
         {
             var result = await _partAcceptanceService.GetByIdAsync(id);
+            return ResponseFormatter.Success(result, "Part Acceptance retrieved successfully");
+        }
+
+
+        [HttpGet("get-by-stk/{stkNumber}")]
+        public async Task<IActionResult> GetByStkNumberAsync(string stkNumber)
+        {
+            var result = await _partAcceptanceService.GetByStkNumberAsync(stkNumber);
             return ResponseFormatter.Success(result, "Part Acceptance retrieved successfully");
         }
 
