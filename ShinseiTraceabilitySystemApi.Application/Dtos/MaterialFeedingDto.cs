@@ -15,7 +15,6 @@ public class MaterialFeedingCreateDto
 {
     public int OrderId { get; set; }
     public DateTime ProcessedDate { get; set; }
-    public int WorkerId { get; set; }
     public List<MaterialFeedingItemCreateDto> MaterialFeedingItems { get; set; } = new();
 }
 

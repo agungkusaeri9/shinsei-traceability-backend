@@ -18,6 +18,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     private readonly IOrderItemRepository _orderItemRepository;
     private readonly IUserRepository _userRepository;
     private readonly AppDbContext _dbContext;
+    private readonly ICurrentUserService _currentUserService;
 
     public MaterialFeedingService(
         IMaterialFeedingRepository repository,
@@ -25,7 +26,9 @@ public class MaterialFeedingService : IMaterialFeedingService
         IOrderRepository orderRepository,
         IOrderItemRepository orderItemRepository,
         IUserRepository userRepository,
-        AppDbContext dbContext)
+        AppDbContext dbContext,
+        ICurrentUserService currentUserService
+        )
     {
         _repository = repository;
         _partBatchRepository = partBatchRepository;
@@ -33,14 +36,20 @@ public class MaterialFeedingService : IMaterialFeedingService
         _orderItemRepository = orderItemRepository;
         _userRepository = userRepository;
         _dbContext = dbContext;
+        _currentUserService = currentUserService;
     }
 
     public async Task<PaginatedList<MaterialFeedingDto>> GetAllAsync(MaterialFeedingFilter filter)
     {
+        DateTime? startDate = filter.StartDate?.ToDateTime(TimeOnly.MinValue);
+        DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
+
         var data = await _repository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x =>
+            filter: x => (startDate == null || x.ProcessedDate >= startDate.Value)
+                &&
+                (endDate == null || x.ProcessedDate <= endDate.Value) &&
                 (!filter.PartBatchId.HasValue ||
                  x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
@@ -54,12 +63,17 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task<List<MaterialFeedingDto>> GetAllWithoutPagination(MaterialFeedingFilter filter)
     {
+        DateTime? startDate = filter.StartDate?.ToDateTime(TimeOnly.MinValue);
+        DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
+
         var data = await _repository.GetAllAsync(
-            filter: x =>
+            filter: x => (startDate == null || x.ProcessedDate >= startDate.Value)
+                &&
+                (endDate == null || x.ProcessedDate <= endDate.Value) &&
                 (!filter.PartBatchId.HasValue ||
                  x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
+                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId) ,
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
         );
@@ -81,14 +95,13 @@ public class MaterialFeedingService : IMaterialFeedingService
              .Select(x => x.PartBatchId)
              .ToList();
 
+        int workerId = _currentUserService.UserId;
+
         if (!partBatchIds.Any())
             throw new InvalidOperationException("MaterialFeedingItems cannot be empty.");
 
         if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
             throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
-
-        if (!await _userRepository.ExistsAsync(x => x.Id == dto.WorkerId))
-            throw new KeyNotFoundException($"Worker (User) with ID {dto.WorkerId} not found.");
 
         if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId))
             throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
@@ -96,8 +109,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
-         
-
+        
             var orderItems = await _orderItemRepository.GetAllAsync(x => x.OrderId == dto.OrderId);
             var orderItemPartBatchIds = orderItems
                 .Select(x => x.PartBatchId)
@@ -124,6 +136,7 @@ public class MaterialFeedingService : IMaterialFeedingService
             }
 
             var entity = dto.Adapt<MaterialFeeding>();
+            entity.WorkerId = workerId;
             var saved = await _repository.AddAsync(entity);
 
             foreach (var partBatch in lockedBatches)
