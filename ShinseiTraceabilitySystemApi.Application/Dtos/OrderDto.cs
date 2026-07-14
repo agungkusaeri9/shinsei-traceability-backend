@@ -98,3 +98,20 @@ public class OrderUpdateByProductDto: OrderCreateDto
     [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
     public int? LotQuantity { get; set; }
 }
+
+public class OrderDtoForSmt
+{
+    public int Id { get; set; }
+    public string PONumber { get; set; } = null!;
+    public CustomerDto? Customer { get; set; }
+    public PCBModelDto? PCBModel { get; set; }
+    public char PCBModelFace { get; set; }
+    public string OrderNumber { get; set; } = null!;
+    public string? LotNumber { get; set; }
+    public int LotQuantity { get; set; }
+    public ProductDto? Product { get; set; }
+    public DateTime Date { get; set; }
+    public LineDto? Line { get; set; }
+    public MachineDto? Machine { get; set; }
+    public string OrderType { get; set; } = null!;
+}

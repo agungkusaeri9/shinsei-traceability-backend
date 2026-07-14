@@ -3,11 +3,11 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class SmtPartFinishDto 
     {
         public int Id {get; set;}
-        public string OrderNumber {get; set;} = string.Empty;
         public string LotNumber {get; set;} = string.Empty;
         public int Quantity {get; set;}
         public DateTime CreatedAt {get; set;}
         public DateTime UpdatedAt {get; set;}
+        public List<OrderDtoForSmt> Orders {get; set;} = [];
     }
 
     public class SmtPartFinishCreateDto
