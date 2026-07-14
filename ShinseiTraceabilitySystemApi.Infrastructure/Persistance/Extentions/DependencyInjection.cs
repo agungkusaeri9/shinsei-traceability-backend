@@ -3,6 +3,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
 using System.Reflection;
 // using System... (using tidak perlu diubah)
 
@@ -79,6 +80,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IPartHistoryRepository, PartHistoryRepository>();
             services.AddScoped<ISmtPartRegisterRepository, SmtPartRegisterRepository>();
             services.AddScoped<ISmtPartFinishRepository, SmtFinishRepository>();
+            services.AddScoped<IGenericRepository<OrderAndSmtLot>, GenericRepository<OrderAndSmtLot>>();
             services.AddScoped<IAssyRegisterRepository, AssyRegisterRepository>();
             services.AddScoped<IAssyFinishRepository, AssyFinishRepository>();
             

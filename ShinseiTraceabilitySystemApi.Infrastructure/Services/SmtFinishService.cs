@@ -12,29 +12,32 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     {
         private readonly ISmtPartFinishRepository _smtPartFinishRepository;
         private readonly IOrderRepository _orderRepository;
+        private readonly IGenericRepository<OrderAndSmtLot> _orderAndSmtLotRepository;
 
         public SmtFinishService(
             ISmtPartFinishRepository smtPartFinishRepository,
-            IOrderRepository orderRepository
+            IOrderRepository orderRepository,
+            IGenericRepository<OrderAndSmtLot> orderAndSmtLotRepository
         )
         {
             _smtPartFinishRepository = smtPartFinishRepository;
             _orderRepository = orderRepository;
+            _orderAndSmtLotRepository = orderAndSmtLotRepository;
         }
 
-        private async Task<(int sequence, DateOnly date)> GenerateLotNumber() 
+        private async Task<(int sequence, DateTime date)> GenerateLotNumber() 
         {
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var now = DateTime.Now;
 
             var lastData = await _smtPartFinishRepository
                 .GetLastAsync();
 
-            if (lastData == null || lastData.LotDate != today)
-                return (1, today);
+            if (lastData == null || lastData.LotDate.Date != now.Date)
+                return (1, now);
 
             var nextNumber = lastData.RunningNumber + 1;
 
-            return (nextNumber, today);
+            return (nextNumber, now);
         }
 
         public async Task<SmtPartFinishDto> CreateAsync(SmtPartFinishCreateDto dto)
@@ -47,7 +50,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             
             var smtPartFinish = new SmtPartFinish
             {
-                OrderId = order.Id,
                 Quantity = dto.Quantity,
                 RunningNumber = sequence,
                 LotDate = date
@@ -55,9 +57,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var result = await _smtPartFinishRepository.AddAsync(smtPartFinish);
 
+            await _orderAndSmtLotRepository.AddAsync(new OrderAndSmtLot
+            {
+                OrderId = order.Id,
+                SmtPartFinishId = result.Id
+            });
+
             //TODO: call print service
 
-            return result.Adapt<SmtPartFinishDto>();
+            // Re-fetch with includes for mapping
+            var fullEntity = await _smtPartFinishRepository.GetByAsync(
+                spf => spf.Id == result.Id,
+                "OrderAndSmtLots,OrderAndSmtLots.Order");
+
+            return fullEntity.Adapt<SmtPartFinishDto>();
         }
 
         public async Task DeleteAsync(int id)
@@ -71,7 +84,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<SmtPartFinishDto> GetByIdAsync(int id)
         {
-            var exist = await _smtPartFinishRepository.GetByIdAsync(id);
+            var exist = await _smtPartFinishRepository.GetByAsync(
+                spf => spf.Id == id,
+                "OrderAndSmtLots,OrderAndSmtLots.Order");
             if (exist == null)
                 throw new KeyNotFoundException("Part finish not found");
 
@@ -84,7 +99,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 page: filter.Page,
                 limit: filter.Limit,
                 filter: null,
-                orderBy: spr => spr.OrderBy(spr => spr.Id)
+                orderBy: spr => spr.OrderBy(spr => spr.Id),
+                includeProperties: "OrderAndSmtLots,OrderAndSmtLots.Order"
             );
 
             var dtoList = result.Items.Adapt<List<SmtPartFinishDto>>();

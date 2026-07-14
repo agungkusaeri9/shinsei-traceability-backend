@@ -182,7 +182,7 @@ public class AssyFinishServiceTests
     [Fact]
     public async Task GetDetailAsync_WhenAssyRegisterExists_ReturnsMappedDetailDto()
     {
-        const string smtLotNumber = "00127022026";
+        const string smtLotNumber = "001.27022026.120000";
         var order = new Order
         {
             Id = 12,
@@ -203,8 +203,7 @@ public class AssyFinishServiceTests
             {
                 Id = 9,
                 RunningNumber = 1,
-                LotDate = new DateOnly(2026, 2, 27),
-                OrderId = order.Id
+                LotDate = new DateTime(2026, 2, 27, 12, 0, 0)
             },
             ProductionNumber = "PRD-001"
         };
@@ -228,7 +227,7 @@ public class AssyFinishServiceTests
     [Fact]
     public async Task GetDetailAsync_WhenAssyRegisterNotFound_ThrowsKeyNotFoundException()
     {
-        const string smtLotNumber = "99928022026";
+        const string smtLotNumber = "999.28022026.120000";
 
         _assyRegisterRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>(), "Order"))

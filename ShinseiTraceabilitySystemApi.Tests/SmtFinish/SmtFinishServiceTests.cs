@@ -14,6 +14,7 @@ public class SmtFinishServiceTests
 {
     private readonly Mock<ISmtPartFinishRepository> _smtPartFinishRepositoryMock;
     private readonly Mock<IOrderRepository> _orderRepositoryMock;
+    private readonly Mock<IGenericRepository<OrderAndSmtLot>> _orderAndSmtLotRepositoryMock;
     private readonly SmtFinishService _sut;
 
     static SmtFinishServiceTests()
@@ -25,10 +26,12 @@ public class SmtFinishServiceTests
     {
         _smtPartFinishRepositoryMock = new Mock<ISmtPartFinishRepository>(MockBehavior.Strict);
         _orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
+        _orderAndSmtLotRepositoryMock = new Mock<IGenericRepository<OrderAndSmtLot>>(MockBehavior.Strict);
 
         _sut = new SmtFinishService(
             _smtPartFinishRepositoryMock.Object,
-            _orderRepositoryMock.Object
+            _orderRepositoryMock.Object,
+            _orderAndSmtLotRepositoryMock.Object
         );
     }
 
@@ -47,7 +50,7 @@ public class SmtFinishServiceTests
             OrderNumber = "ORD001"
         };
 
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = DateTime.Now;
 
         _orderRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), ""))
@@ -60,21 +63,46 @@ public class SmtFinishServiceTests
         var savedEntity = new SmtPartFinish
         {
             Id = 5,
-            OrderId = order.Id,
-            Order = order,
             Quantity = dto.Quantity,
             RunningNumber = 1,
             LotDate = today,
             CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = DateTime.UtcNow,
+            OrderAndSmtLots = new List<OrderAndSmtLot>
+            {
+                new()
+                {
+                    OrderId = order.Id,
+                    SmtPartFinishId = 5,
+                    Order = order
+                }
+            }
         };
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.AddAsync(It.Is<SmtPartFinish>(x =>
-                x.OrderId == order.Id &&
                 x.Quantity == dto.Quantity &&
                 x.RunningNumber == 1 &&
-                x.LotDate == today)))
+                x.LotDate.Date == today.Date)))
+            .ReturnsAsync(savedEntity);
+
+        var joinEntity = new OrderAndSmtLot
+        {
+            Id = 1,
+            OrderId = order.Id,
+            SmtPartFinishId = savedEntity.Id
+        };
+
+        _orderAndSmtLotRepositoryMock
+            .Setup(r => r.AddAsync(It.Is<OrderAndSmtLot>(x =>
+                x.OrderId == order.Id &&
+                x.SmtPartFinishId == savedEntity.Id)))
+            .ReturnsAsync(joinEntity);
+
+        _smtPartFinishRepositoryMock
+            .Setup(r => r.GetByAsync(
+                It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync(savedEntity);
 
         var result = await _sut.CreateAsync(dto);
@@ -82,11 +110,13 @@ public class SmtFinishServiceTests
         Assert.NotNull(result);
         Assert.Equal(5, result.Id);
         Assert.Equal(dto.Quantity, result.Quantity);
-        Assert.Equal("ORD001", result.OrderNumber);
         Assert.False(string.IsNullOrEmpty(result.LotNumber));
+        Assert.Single(result.Orders);
+        Assert.Equal("ORD001", result.Orders[0].OrderNumber);
 
         _orderRepositoryMock.VerifyAll();
         _smtPartFinishRepositoryMock.VerifyAll();
+        _orderAndSmtLotRepositoryMock.VerifyAll();
     }
 
     [Fact]
@@ -119,7 +149,7 @@ public class SmtFinishServiceTests
         };
 
         var order = new Order { Id = 2, OrderNumber = "ORD002" };
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = DateTime.Now;
         var lastFinish = new SmtPartFinish
         {
             Id = 10,
@@ -138,19 +168,45 @@ public class SmtFinishServiceTests
         var savedEntity = new SmtPartFinish
         {
             Id = 11,
-            OrderId = order.Id,
-            Order = order,
             Quantity = dto.Quantity,
             RunningNumber = 6,
             LotDate = today,
             CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = DateTime.UtcNow,
+            OrderAndSmtLots = new List<OrderAndSmtLot>
+            {
+                new()
+                {
+                    OrderId = order.Id,
+                    SmtPartFinishId = 11,
+                    Order = order
+                }
+            }
         };
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.AddAsync(It.Is<SmtPartFinish>(x =>
                 x.RunningNumber == 6 &&
-                x.LotDate == today)))
+                x.LotDate.Date == today.Date)))
+            .ReturnsAsync(savedEntity);
+
+        var joinEntity = new OrderAndSmtLot
+        {
+            Id = 2,
+            OrderId = order.Id,
+            SmtPartFinishId = savedEntity.Id
+        };
+
+        _orderAndSmtLotRepositoryMock
+            .Setup(r => r.AddAsync(It.Is<OrderAndSmtLot>(x =>
+                x.OrderId == order.Id &&
+                x.SmtPartFinishId == savedEntity.Id)))
+            .ReturnsAsync(joinEntity);
+
+        _smtPartFinishRepositoryMock
+            .Setup(r => r.GetByAsync(
+                It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync(savedEntity);
 
         var result = await _sut.CreateAsync(dto);
@@ -160,6 +216,7 @@ public class SmtFinishServiceTests
 
         _orderRepositoryMock.VerifyAll();
         _smtPartFinishRepositoryMock.VerifyAll();
+        _orderAndSmtLotRepositoryMock.VerifyAll();
     }
 
     [Fact]
@@ -168,17 +225,26 @@ public class SmtFinishServiceTests
         var entity = new SmtPartFinish
         {
             Id = 7,
-            OrderId = 1,
-            Order = new Order { OrderNumber = "ORD007" },
             Quantity = 50,
             RunningNumber = 1,
-            LotDate = DateOnly.FromDateTime(DateTime.Now),
+            LotDate = DateTime.Now,
             CreatedAt = DateTime.UtcNow.AddDays(-1),
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = DateTime.UtcNow,
+            OrderAndSmtLots = new List<OrderAndSmtLot>
+            {
+                new()
+                {
+                    OrderId = 1,
+                    SmtPartFinishId = 7,
+                    Order = new Order { OrderNumber = "ORD007" }
+                }
+            }
         };
 
         _smtPartFinishRepositoryMock
-            .Setup(r => r.GetByIdAsync(7))
+            .Setup(r => r.GetByAsync(
+                It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync(entity);
 
         var result = await _sut.GetByIdAsync(7);
@@ -186,7 +252,8 @@ public class SmtFinishServiceTests
         Assert.NotNull(result);
         Assert.Equal(7, result.Id);
         Assert.Equal(50, result.Quantity);
-        Assert.Equal("ORD007", result.OrderNumber);
+        Assert.Single(result.Orders);
+        Assert.Equal("ORD007", result.Orders[0].OrderNumber);
 
         _smtPartFinishRepositoryMock.VerifyAll();
     }
@@ -195,7 +262,9 @@ public class SmtFinishServiceTests
     public async Task GetByIdAsync_WhenNotFound_ThrowsKeyNotFoundException()
     {
         _smtPartFinishRepositoryMock
-            .Setup(r => r.GetByIdAsync(99))
+            .Setup(r => r.GetByAsync(
+                It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync((SmtPartFinish?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.GetByIdAsync(99));
@@ -249,20 +318,24 @@ public class SmtFinishServiceTests
             new()
             {
                 Id = 1,
-                OrderId = 1,
-                Order = new Order { OrderNumber = "O1" },
                 Quantity = 10,
                 RunningNumber = 1,
-                LotDate = DateOnly.FromDateTime(DateTime.Now)
+                LotDate = DateTime.Now,
+                OrderAndSmtLots = new List<OrderAndSmtLot>
+                {
+                    new() { OrderId = 1, SmtPartFinishId = 1, Order = new Order { OrderNumber = "O1" } }
+                }
             },
             new()
             {
                 Id = 2,
-                OrderId = 2,
-                Order = new Order { OrderNumber = "O2" },
                 Quantity = 20,
                 RunningNumber = 2,
-                LotDate = DateOnly.FromDateTime(DateTime.Now)
+                LotDate = DateTime.Now,
+                OrderAndSmtLots = new List<OrderAndSmtLot>
+                {
+                    new() { OrderId = 2, SmtPartFinishId = 2, Order = new Order { OrderNumber = "O2" } }
+                }
             }
         };
 
@@ -280,7 +353,7 @@ public class SmtFinishServiceTests
                 filter.Limit,
                 null,
                 It.IsAny<Func<IQueryable<SmtPartFinish>, IOrderedQueryable<SmtPartFinish>>>(),
-                ""))
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync(repoResult);
 
         var result = await _sut.GetPaginatedAsync(filter);
@@ -293,6 +366,8 @@ public class SmtFinishServiceTests
         Assert.Equal(2, result.Items.Count);
         Assert.Equal(1, result.Items[0].Id);
         Assert.Equal(10, result.Items[0].Quantity);
+        Assert.Single(result.Items[0].Orders);
+        Assert.Equal("O1", result.Items[0].Orders[0].OrderNumber);
 
         _smtPartFinishRepositoryMock.VerifyAll();
     }

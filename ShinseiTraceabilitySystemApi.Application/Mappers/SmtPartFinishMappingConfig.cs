@@ -11,14 +11,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Mappers
             TypeAdapterConfig<SmtPartFinish, SmtPartFinishDto>
                 .NewConfig()
                 .Map(dest => dest.LotNumber, 
-                    src => $"{src.RunningNumber:D3}{src.LotDate:ddMMyyyy}"
-                );
-
-            TypeAdapterConfig<SmtPartFinish, SmtPartFinishDto>
-                .NewConfig()
-                .Map(dest => dest.OrderNumber,
-                    src => src.Order!.OrderNumber
-                );
+                    src => $"{src.RunningNumber:D3}.{src.LotDate:ddMMyyyy}.{src.LotDate:HHmmss}"
+                )
+                .Map(dest => dest.Orders,
+                    src => src.OrderAndSmtLots.Select(o => o.Order).Adapt<List<OrderDtoForSmt>>());
         }
     }    
 }

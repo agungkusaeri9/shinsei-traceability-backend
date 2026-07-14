@@ -40,6 +40,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<PartHistory> PartHistories { get; set; }
         public DbSet<SmtPartRegister> SmtPartRegisters { get; set; }
         public DbSet<SmtPartFinish> SmtPartFinishes { get; set; }
+        public DbSet<OrderAndSmtLot> OrderAndSmtLots { get; set; }
         public DbSet<AssyRegister> AssyRegisters { get; set; }
         public DbSet<AssyFinish> AssyFinishes {get; set;}
 

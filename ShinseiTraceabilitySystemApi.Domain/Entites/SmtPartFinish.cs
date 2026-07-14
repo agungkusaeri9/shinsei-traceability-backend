@@ -8,25 +8,21 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
     public class SmtPartFinish : BaseEntity<int>
     {
         /**
-        * format: {3 digit increment}{ddmmyyyy}
-        * example: 00127022026
+        * format: {3digit.ddmmyyyy.hhmmss}
+        * example: 001.01022026.120412
         */
         [Required]
         public int RunningNumber {get; set;}
         
         [Required]
-        public DateOnly LotDate {get; set;}
-
-        [Required]
-        public int OrderId {get; set;}
+        public DateTime LotDate {get; set;} = DateTime.Now;
 
         [Required]
         public int Quantity {get; set;}
 
         [NotMapped]
-        public string LotNumber => $"{RunningNumber:D3}{LotDate:yyMMdd}";
+        public string LotNumber => $"{RunningNumber:D3}.{LotDate:ddMMyyyy}.{LotDate:HHmmss}";
 
-        [ForeignKey("OrderId")]
-        public Order? Order {get; set;}
+        public ICollection<OrderAndSmtLot> OrderAndSmtLots { get; set; } = new List<OrderAndSmtLot>();
     }
 }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
