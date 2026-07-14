@@ -1,4 +1,6 @@
-﻿namespace ShinseiTraceabilitySystemApi.Application.Dtos
+﻿using ShinseiTraceabilitySystemApi.Domain.Enums;
+
+namespace ShinseiTraceabilitySystemApi.Application.Dtos
 {
     public class PartHistoryDto
     {
@@ -13,6 +15,8 @@
     {
         public required string StkNumber { get; set; }
         public int AreaId { get; set; }
+        public PartBatchHistoryAction Action { get; set; } = PartBatchHistoryAction.Acceptance;
+        public string? Remark { get; set; }
     }
 
     public class PartHistoryUpdateDto

@@ -30,8 +30,9 @@ public class PartAcceptanceService : IPartAcceptanceService
     private readonly ICurrentUserService _currentUserService;
     private readonly IPartService _partService;
     private readonly IPrinterService _printerService;
+    private readonly IPartHistoryService _partHistoryService;
 
-    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService)     
+    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService, IPartHistoryService partHistoryService)     
     {
         _context = context;
         _partBatchRepository = partBatchRepository;
@@ -44,6 +45,7 @@ public class PartAcceptanceService : IPartAcceptanceService
         _currentUserService = currentUserService;
         _partService = partService;
         _printerService = printerService;
+        _partHistoryService = partHistoryService;
     }
 
     public async Task<PaginatedList<PartAcceptanceDto>> GetAllAsync(PartAcceptanceFilter filter)
@@ -147,6 +149,8 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             // print barcode new
             await _printerService.PrintPartAcceptanceWh(newStkNumber);
+
+            await _partHistoryService.CreateAcceptanceWarehouse(newStkNumber);
 
             return savedEntityPartAcceptance.Adapt<PartAcceptanceDto>();
         }

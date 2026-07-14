@@ -32,6 +32,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<Location> Locations { get; set; }
         public DbSet<MaterialFeeding> MaterialFeedings { get; set; }
         public DbSet<MaterialFeedingItem> MaterialFeedingItems { get; set; }
+        public DbSet<WhStockIn> WhStockIns { get; set; }
 
         public DbSet<STKNumberSequence> STKNumberSequences { get; set; }
 

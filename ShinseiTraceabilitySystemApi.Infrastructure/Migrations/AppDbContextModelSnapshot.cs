@@ -459,6 +459,35 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("orders");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderAndSmtLot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SmtPartFinishId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("SmtPartFinishId");
+
+                    b.ToTable("order_and_smt_lots");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderItem", b =>
                 {
                     b.Property<int>("Id")
@@ -654,6 +683,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
                     b.Property<int>("AreaId")
                         .HasColumnType("int");
 
@@ -663,6 +695,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PartBatchId1")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -671,6 +709,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("AreaId");
 
                     b.HasIndex("PartBatchId");
+
+                    b.HasIndex("PartBatchId1");
 
                     b.ToTable("part_histories");
                 });
@@ -865,11 +905,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateOnly>("LotDate")
-                        .HasColumnType("date");
-
-                    b.Property<int>("OrderId")
-                        .HasColumnType("int");
+                    b.Property<DateTime>("LotDate")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
@@ -881,8 +918,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("OrderId");
 
                     b.HasIndex("LotDate", "RunningNumber")
                         .IsUnique();
@@ -1062,6 +1097,34 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("users");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.WhStockIn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EvidencePhoto")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("PartBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartBatchId");
+
+                    b.ToTable("wh_stock_ins");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyFinish", b =>
                 {
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.AssyRegister", "AssyRegister")
@@ -1193,6 +1256,25 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderAndSmtLot", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Order", "Order")
+                        .WithMany("OrderAndSmtLots")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartFinish", "SmtPartFinish")
+                        .WithMany("OrderAndSmtLots")
+                        .HasForeignKey("SmtPartFinishId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("SmtPartFinish");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderItem", b =>
                 {
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Order", "Order")
@@ -1282,6 +1364,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", null)
+                        .WithMany("PartHistories")
+                        .HasForeignKey("PartBatchId1");
+
                     b.Navigation("Area");
 
                     b.Navigation("PartBatch");
@@ -1325,17 +1411,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartFinish", b =>
-                {
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Order", "Order")
-                        .WithMany()
-                        .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartRegister", b =>
@@ -1403,6 +1478,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.WhStockIn", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
+                        .WithMany()
+                        .HasForeignKey("PartBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PartBatch");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Location", b =>
                 {
                     b.Navigation("ChildLocations");
@@ -1419,6 +1505,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                 {
                     b.Navigation("MaterialFeedings");
 
+                    b.Navigation("OrderAndSmtLots");
+
                     b.Navigation("OrderItems");
                 });
 
@@ -1432,6 +1520,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", b =>
                 {
                     b.Navigation("PartAcceptance");
+
+                    b.Navigation("PartHistories");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Product", b =>
@@ -1447,6 +1537,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Role", b =>
                 {
                     b.Navigation("Users");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartFinish", b =>
+                {
+                    b.Navigation("OrderAndSmtLots");
                 });
 #pragma warning restore 612, 618
         }
