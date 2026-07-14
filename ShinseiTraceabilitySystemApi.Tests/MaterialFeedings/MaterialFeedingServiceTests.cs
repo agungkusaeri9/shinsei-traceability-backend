@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -20,7 +21,8 @@ public class MaterialFeedingServiceTests
         Mock<IOrderRepository>? orderRepo = null,
         Mock<IUserRepository>? userRepo = null,
         Mock<IOrderItemRepository>? orderItemRepo = null,
-        AppDbContext? dbContext = null)
+        AppDbContext? dbContext = null,
+        Mock<ICurrentUserService>? currentUserService = null)
     {
         if (dbContext == null)
         {
@@ -37,7 +39,8 @@ public class MaterialFeedingServiceTests
             orderRepo?.Object ?? new Mock<IOrderRepository>().Object,
             orderItemRepo?.Object ?? new Mock<IOrderItemRepository>().Object,
             userRepo?.Object ?? new Mock<IUserRepository>().Object,
-            dbContext
+            dbContext,
+            currentUserService?.Object ?? new Mock<ICurrentUserService>().Object
         );
     }
 
@@ -53,7 +56,6 @@ public class MaterialFeedingServiceTests
         var dto = new MaterialFeedingCreateDto
         {
             OrderId = 1,
-            WorkerId = 1,
             ProcessedDate = DateTime.Now,
             MaterialFeedingItems = new List<MaterialFeedingItemCreateDto>
             {
@@ -95,7 +97,7 @@ public class MaterialFeedingServiceTests
             {
                 Id = 1,
                 OrderId = dto.OrderId,
-                WorkerId = dto.WorkerId,
+                WorkerId = 1,
                 ProcessedDate = dto.ProcessedDate
             });
 
@@ -123,7 +125,6 @@ public class MaterialFeedingServiceTests
         var dto = new MaterialFeedingCreateDto
         {
             OrderId = 1,
-            WorkerId = 1,
             ProcessedDate = DateTime.Now,
             MaterialFeedingItems = new List<MaterialFeedingItemCreateDto>
             {
@@ -174,7 +175,6 @@ public class MaterialFeedingServiceTests
         var dto = new MaterialFeedingCreateDto
         {
             OrderId = 1,
-            WorkerId = 1,
             ProcessedDate = DateTime.Now,
             MaterialFeedingItems = new List<MaterialFeedingItemCreateDto>
             {
@@ -225,7 +225,6 @@ public class MaterialFeedingServiceTests
         var dto = new MaterialFeedingCreateDto
         {
             OrderId = 1,
-            WorkerId = 1,
             ProcessedDate = DateTime.Now,
             MaterialFeedingItems = new List<MaterialFeedingItemCreateDto>
             {

@@ -397,37 +397,44 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task GetDetailAsync_WhenSmtLotNumberValid_ReturnsOrderDto()
     {
-        var smtLotNumber = "00127022026"; // 001 + 27022026 (ddMMyyyy)
+        var smtLotNumber = "001.27022026.120000"; // 001 + 27022026.120000 (ddMMyyyy.HHmmss)
         var number = 1;
-        var date = new DateOnly(2026, 2, 27);
+        var date = new DateTime(2026, 2, 27, 12, 0, 0);
 
         var smtPartFinish = new SmtPartFinish
         {
             Id = 1,
             RunningNumber = number,
             LotDate = date,
-            OrderId = 10,
-            Order = new Order
+            OrderAndSmtLots = new List<OrderAndSmtLot>
             {
-                Id = 10,
-                OrderNumber = "ORD10",
-                PONumber = "PO1",
-                PCBModelFace = 'F',
-                OrderType = "Type1",
-                Date = DateTime.UtcNow
+                new()
+                {
+                    OrderId = 10,
+                    SmtPartFinishId = 1,
+                    Order = new Order
+                    {
+                        Id = 10,
+                        OrderNumber = "ORD10",
+                        PONumber = "PO1",
+                        PCBModelFace = 'F',
+                        OrderType = "Type1",
+                        Date = DateTime.UtcNow
+                    }
+                }
             }
         };
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "Order"))
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync(smtPartFinish);
 
         var result = await _sut.GetDetailAsync(smtLotNumber);
 
         Assert.NotNull(result);
-        Assert.Equal("PRD-00127022026", result.ProductionNumber);
+        Assert.Equal("PRD-001.27022026.120000", result.ProductionNumber);
         Assert.Equal(10, result.Order.Id);
         Assert.Equal("ORD10", result.Order.OrderNumber);
 
@@ -437,12 +444,12 @@ public class AssyRegisterServiceTests
     [Fact]
     public async Task GetDetailAsync_WhenSmtPartFinishNotFound_ThrowsKeyNotFoundException()
     {
-        var smtLotNumber = "99928022026";
+        var smtLotNumber = "999.28022026.120000";
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "Order"))
+                "OrderAndSmtLots,OrderAndSmtLots.Order"))
             .ReturnsAsync((SmtPartFinish?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.GetDetailAsync(smtLotNumber));
