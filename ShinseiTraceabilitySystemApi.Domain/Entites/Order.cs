@@ -51,4 +51,5 @@ public class Order : BaseEntity<int>
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     public ICollection<MaterialFeeding> MaterialFeedings { get; set; } = new List<MaterialFeeding>();
+    public ICollection<OrderAndSmtLot> OrderAndSmtLots { get; set; } = new List<OrderAndSmtLot>();
 }
