@@ -47,4 +47,6 @@ public class PartBatch : BaseEntity<int>
     public string? LotNumber { get; set; }
 
     public virtual PartAcceptance? PartAcceptance { get; set; }
+
+    public virtual ICollection<PartHistory> PartHistories { get; set; } = new List<PartHistory>();
 }

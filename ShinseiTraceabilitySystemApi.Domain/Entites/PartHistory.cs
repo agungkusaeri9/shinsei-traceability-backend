@@ -1,6 +1,7 @@
-﻿using ShinseiTraceabilitySystemApi.Domain.Common;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using ShinseiTraceabilitySystemApi.Domain.Common;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Domain.Entites
 {
@@ -13,10 +14,15 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public int AreaId { get; set; }
 
-        [ForeignKey("AreaId")]
+        [Required]
+        public PartBatchHistoryAction Action { get; set; }
+
+        public string? Remarks { get; set; }
+
+        [ForeignKey(nameof(AreaId))]
         public Area? Area { get; set; }
 
-        [ForeignKey("PartBatchId")]
+        [ForeignKey(nameof(PartBatchId))]
         public PartBatch? PartBatch { get; set; }
     }
 }

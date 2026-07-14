@@ -1,11 +1,13 @@
-﻿using Mapster;
+﻿using System.Linq.Expressions;
+using Mapster;
+using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
-using System.Linq.Expressions;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
@@ -13,14 +15,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     {
         private readonly IPartHistoryRepository _partHistoryRepository;
         private readonly IPartBatchRepository _partBatchRepository;
+        private readonly IAreaRepository _areaRepository;
 
         public PartHistoryService(
             IPartHistoryRepository partHistoryRepository,
-            IPartBatchRepository partBatchRepository
+            IPartBatchRepository partBatchRepository,
+            IAreaRepository areaRepository
         )
         {
             _partHistoryRepository = partHistoryRepository;
             _partBatchRepository = partBatchRepository;
+            _areaRepository = areaRepository;
         }
 
         private async Task<PartBatch> GetRequiredPartBatch(string stkNumber)
@@ -43,6 +48,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             {
                 PartBatchId = partBatch.Id,
                 AreaId = dto.AreaId,
+                Action = dto.Action,
+                Remarks = dto.Remark
             };
 
             var result = await _partHistoryRepository.AddAsync(entity);
@@ -118,6 +125,45 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var updated = await _partHistoryRepository.UpdateAsync(exist);
 
             return updated.Adapt<PartHistoryDto>();
+        }
+
+        public async Task CreateAcceptanceWarehouse(string stkNumber)
+        {
+            try
+            {
+                var wh = await _areaRepository.GetByAsync(x => x.Name == "Warehouse" || x.Name == "WAREHOUSE");
+                PartBatchHistoryAction action = PartBatchHistoryAction.Acceptance;
+                var dto = new PartHistoryCreateDto
+                {
+                    StkNumber = stkNumber,
+                    Action = action,
+                    AreaId = wh!.Id!
+                };
+                await CreatePartHistory(dto);
+            }catch(Exception ex)
+            {
+               
+            }
+        }
+
+        public async Task CreateStockInWarehouse(string stkNumber)
+        {
+            try
+            {
+                var wh = await _areaRepository.GetByAsync(x => x.Name == "Warehouse" || x.Name == "WAREHOUSE");
+                PartBatchHistoryAction action = PartBatchHistoryAction.StockIn;
+                var dto = new PartHistoryCreateDto
+                {
+                    StkNumber = stkNumber,
+                    Action = action,
+                    AreaId = wh!.Id!
+                };
+                await CreatePartHistory(dto);
+            }
+            catch (Exception ex)
+            {
+
+            }
         }
     }
 }

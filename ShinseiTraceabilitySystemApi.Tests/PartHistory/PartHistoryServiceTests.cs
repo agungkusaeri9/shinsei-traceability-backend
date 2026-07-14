@@ -23,7 +23,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartHistoryTests
 
             _service = new PartHistoryService(
                 _partHistoryRepositoryMock.Object,
-                _partBatchRepositoryMock.Object
+                _partBatchRepositoryMock.Object,
+                new Mock<IAreaRepository>().Object
             );
         }
 
