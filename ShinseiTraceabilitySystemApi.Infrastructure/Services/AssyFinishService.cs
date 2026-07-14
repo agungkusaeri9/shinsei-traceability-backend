@@ -76,10 +76,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<AssyFinishDetailDto> GetDetailAsync(string smtLotNumber)
         {
             var number = int.Parse(smtLotNumber[..3]);
-            var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);
+            var date = DateTime.ParseExact(smtLotNumber[4..19], "ddMMyyyy.HHmmss", CultureInfo.InvariantCulture);
 
             var assyRegister = await _assyRegisterRepository.GetByAsync(
-                predicate: ar => ar.SmtFinish.RunningNumber == number && ar.SmtFinish.LotDate == date,
+                predicate: ar => ar.SmtFinish.RunningNumber == number && ar.SmtFinish.LotDate.Date == date.Date,
                 includeProperties: "Order"
             );
 

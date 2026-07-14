@@ -112,12 +112,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return exist.Adapt<AssyRegisterDto>();
         }
 
-        private (int number, DateOnly date) GetParsedLotNumber(string smtLotNumber)
+        private (int number, DateTime date) GetParsedLotNumber(string smtLotNumber)
         {
             try
             {
                 var number = int.Parse(smtLotNumber[..3]);
-                var date = DateOnly.ParseExact(smtLotNumber[3..11], "ddMMyyyy", CultureInfo.InvariantCulture);
+                var date = DateTime.ParseExact(smtLotNumber[4..19], "ddMMyyyy.HHmmss", CultureInfo.InvariantCulture);
                 return (number, date);
             }
             catch (System.Exception)
@@ -131,14 +131,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var (number, date) = GetParsedLotNumber(smtLotNumber);
 
             var smtPartFinish = await _smtPartFinishRepository.GetByAsync(
-                predicate: spf => spf.RunningNumber == number && spf.LotDate == date, 
-                includeProperties: "Order"
+                predicate: spf => spf.RunningNumber == number && spf.LotDate.Date == date.Date, 
+                includeProperties: "OrderAndSmtLots,OrderAndSmtLots.Order"
             );
 
             if (smtPartFinish == null)
                 throw new KeyNotFoundException("Smt part finish not found");
 
-            var order = smtPartFinish.Order ?? new Order ();
+            var order = smtPartFinish.OrderAndSmtLots.FirstOrDefault()?.Order ?? new Order();
             var productionNumber = $"PRD-{smtLotNumber}";
 
             return new AssyRegisterDetailDto {
