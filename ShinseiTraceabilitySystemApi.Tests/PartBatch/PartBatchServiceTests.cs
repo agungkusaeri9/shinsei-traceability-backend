@@ -3,6 +3,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using Xunit;
 
 namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
@@ -14,19 +15,25 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
         private readonly Mock<IProductPartRepository> _mockProductPartRepo;
         private readonly Mock<IProductRepository> _mockProductRepo;
         private readonly PartBatchService _service;
-
+        private readonly Mock<IPartHistoryService> _mockHistoryService;
+        private readonly Mock<IAreaRepository> _mockAreaRepository;
+        
         public PartBatchServiceTests()
         {
             _mockRepo = new Mock<IPartBatchRepository>();
             _mockPartRepo = new Mock<IPartRepository>();
             _mockProductPartRepo = new Mock<IProductPartRepository>();
             _mockProductRepo = new Mock<IProductRepository>();
+            _mockHistoryService = new Mock<IPartHistoryService>();
+            _mockAreaRepository = new Mock<IAreaRepository>();
 
             _service = new PartBatchService(
                 _mockRepo.Object,
                 _mockPartRepo.Object,
                 _mockProductPartRepo.Object,
-                _mockProductRepo.Object
+                _mockProductRepo.Object,
+                _mockHistoryService.Object,
+                _mockAreaRepository.Object
             );
         }
 

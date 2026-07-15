@@ -131,7 +131,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             try
             {
-                var wh = await _areaRepository.GetByAsync(x => x.Name == "Warehouse" || x.Name == "WAREHOUSE");
+                var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
                 PartBatchHistoryAction action = PartBatchHistoryAction.Acceptance;
                 var dto = new PartHistoryCreateDto
                 {
@@ -150,7 +150,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             try
             {
-                var wh = await _areaRepository.GetByAsync(x => x.Name == "Warehouse" || x.Name == "WAREHOUSE");
+                var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
                 PartBatchHistoryAction action = PartBatchHistoryAction.StockIn;
                 var dto = new PartHistoryCreateDto
                 {
@@ -165,5 +165,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             }
         }
+        
+        
+        public async Task<PartHistoryDto> GetLatestByStkNumberAsync(string stkNumber)
+        {
+            var history = await _partHistoryRepository.GetLatestAsync(stkNumber);
+
+            if (history == null)
+                throw new KeyNotFoundException("Part history not found.");
+
+            return history.Adapt<PartHistoryDto>();
+        }
+
+       
     }
 }

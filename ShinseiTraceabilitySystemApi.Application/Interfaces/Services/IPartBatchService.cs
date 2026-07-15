@@ -15,4 +15,5 @@ public interface IPartBatchService
     Task<bool> DeleteAsync(int id);
     Task<List<SelectedPartBatchDto>> GetAllPartBatchesByProductLotQuantity(int ProductId, int Quantity);
     Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId);
+    Task<bool> IsWhAcceptanceByStkNumberAsync(string stkNumber);
 }

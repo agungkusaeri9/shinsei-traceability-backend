@@ -13,5 +13,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task Delete(int id);
         Task CreateAcceptanceWarehouse(string stkNumber);
         Task CreateStockInWarehouse(string stkNumber);
+        Task<PartHistoryDto> GetLatestByStkNumberAsync(string stkNumber);
     }
 }

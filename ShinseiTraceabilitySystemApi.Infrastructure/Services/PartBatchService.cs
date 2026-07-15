@@ -6,6 +6,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Common;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -16,15 +17,19 @@ public class PartBatchService : IPartBatchService
     private readonly IProductPartRepository _productPartRepository;
 
     private readonly IProductRepository _productRepository;
+    private readonly IPartHistoryService _historyService;
+    private readonly IAreaRepository _areaRepository;
 
 
 
-    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository)
+    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository, IPartHistoryService historyService, IAreaRepository areaRepository)
     {
         _repository = repository;
         _partRepository = partRepository;
         _productPartRepository = productPartRepository; 
         _productRepository = productRepository;
+        _historyService = historyService;
+        _areaRepository = areaRepository;
     }
 
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
@@ -217,5 +222,25 @@ public class PartBatchService : IPartBatchService
             MoistureProof = batch.MoistureProof,
             ReceivedDate = batch.ReceivedDate
         }).ToList();
+    }
+    
+    public async Task<bool> IsWhAcceptanceByStkNumberAsync(string stkNumber)
+    {
+        var latestHistory = await _historyService.GetLatestByStkNumberAsync(stkNumber);
+
+        var warehouse = await _areaRepository.GetByAsync(
+            x => x.Name.ToUpper() == "WAREHOUSE");
+
+        if (warehouse == null)
+            throw new KeyNotFoundException("Warehouse area not found.");
+
+        var isWhAcceptance =
+            latestHistory.AreaId == warehouse.Id &&
+            latestHistory.Action == PartBatchHistoryAction.Acceptance;
+
+        if (!isWhAcceptance)
+            throw new ArgumentException("The STK number is not in the Warehouse Acceptance area.");
+
+        return true;
     }
 }
