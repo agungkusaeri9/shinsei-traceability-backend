@@ -367,3 +367,6 @@ FodyWeavers.xsd
 ShinseiTraceabilitySystemApi.WebApi/appsettings.json
 
 CLAUDE.md
+
+ShinseiTraceabilitySystemApi.WebApi/wwwroot/
+.idea/
