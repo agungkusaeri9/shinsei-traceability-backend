@@ -1,4 +1,7 @@
+using ClosedXML.Excel;
+using DocumentFormat.OpenXml.InkML;
 using Mapster;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using ShinseiTraceabilitySystemApi.Application.Common;
@@ -7,7 +10,10 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
@@ -19,10 +25,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IOrderItemRepository _orderItemRepository;
 
         private readonly ILocationRepository _locationRepository;
-
+        private readonly ISupplierRepository _supplierRepository;
         private readonly ISTKNumberSequenceRepository _stkNumberSequenceRepository;
+        private readonly ICustomerService _customerService;
+        private readonly ISupplierService _supplierService;
 
-        
+
 
         public PartService(
             AppDbContext dbContext,
@@ -30,7 +38,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IProductPartRepository productPartRepository,
             IOrderItemRepository orderItemRepository,
             ILocationRepository locationRepository,
-            ISTKNumberSequenceRepository stkNumberSequenceRepository)
+            ISTKNumberSequenceRepository stkNumberSequenceRepository,
+            ISupplierRepository supplierRepository,
+            ICustomerService customerService,
+            ISupplierService supplierService
+            )
         {
             _dbContext = dbContext;
             _partRepository = partRepository;
@@ -38,6 +50,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _orderItemRepository = orderItemRepository;
             _locationRepository = locationRepository;
             _stkNumberSequenceRepository = stkNumberSequenceRepository;
+            _supplierRepository = supplierRepository;
+            _customerService = customerService;
+            _supplierService = supplierService;
         }
 
         public async Task<PaginatedList<PartDto>> GetAllAsync(PartFilter filter)
@@ -110,7 +125,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var seq = await _stkNumberSequenceRepository.GetOrInitSequenceAsync(today);
 
             seq.LastSequence++;
-            
+
             await _dbContext.SaveChangesAsync();
             await tx.CommitAsync();
 
@@ -157,12 +172,98 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             if (await _productPartRepository.ExistsAsync(x => x.PartId == id))
                 throw new InvalidOperationException("Part cannot be deleted because it is associated with one or more Products.");
-            
+
 
             await _partRepository.DeleteAsync(existing);
             return true;
         }
 
-        
+        public async Task ImportExcelAsync(IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("Excel file is required.");
+
+            using var stream = file.OpenReadStream();
+            using var workbook = new XLWorkbook(stream);
+
+            var worksheet = workbook.Worksheet(1);
+
+            var rows = worksheet.RowsUsed().Skip(1).ToList();
+            var totalRows = rows.Count;
+
+            var partDataList = new List<(string PartNumber, string PartName, string Description, string SupplierName, string CustomerName)>();
+
+            foreach (var row in rows)
+            {
+                var partNumber = row.Cell(2).GetString().Trim();
+                var partName = row.Cell(3).GetString().Trim();
+                var partDescription = row.Cell(4).GetString().Trim();
+                var customerName = row.Cell(5).GetString().Trim();
+                var supplierName = row.Cell(6).GetString().Trim();
+
+                if (string.IsNullOrWhiteSpace(partNumber))
+                    continue;
+
+                partDataList.Add((partNumber, partName, partDescription, customerName, supplierName));
+            }
+
+            var suppliers = partDataList.Select(x => x.SupplierName).Distinct().ToList();
+            var customers = partDataList.Select(x => x.CustomerName).Distinct().ToList();
+
+            var supplierDict = new Dictionary<string, int>();
+            foreach (var name in suppliers)
+            {
+                var supplier = await _supplierService.GetOrCreateAsync(name);
+                supplierDict[name] = supplier.Id;
+            }
+
+            var customerDict = new Dictionary<string, int>();
+            foreach (var name in customers)
+            {
+                var customer = await _customerService.GetOrCreateAsync(name);
+                customerDict[name] = customer.Id;
+            }
+
+            var partsToAdd = new List<Part>();
+            var partsToUpdate = new List<Part>();
+
+            foreach (var data in partDataList)
+            {
+                var existingPart = await _partRepository.GetByAsync(x =>
+                    x.Code == data.PartNumber &&
+                    x.Name == data.PartName);
+
+                if (existingPart == null)
+                {
+                    partsToAdd.Add(new Part
+                    {
+                        Code = data.PartNumber,
+                        Name = data.PartName,
+                        Desc = data.Description,
+                        SupplierId = supplierDict[data.SupplierName],
+                        CustomerId = customerDict[data.CustomerName]
+                    });
+                }
+                else if (!string.IsNullOrWhiteSpace(existingPart.Code) &&
+                         existingPart.Code.StartsWith("PAR", StringComparison.OrdinalIgnoreCase))
+                {
+                    existingPart.Code = data.PartNumber;
+                    partsToUpdate.Add(existingPart);
+                }
+            }
+
+            if (partsToAdd.Any())
+            {
+                await _partRepository.AddRangeAsync(partsToAdd);
+            }
+
+            if (partsToUpdate.Any())
+            {
+                foreach (var part in partsToUpdate)
+                {
+                    await _partRepository.UpdateAsync(part);
+                }
+            }
+        }
     }
 }

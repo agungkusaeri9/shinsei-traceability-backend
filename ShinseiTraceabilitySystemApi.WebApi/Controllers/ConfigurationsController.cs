@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -5,7 +6,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
-using System.Threading.Tasks;
+using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
 {
@@ -15,11 +16,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IPasswordHasherService _passwordHasher;
+        private readonly IPartService _partService;
 
-        public ConfigurationsController(AppDbContext context, IPasswordHasherService passwordHasher)
+        public ConfigurationsController(AppDbContext context, IPasswordHasherService passwordHasher, IPartService partService)
         {
             _context = context;
             _passwordHasher = passwordHasher;
+            _partService = partService;
         }
 
         [HttpGet("seed-role")]
@@ -615,5 +618,16 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return Ok(new { Status = true, Message = $"PartAcceptances and PartBatches seeded. Count: {seededCount}" });
         }
 
+        [HttpPost("import/part")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> Import(IFormFile file)
+        {
+            await _partService.ImportExcelAsync(file);
+
+            return Ok(new
+            {
+                message = "Import completed."
+            });
+        }
     }
 }

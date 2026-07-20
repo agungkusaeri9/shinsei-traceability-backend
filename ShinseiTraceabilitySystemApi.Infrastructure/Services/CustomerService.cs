@@ -6,6 +6,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -95,5 +96,33 @@ public class CustomerService : ICustomerService
         );
         var customerDtos = customers.Adapt<List<CustomerDto>>();
         return customerDtos;
+    }
+
+    public async Task<string> GenerateCodeAsync()
+    {
+        var lastCode = await _customerRepo.GetLastCodeAsync();
+
+        if (string.IsNullOrWhiteSpace(lastCode))
+            return "CUS0000001";
+
+        var number = int.Parse(lastCode["CUS".Length..]);
+
+        return $"CUS{number + 1:D7}";
+    }
+
+    public async Task<Customer> GetOrCreateAsync(string customerName)
+    {
+        var customer = await _customerRepo.GetByAsync(x => x.Name == customerName);
+
+        if (customer != null)
+            return customer;
+
+        customer = new Customer
+        {
+            Code = await GenerateCodeAsync(),
+            Name = customerName
+        };
+
+        return await _customerRepo.AddAsync(customer);
     }
 }

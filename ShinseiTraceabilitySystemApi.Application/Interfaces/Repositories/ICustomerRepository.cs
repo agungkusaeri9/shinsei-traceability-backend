@@ -4,5 +4,5 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 
 public interface ICustomerRepository : IGenericRepository<Customer>
 {
-
+    Task<string?> GetLastCodeAsync();
 }

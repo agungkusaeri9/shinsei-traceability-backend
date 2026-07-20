@@ -559,21 +559,34 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Desc")
+                        .HasColumnType("longtext");
+
                     b.Property<int?>("LocationId")
                         .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerId");
+
                     b.HasIndex("LocationId")
                         .IsUnique();
+
+                    b.HasIndex("SupplierId");
 
                     b.ToTable("parts");
                 });
@@ -1296,12 +1309,24 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
                 {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId");
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Location", "Location")
                         .WithOne("Part")
                         .HasForeignKey("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "LocationId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId");
+
+                    b.Navigation("Customer");
+
                     b.Navigation("Location");
+
+                    b.Navigation("Supplier");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartAcceptance", b =>
