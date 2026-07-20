@@ -8,16 +8,28 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 public class Part : BaseEntity<int>
 {
     [Required]
-    [MaxLength(50)]
+    [MaxLength(100)]
     public string Name { get; set; } = null!;
 
     [Required]
     [MaxLength(30)]
     public string Code { get; set; } = null!;
+
+    public string? Desc { get; set; }
     
     public int? LocationId { get; set; }
     [ForeignKey("LocationId")]
     public Location? Location { get; set; }
+
+    public int? SupplierId { get; set; }
+
+    [ForeignKey(nameof(SupplierId))]
+    public Supplier? Supplier { get; set; }
+
+    public int? CustomerId { get; set; }
+
+    [ForeignKey(nameof(CustomerId))]
+    public Customer? Customer { get; set; }
 
     public virtual ICollection<ProductPart> ProductParts { get; set; } = new List<ProductPart>();
 

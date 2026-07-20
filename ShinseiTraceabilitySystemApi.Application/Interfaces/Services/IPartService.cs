@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -15,5 +16,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task<string> GenerateSTKAsync(string partCode);
 
         Task<PartDto?> GetByCodeAsync(string code);
+        Task ImportExcelAsync(IFormFile file);
     }
 }

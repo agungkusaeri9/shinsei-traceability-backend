@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -91,5 +92,35 @@ public class SupplierService : ISupplierService
         var supplierDtos = suppliers.Adapt<List<SupplierDto>>();
         return supplierDtos;
     }
+
+    public async Task<Supplier> GetOrCreateAsync(string name)
+    {
+        var supplier = await _supplierRepo.GetByAsync(x => x.Name == name);
+
+        if (supplier != null)
+            return supplier;
+
+        supplier = new Supplier
+        {
+            Code = await GenerateCodeAsync(),
+            Name = name
+        };
+
+        return await _supplierRepo.AddAsync(supplier);
+    }
+
+    private async Task<string> GenerateCodeAsync()
+    {
+        var lastSupplier = await _supplierRepo.GetLastAsync();
+
+        if (lastSupplier == null)
+            return "SUP0000001";
+
+        var number = int.Parse(lastSupplier.Code.Replace("SUP", ""));
+
+        return $"SUP{(number + 1):D7}";
+    }
+
+
 }
 
