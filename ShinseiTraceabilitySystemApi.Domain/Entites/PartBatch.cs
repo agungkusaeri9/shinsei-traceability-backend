@@ -29,18 +29,16 @@ public class PartBatch : BaseEntity<int>
     [ForeignKey("PartId")]
     public Part Part { get; set; } = null!;
 
-    [Required]
-    public int MakerId { get; set; }
+    public int? MakerId { get; set; }
 
     [ForeignKey("MakerId")]
-    public Maker Maker { get; set; } = null!;
+    public Maker? Maker { get; set; }
 
 
-    [Required]
-    public int SupplierId { get; set; }
+    public int? SupplierId { get; set; }
 
     [ForeignKey("SupplierId")]
-    public Supplier Supplier { get; set; } = null!;
+    public Supplier? Supplier { get; set; }
 
     public bool MoistureProof { get; set; } = false;
 

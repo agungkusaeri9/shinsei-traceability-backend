@@ -13,7 +13,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
         public async Task<PartHistory?> GetLatestAsync(string stkNumber)
         {
             return await _context.PartHistories
-                .Where(x => x.PartBatch.StkNumber == stkNumber)
+                .Where(x => x.PartBatch != null && x.PartBatch.StkNumber == stkNumber)
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync();
         }

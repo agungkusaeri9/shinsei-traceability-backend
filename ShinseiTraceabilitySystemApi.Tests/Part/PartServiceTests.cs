@@ -8,6 +8,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using System.Linq.Expressions;
 
 namespace ShinseiTraceabilitySystemApi.Tests.Parts
@@ -37,7 +38,10 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 productPartRepoMock?.Object ?? new Mock<IProductPartRepository>().Object,
                 orderItemRepoMock?.Object ?? new Mock<IOrderItemRepository>().Object,
                 locationRepoMock?.Object ?? new Mock<ILocationRepository>().Object,
-                stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object
+                stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object,
+                new Mock<ISupplierRepository>().Object,
+                new Mock<ICustomerService>().Object,
+                new Mock<ISupplierService>().Object
             );
         }
 

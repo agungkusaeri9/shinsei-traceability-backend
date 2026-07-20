@@ -641,7 +641,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<string>("LotNumber")
                         .HasColumnType("longtext");
 
-                    b.Property<int>("MakerId")
+                    b.Property<int?>("MakerId")
                         .HasColumnType("int");
 
                     b.Property<bool>("MoistureProof")
@@ -668,7 +668,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
-                    b.Property<int>("SupplierId")
+                    b.Property<int?>("SupplierId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -708,9 +708,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("PartBatchId1")
-                        .HasColumnType("int");
-
                     b.Property<string>("Remarks")
                         .HasColumnType("longtext");
 
@@ -722,8 +719,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("AreaId");
 
                     b.HasIndex("PartBatchId");
-
-                    b.HasIndex("PartBatchId1");
 
                     b.ToTable("part_histories");
                 });
@@ -1352,9 +1347,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                 {
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Maker", "Maker")
                         .WithMany()
-                        .HasForeignKey("MakerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("MakerId");
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "Part")
                         .WithMany("PartBatches")
@@ -1364,9 +1357,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Supplier", "Supplier")
                         .WithMany()
-                        .HasForeignKey("SupplierId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("SupplierId");
 
                     b.Navigation("Maker");
 
@@ -1384,14 +1375,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
-                        .WithMany()
+                        .WithMany("PartHistories")
                         .HasForeignKey("PartBatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", null)
-                        .WithMany("PartHistories")
-                        .HasForeignKey("PartBatchId1");
 
                     b.Navigation("Area");
 

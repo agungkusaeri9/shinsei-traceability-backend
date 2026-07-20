@@ -7,6 +7,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Common;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Domain.Enums;
+using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -41,6 +42,8 @@ public class PartBatchService : IPartBatchService
             orderBy: q => q.OrderByDescending(x => x.Id)
         );
         var dtoList = data.Items.Adapt<List<PartBatchDto>>();
+
+        DebugHelper.Dump( dtoList );
         return new PaginatedList<PartBatchDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 

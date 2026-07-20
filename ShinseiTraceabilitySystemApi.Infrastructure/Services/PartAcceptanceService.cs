@@ -65,9 +65,25 @@ public class PartAcceptanceService : IPartAcceptanceService
                 &&
                 (endDate == null || x.ReceivedDate <= endDate.Value),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier"
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
         );
-        var dtoList = data.Items.Adapt<List<PartAcceptanceDto>>();
+        var dtoList = data.Items.Select(x => new PartAcceptanceDto
+        {
+            Id = x.Id,
+            StkNumber = x.PartBatch.StkNumber,
+            LotNumber = x.PartBatch.LotNumber,
+            Qty = x.PartBatch.Quantity,
+            SupplierName = x.PartBatch.Part.Supplier != null ? x.PartBatch.Part.Supplier.Name : null,
+            CustomerName = x.PartBatch.Part.Customer != null ? x.PartBatch.Part.Customer.Name : null,
+            WorkerName = x.Worker.Name,
+            PartNumber = x.PartBatch.Part.Code,
+            PartName = x.PartBatch.Part.Name,
+            ReceivedDate = x.ReceivedDate,
+            ExpiredDate = x.PartBatch.ExpiredDate,
+            CreatedAt = x.CreatedAt,
+            UpdatedAt = x.UpdatedAt
+        }).ToList();
+
         return new PaginatedList<PartAcceptanceDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 
@@ -82,17 +98,17 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     public async Task<PartAcceptanceDto> GetByIdAsync(int id)
     {
-        var entity = await _partAcceptanceRepository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier");
+        var entity = await _partAcceptanceRepository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Supplier");
         if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
         return entity.Adapt<PartAcceptanceDto>();
     }
 
 
-    public async Task<PartAcceptanceDto> GetByStkNumberAsync(string stkNumber)
+    public async Task<PartAcceptanceFullDto> GetByStkNumberAsync(string stkNumber)
     {
-        var entity = await _partAcceptanceRepository.GetByAsync(x => x.PartBatch.StkNumber == stkNumber, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Maker,PartBatch.Supplier");
+        var entity = await _partAcceptanceRepository.GetByAsync(x => x.PartBatch.StkNumber == stkNumber, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Supplier");
         if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
-        return entity.Adapt<PartAcceptanceDto>();
+        return entity.Adapt<PartAcceptanceFullDto>();
     }
 
 
@@ -108,12 +124,6 @@ public class PartAcceptanceService : IPartAcceptanceService
         var part = await _partRepository.GetByAsync(x => x.Code == dto.PartNumber);
         if (part == null) throw new KeyNotFoundException($"Part with Number {dto.PartNumber} not found.");
 
-        var maker = await _makerRepository.GetByAsync(x => x.Id == dto.MakerId);
-        if (maker == null) throw new InvalidOperationException($"Maker with ID {dto.MakerId} not found.");
-
-        var supplier = await _supplierRepository.GetByAsync(x => x.Id == dto.SupplierId);
-        if (supplier == null) throw new InvalidOperationException($"Supplier with ID {dto.SupplierId} not found.");
-
         var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == newStkNumber && x.Part.Code == dto.PartNumber);
         if (partBatch != null) throw new InvalidOperationException($"PartBatch with STKNumber {newStkNumber} already exists.");
 
@@ -122,13 +132,11 @@ public class PartAcceptanceService : IPartAcceptanceService
         {
 
 
-            // Map explicitly to avoid null-to-default pitfalls and ensure all required FKs are set
             var entityPartBatch = new PartBatch
             {
                 PartId = part!.Id,
                 LotNumber = dto.LotNumber,
-                MakerId = dto.MakerId!.Value,
-                SupplierId = dto.SupplierId!.Value,
+                SupplierId = part.SupplierId,
                 StkNumber = newStkNumber,
                 Quantity = dto.Quantity,
                 ExpiredDate = dto.ExpiredDate,
@@ -178,9 +186,6 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             if (partBatch.Status == "RESERVED") throw new InvalidOperationException($"PartBatch with STK Number {partBatch.StkNumber} is reserved.");
 
-            var maker = await _makerRepository.GetByAsync(x => x.Id == dto.MakerId);
-            if (maker == null) throw new InvalidOperationException($"Maker with ID {dto.MakerId} not found.");
-
             var supplier = await _supplierRepository.GetByAsync(x => x.Id == dto.SupplierId);
             if (supplier == null) throw new InvalidOperationException($"Supplier with ID {dto.SupplierId} not found.");
 
@@ -197,7 +202,6 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             dto.Adapt(partBatch);
             partBatch.PartId = dto.PartId ?? partBatch.PartId; 
-            partBatch.MakerId = dto.MakerId ?? partBatch.MakerId;
             partBatch.SupplierId = dto.SupplierId ?? partBatch.SupplierId;
             partBatch.Quantity = dto.Quantity;
 

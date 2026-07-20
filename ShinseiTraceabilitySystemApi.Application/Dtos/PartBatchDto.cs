@@ -11,8 +11,8 @@ public class PartBatchDto
     public string Status { get; set; } = null!;
     public bool MoistureProof { get; set; }
     public PartDto Part { get; set; } = null!;
-    public MakerDto Maker { get; set; } = null!;
-    public SupplierDto Supplier { get; set; } = null!;
+    public MakerDto? Maker { get; set; }
+    public SupplierDto? Supplier { get; set; }
     public DateTime? ExpiredDate { get; set; }
     public DateTime ReceivedDate { get; set; }
     public DateTime CreatedAt { get; set; }
