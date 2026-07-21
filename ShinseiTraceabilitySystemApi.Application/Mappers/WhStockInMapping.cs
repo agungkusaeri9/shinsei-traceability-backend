@@ -1,21 +1,29 @@
-﻿using Mapster;
-using ShinseiTraceabilitySystemApi.Application.Dtos;
+﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
-namespace ShinseiTraceabilitySystemApi.Application.Mappers
-{
-    public static class WhStockInMapping
-    {
-        public static void Register()
-        {
-            TypeAdapterConfig<WhStockIn, WhStockInDto>
-                .NewConfig()
-                .Map(dest => dest.StkNumber, src => src.PartBatch.StkNumber);
+namespace ShinseiTraceabilitySystemApi.Application.Mappers;
 
-            TypeAdapterConfig<PartBatch, PartBatchDto>
-                .NewConfig()
-                .Map(dest => dest.Supplier, src => src.Part != null ? src.Part.Supplier : null)
-                .Ignore(dest => dest.Maker);
-        }
+public static class WhStockInMapper
+{
+    public static WhStockInDto ToWhStockInDto(WhStockIn entity)
+    {
+        return new WhStockInDto
+        {
+            Id = entity.Id,
+            PartBatchId = entity.PartBatchId,
+            StkNumber = entity.PartBatch?.StkNumber ?? string.Empty,
+            InventoryCode = entity.PartBatch?.Part?.Code,
+            PartNumber = entity.PartBatch?.Part?.Name,
+            PartName = entity.PartBatch?.Part?.Desc,
+            Quantity = entity.PartBatch?.Quantity ?? 0,
+            ExpiredDate = entity.PartBatch?.ExpiredDate,
+            EvidencePhoto = entity.EvidencePhoto,
+            CreatedAt = entity.CreatedAt
+        };
+    }
+
+    public static List<WhStockInDto> ToWhStockInDtoList(IEnumerable<WhStockIn> entities)
+    {
+        return entities.Select(ToWhStockInDto).ToList();
     }
 }

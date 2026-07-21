@@ -1,9 +1,10 @@
 using Mapster;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
-using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Common;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Domain.Enums;
@@ -38,13 +39,21 @@ public class PartBatchService : IPartBatchService
         var data = await _repository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => string.IsNullOrEmpty(filter.Search) || x.StkNumber.Contains(filter.Search),
-            orderBy: q => q.OrderByDescending(x => x.Id)
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.StkNumber.Contains(filter.Search),
+            orderBy: q => q.OrderByDescending(x => x.Id),
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Maker,Supplier,PartHistories"
         );
-        var dtoList = data.Items.Adapt<List<PartBatchDto>>();
 
-        DebugHelper.Dump( dtoList );
-        return new PaginatedList<PartBatchDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+        var dtoList = PartBatchMapper.ToPartBatchDtoList(data.Items);
+
+        return new PaginatedList<PartBatchDto>(
+            dtoList,
+            data.Page,
+            data.Limit,
+            data.TotalPages,
+            data.Total
+        );
     }
 
     public async Task<List<PartBatchDto>> GetAllWithoutPagination(PartBatchFilter filter)

@@ -3,11 +3,17 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos;
 public class MaterialFeedingDto
 {
     public int Id { get; set; }
+
     public int OrderId { get; set; }
+
+    public string? WorkerName { get; set; }
+
     public DateTime ProcessedDate { get; set; }
-    public int WorkerId { get; set; }
+
     public List<MaterialFeedingItemDto> MaterialFeedingItems { get; set; } = new();
+
     public DateTime? CreatedAt { get; set; }
+
     public DateTime? UpdatedAt { get; set; }
 }
 
@@ -29,9 +35,29 @@ public class MaterialFeedingUpdateDto
 public class MaterialFeedingItemDto
 {
     public int Id { get; set; }
+
     public int MaterialFeedingId { get; set; }
-    public PartBatchDto? PartBatch { get; set; }
+
+    public int PartBatchId { get; set; }
+
+    public string StkNumber { get; set; } = string.Empty;
+
+    public string? InventoryCode { get; set; }
+
+    public string? PartNumber { get; set; }
+
+    public string? PartName { get; set; }
+
+    public int Quantity { get; set; }
+
+    public DateTime? ExpiredDate { get; set; }
+
+    public string? SupplierName { get; set; }
+
+    public string? CustomerName { get; set; }
+
     public DateTime CreatedAt { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 }
 

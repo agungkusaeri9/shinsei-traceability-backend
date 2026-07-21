@@ -162,7 +162,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 LocationMappingConfig.Register();
 SmtPartFinishMappingConfig.Register();
 AssyFinishMappingConfig.Register();
-WhStockInMapping.Register();
+//WhStockInMapping.Register();
 
 var app = builder.Build();
 

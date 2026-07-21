@@ -4,6 +4,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
@@ -47,18 +48,26 @@ public class MaterialFeedingService : IMaterialFeedingService
         var data = await _repository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => (startDate == null || x.ProcessedDate >= startDate.Value)
-                &&
+            filter: x =>
+                (startDate == null || x.ProcessedDate >= startDate.Value) &&
                 (endDate == null || x.ProcessedDate <= endDate.Value) &&
                 (!filter.PartBatchId.HasValue ||
-                 x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
+                    x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.Location"
         );
-        var dtoList = data.Items.Adapt<List<MaterialFeedingDto>>();
-        return new PaginatedList<MaterialFeedingDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+
+        var dtoList = MaterialFeedingMapper.ToMaterialFeedingDtoList(data.Items);
+
+        return new PaginatedList<MaterialFeedingDto>(
+            dtoList,
+            data.Page,
+            data.Limit,
+            data.TotalPages,
+            data.Total
+        );
     }
 
     public async Task<List<MaterialFeedingDto>> GetAllWithoutPagination(MaterialFeedingFilter filter)
@@ -84,9 +93,13 @@ public class MaterialFeedingService : IMaterialFeedingService
     {
         var entity = await _repository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part");
-        if (entity == null) throw new KeyNotFoundException("MaterialFeeding not found.");
-        return entity.Adapt<MaterialFeedingDto>();
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.Location"
+        );
+
+        if (entity == null)
+            throw new KeyNotFoundException("MaterialFeeding not found.");
+
+        return MaterialFeedingMapper.ToMaterialFeedingDto(entity);
     }
 
     public async Task<MaterialFeedingDto> CreateAsync(MaterialFeedingCreateDto dto)
