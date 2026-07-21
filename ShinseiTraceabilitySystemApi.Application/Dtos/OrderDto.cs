@@ -111,7 +111,5 @@ public class OrderDtoForSmt
     public int LotQuantity { get; set; }
     public ProductDto? Product { get; set; }
     public DateTime Date { get; set; }
-    public LineDto? Line { get; set; }
-    public MachineDto? Machine { get; set; }
     public string OrderType { get; set; } = null!;
 }
