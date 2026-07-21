@@ -7,6 +7,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
+        public string? Desc { get; set; }
         public LocationDto? Location { get; set; }
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }

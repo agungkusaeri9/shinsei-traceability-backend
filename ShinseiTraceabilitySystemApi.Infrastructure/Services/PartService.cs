@@ -65,9 +65,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             x.Name.Contains(filter.Search) ||
                             x.Code.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Location"
+                includeProperties: "Location,Supplier,Customer"
             );
             var dtoList = data.Items.Adapt<List<PartDto>>();
+            DebugHelper.Dump( dtoList );
             return new PaginatedList<PartDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
         }
 
@@ -105,7 +106,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartDto?> GetByIdAsync(int id)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "Location");
+            var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "Location,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
             return entity.Adapt<PartDto>();
         }
@@ -135,7 +136,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartDto?> GetByCodeAsync(string code)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location");
+            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
             return entity.Adapt<PartDto>();
         }
