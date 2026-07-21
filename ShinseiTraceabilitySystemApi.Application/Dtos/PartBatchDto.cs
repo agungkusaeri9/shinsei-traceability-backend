@@ -10,9 +10,10 @@ public class PartBatchDto
     public int Quantity { get; set; }
     public string Status { get; set; } = null!;
     public bool MoistureProof { get; set; }
-    public PartDto Part { get; set; } = null!;
+    public PartNewDto Part { get; set; } = null!;
     public MakerDto? Maker { get; set; }
     public SupplierDto? Supplier { get; set; }
+    public string? LatestHistory { get; set; }
     public DateTime? ExpiredDate { get; set; }
     public DateTime ReceivedDate { get; set; }
     public DateTime CreatedAt { get; set; }

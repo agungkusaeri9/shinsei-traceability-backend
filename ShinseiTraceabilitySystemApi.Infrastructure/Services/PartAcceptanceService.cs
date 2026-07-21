@@ -1,14 +1,16 @@
+using DocumentFormat.OpenXml.Vml.Office;
 using Mapster;
+using Microsoft.Extensions.Logging;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
-using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Common;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
-using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
-using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -67,24 +69,15 @@ public class PartAcceptanceService : IPartAcceptanceService
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
         );
-        var dtoList = data.Items.Select(x => new PartAcceptanceDto
-        {
-            Id = x.Id,
-            StkNumber = x.PartBatch.StkNumber,
-            LotNumber = x.PartBatch.LotNumber,
-            Qty = x.PartBatch.Quantity,
-            SupplierName = x.PartBatch.Part.Supplier != null ? x.PartBatch.Part.Supplier.Name : null,
-            CustomerName = x.PartBatch.Part.Customer != null ? x.PartBatch.Part.Customer.Name : null,
-            WorkerName = x.Worker.Name,
-            PartNumber = x.PartBatch.Part.Code,
-            PartName = x.PartBatch.Part.Name,
-            ReceivedDate = x.ReceivedDate,
-            ExpiredDate = x.PartBatch.ExpiredDate,
-            CreatedAt = x.CreatedAt,
-            UpdatedAt = x.UpdatedAt
-        }).ToList();
+        var dtoList = PartAcceptanceMapper.ToPartAcceptanceDtoList(data.Items);
 
-        return new PaginatedList<PartAcceptanceDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+        return new PaginatedList<PartAcceptanceDto>(
+            dtoList,
+            data.Page,
+            data.Limit,
+            data.TotalPages,
+            data.Total
+        );
     }
 
     public async Task<List<PartAcceptanceDto>> GetAllWithoutPagination(PartAcceptanceFilter filter)
@@ -98,17 +91,29 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     public async Task<PartAcceptanceDto> GetByIdAsync(int id)
     {
-        var entity = await _partAcceptanceRepository.GetByAsync(x => x.Id == id, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Supplier");
-        if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
-        return entity.Adapt<PartAcceptanceDto>();
+        var entity = await _partAcceptanceRepository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
+        );
+
+        if (entity == null)
+            throw new KeyNotFoundException("Part Acceptance not found.");
+
+        return PartAcceptanceMapper.ToPartAcceptanceDto(entity);
     }
 
 
-    public async Task<PartAcceptanceFullDto> GetByStkNumberAsync(string stkNumber)
+    public async Task<PartAcceptanceDto> GetByStkNumberAsync(string stkNumber)
     {
-        var entity = await _partAcceptanceRepository.GetByAsync(x => x.PartBatch.StkNumber == stkNumber, includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Supplier");
-        if (entity == null) throw new KeyNotFoundException("Part Acceptance not found.");
-        return entity.Adapt<PartAcceptanceFullDto>();
+        var entity = await _partAcceptanceRepository.GetByAsync(
+            x => x.PartBatch.StkNumber == stkNumber,
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
+        );
+
+        if (entity == null)
+            throw new KeyNotFoundException("Part Acceptance not found.");
+
+        return PartAcceptanceMapper.ToPartAcceptanceDto(entity);
     }
 
 
@@ -116,30 +121,29 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
 
         int workerId = _currentUserService.UserId;
-        string newStkNumber = await _partService.GenerateSTKAsync(dto.PartNumber);
+        string newStkNumber = await _partService.GenerateSTKAsync(dto.InventoryCode);
 
         if (workerId < 1) throw new KeyNotFoundException($"Worker with ID {workerId} not found.");
 
 
-        var part = await _partRepository.GetByAsync(x => x.Code == dto.PartNumber);
-        if (part == null) throw new KeyNotFoundException($"Part with Number {dto.PartNumber} not found.");
+        var part = await _partRepository.GetByAsync(x => x.Code == dto.InventoryCode);
+        if (part == null) throw new KeyNotFoundException($"Part with Number {dto.InventoryCode} not found.");
 
-        var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == newStkNumber && x.Part.Code == dto.PartNumber);
+        var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == newStkNumber && x.Part.Code == dto.InventoryCode);
         if (partBatch != null) throw new InvalidOperationException($"PartBatch with STKNumber {newStkNumber} already exists.");
 
+        DateTime expiredDate = (dto.ExpiredDate ?? DateTime.Today.AddYears(1)).Date;
         using var transaction = await _context.Database.BeginTransactionAsync();
         try 
         {
-
-
             var entityPartBatch = new PartBatch
             {
                 PartId = part!.Id,
-                LotNumber = dto.LotNumber,
+                //LotNumber = dto.LotNumber,
                 SupplierId = part.SupplierId,
                 StkNumber = newStkNumber,
                 Quantity = dto.Quantity,
-                ExpiredDate = dto.ExpiredDate,
+                ExpiredDate = expiredDate,
                 ReceivedDate = DateTime.UtcNow,
                 Status = "AVAILABLE"
             };
@@ -160,7 +164,7 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             await _partHistoryService.CreateAcceptanceWarehouse(newStkNumber);
 
-            return savedEntityPartAcceptance.Adapt<PartAcceptanceDto>();
+            return PartAcceptanceMapper.ToPartAcceptanceDto(savedEntityPartAcceptance);
         }
         catch (Exception ex)
         {

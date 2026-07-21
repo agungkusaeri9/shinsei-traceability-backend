@@ -14,7 +14,17 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
 
         public int PartBatchId { get; set; }
 
-        public string StkNumber { get; set; } = null!;
+        public string StkNumber { get; set; } = string.Empty;
+
+        public string? InventoryCode { get; set; }
+
+        public string? PartNumber { get; set; }
+
+        public string? PartName { get; set; }
+
+        public int Quantity { get; set; }
+
+        public DateTime? ExpiredDate { get; set; }
 
         public string? EvidencePhoto { get; set; }
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.InkML;
 using Mapster;
@@ -9,11 +11,10 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
@@ -55,7 +56,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _supplierService = supplierService;
         }
 
-        public async Task<PaginatedList<PartDto>> GetAllAsync(PartFilter filter)
+        public async Task<PaginatedList<PartNewDto>> GetAllAsync(PartFilter filter)
         {
             var data = await _partRepository.GetPagedAsync(
                 filter.Page,
@@ -67,22 +68,26 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Location,Supplier,Customer"
             );
-            var dtoList = data.Items.Adapt<List<PartDto>>();
-            DebugHelper.Dump( dtoList );
-            return new PaginatedList<PartDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+            var dtoList = data.Items
+             .Select(PartMapper.ToPartNewDto)
+             .ToList();
+            return new PaginatedList<PartNewDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
         }
 
-        public async Task<List<PartDto>> GetAllWithoutPagination(PartFilter filter)
+        public async Task<List<PartNewDto>> GetAllWithoutPagination(PartFilter filter)
         {
             var data = await _partRepository.GetAllAsync(
                 filter: x =>
-                            string.IsNullOrEmpty(filter.Search) ||
-                            x.Name.Contains(filter.Search) ||
-                            x.Code.Contains(filter.Search),
+                    string.IsNullOrEmpty(filter.Search) ||
+                    x.Name.Contains(filter.Search) ||
+                    x.Code.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Name),
-                includeProperties: "Location"
+                includeProperties: "Location,Supplier,Customer"
             );
-            return data.Adapt<List<PartDto>>();
+
+            return data
+                .Select(PartMapper.ToPartNewDto)
+                .ToList();
         }
 
         public async Task<PartDto> CreateAsync(PartCreateDto dto)
@@ -104,11 +109,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return result.Adapt<PartDto>();
         }
 
-        public async Task<PartDto?> GetByIdAsync(int id)
+        public async Task<PartNewDto?> GetByIdAsync(int id)
         {
             var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "Location,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
-            return entity.Adapt<PartDto>();
+            return PartMapper.ToPartNewDto(entity);
         }
 
         public async Task<string> GenerateSTKAsync(string partCode)
@@ -134,11 +139,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return stkNumber;
         }
 
-        public async Task<PartDto?> GetByCodeAsync(string code)
+        public async Task<PartNewDto?> GetByCodeAsync(string code)
         {
             var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
-            return entity.Adapt<PartDto>();
+            return PartMapper.ToPartNewDto(entity);
         }
 
 

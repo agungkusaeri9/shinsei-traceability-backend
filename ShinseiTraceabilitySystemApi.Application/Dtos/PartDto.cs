@@ -15,6 +15,19 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public DateTime UpdatedAt { get; set; }
     }
 
+    public class PartNewDto
+    {
+        public int Id { get; set; }
+        public string InventoryCode { get; set; } = string.Empty;
+        public string PartNumber { get; set; } = string.Empty;
+        public string PartName { get; set; } = string.Empty;
+        public LocationDto? Location { get; set; }
+        public SupplierDto? Supplier { get; set; }
+        public CustomerDto? Customer { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
     public class PartCreateDto
     {
         [Required]

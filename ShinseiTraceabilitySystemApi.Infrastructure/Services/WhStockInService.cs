@@ -10,6 +10,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 
@@ -42,10 +43,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x => string.IsNullOrEmpty(filter.Search) ||
                              x.PartBatch.StkNumber.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "PartBatch"
+                includeProperties: "PartBatch,PartBatch.Part"
             );
 
-            var dtoList = data.Items.Adapt<List<WhStockInDto>>();
+            var dtoList = WhStockInMapper.ToWhStockInDtoList(data.Items);
 
             foreach (var dto in dtoList)
             {
@@ -57,7 +58,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 data.Page,
                 data.Limit,
                 data.TotalPages,
-                data.Total);
+                data.Total
+            );
         }
 
         public async Task<WhStockInDto> CreateAsync(

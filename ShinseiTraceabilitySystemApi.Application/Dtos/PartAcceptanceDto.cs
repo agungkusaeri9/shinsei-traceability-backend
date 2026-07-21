@@ -6,11 +6,12 @@ public class PartAcceptanceDto
 {
     public int Id { get; set; }
     public string? StkNumber { get; set; }
-    public string? LotNumber { get; set; }
+    //public string? LotNumber { get; set; }
     public int? Qty { get; set; }
     public string? SupplierName { get; set; }
     public string? CustomerName { get; set; }
     public string? WorkerName { get; set; }
+    public string? InventoryCode { get; set; }
     public string? PartNumber { get; set; }
     public string? PartName { get; set; }
     //public PartBatchDto PartBatch { get; set; } = null!;
@@ -35,14 +36,18 @@ public class PartAcceptanceFullDto
 public class PartAcceptanceCreateDto
 {
     [Required]
-    public string PartNumber { get; set; } = string.Empty;
+    public string InventoryCode { get; set; } = string.Empty;
 
-    public string? LotNumber { get; set; }
+
+    //public string? LotNumber { get; set; }
 
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
     public int Quantity { get; set; }
-    
+
+    public int? SupplierId { get; set; }
+    public int? CustomerId { get; set; }
+
     public DateTime? ExpiredDate { get; set; }
 }
 
