@@ -584,5 +584,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             await _orderRepository.DeleteAsync(existing);
             return true;
         }
+
+        public async Task<OrderDto> GetByLotNumber(string LotNumber)
+        {
+            var entity = await _orderRepository.GetByAsync(x => x.LotNumber == LotNumber, includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
+            if (entity == null) throw new KeyNotFoundException("Order not found.");
+            return entity.Adapt<OrderDto>();
+        }
     }
 }
