@@ -4,7 +4,7 @@ public class SmtResponseOrderDto
 {
     public LineDto? Line { get; set; }
     public MachineDto? Machine { get; set; }
-    public List<PartBatchDto> PartBatches = [];
+    public List<PartBatchDto> PartBatches {get; set;} = [];
 }
 
 public class SmtGetOrderResponseDto
@@ -14,7 +14,7 @@ public class SmtGetOrderResponseDto
     public CustomerDto? Customer {get; set;}
     public PCBModelDto? PCBModel {get; set;}
     public char PCBModelFace {get; set;}
-    public List<SmtResponseOrderDto> Details = [];
+    public List<SmtResponseOrderDto> Details  {get; set;}= [];
 }
 
 public class SmtGetOrderDto
