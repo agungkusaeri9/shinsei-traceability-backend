@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
@@ -637,10 +638,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     PoNumber = o.PONumber,
                     Line = o.Line?.Adapt<LineDto>(),
                     Machine = o.Machine?.Adapt<MachineDto>(),
-                    PartBatches = o.OrderItems
-                        .Where(x => x.PartBatch != null)
-                        .Select(x => x.PartBatch)
-                        .Adapt<List<PartBatchDto>>()
+                    PartBatches = PartBatchMapper.ToPartBatchDtoList(
+                        o.OrderItems
+                            .Where(x => x.PartBatch != null)
+                            .Select(x => x.PartBatch!)
+                    )
                 })]
             };
         }
