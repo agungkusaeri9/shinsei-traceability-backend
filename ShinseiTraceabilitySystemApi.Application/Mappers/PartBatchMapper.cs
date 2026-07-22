@@ -24,9 +24,7 @@ public static class PartBatchMapper
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefault()?.Action.ToString(),
 
-            Part = entity.Part == null
-                ? null
-                : PartMapper.ToPartNewDto(entity.Part),
+            Part = PartMapper.ToPartNewDto(entity.Part),
 
             Maker = entity.Maker == null
                 ? null
