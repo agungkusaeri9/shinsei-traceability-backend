@@ -585,11 +585,34 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return true;
         }
 
-        public async Task<OrderDto> GetByLotNumber(string LotNumber)
+        public async Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber)
         {
-            var entity = await _orderRepository.GetByAsync(x => x.LotNumber == LotNumber, includeProperties: "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings");
+            var entity = await _orderRepository.GetByAsync(
+                x => x.LotNumber == LotNumber,
+                includeProperties: "Customer,PCBModel,Line,Machine,OrderItems,OrderItems.PartBatch");
+
             if (entity == null) throw new KeyNotFoundException("Order not found.");
-            return entity.Adapt<OrderDto>();
+
+            return new SmtGetOrderResponseDto
+            {
+                OrderId = entity.Id,
+                PoNumber = entity.PONumber,
+                Customer = entity.Customer?.Adapt<CustomerDto>(),
+                PCBModel = entity.PCBModel?.Adapt<PCBModelDto>(),
+                PCBModelFace = entity.PCBModelFace,
+                Details =
+                [
+                    new SmtResponseOrderDto
+                    {
+                        Line = entity.Line?.Adapt<LineDto>(),
+                        Machine = entity.Machine?.Adapt<MachineDto>(),
+                        PartBatches = entity.OrderItems
+                            .Where(x => x.PartBatch != null)
+                            .Select(x => x.PartBatch!)
+                            .Adapt<List<PartBatchDto>>()
+                    }
+                ]
+            };
         }
     }
 }
