@@ -38,17 +38,17 @@ public static class PartBatchMapper
                     UpdatedAt = entity.Maker.UpdatedAt
                 },
 
-            Supplier = entity.Supplier == null
-                ? null
-                : new SupplierDto
-                {
-                    Id = entity.Supplier.Id,
-                    Name = entity.Supplier.Name,
-                    Address = entity.Supplier.Address,
-                    Phone = entity.Supplier.Phone,
-                    CreatedAt = entity.Supplier.CreatedAt,
-                    UpdatedAt = entity.Supplier.UpdatedAt
-                }
+            // Supplier = entity.Supplier == null
+            //     ? null
+            //     : new SupplierDto
+            //     {
+            //         Id = entity.Supplier.Id,
+            //         Name = entity.Supplier.Name,
+            //         Address = entity.Supplier.Address,
+            //         Phone = entity.Supplier.Phone,
+            //         CreatedAt = entity.Supplier.CreatedAt,
+            //         UpdatedAt = entity.Supplier.UpdatedAt
+            //     }
         };
     }
 

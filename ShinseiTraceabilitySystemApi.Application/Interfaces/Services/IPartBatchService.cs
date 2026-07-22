@@ -16,4 +16,5 @@ public interface IPartBatchService
     Task<List<SelectedPartBatchDto>> GetAllPartBatchesByProductLotQuantity(int ProductId, int Quantity);
     Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId);
     Task<bool> IsWhAcceptanceByStkNumberAsync(string stkNumber);
+    Task<PartBatchDto> GetByStkNumberAsync(string stkNumber);
 }

@@ -42,7 +42,7 @@ public class PartBatchService : IPartBatchService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.StkNumber.Contains(filter.Search),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Maker,Supplier,PartHistories"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Part.Location.ParentLocation,Part.Location.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
         );
 
         var dtoList = PartBatchMapper.ToPartBatchDtoList(data.Items);
@@ -254,5 +254,18 @@ public class PartBatchService : IPartBatchService
             throw new ArgumentException("The STK number is not in the Warehouse Acceptance area.");
 
         return true;
+    }
+
+    public async Task<PartBatchDto> GetByStkNumberAsync(string stkNumber)
+    {
+        var entity = await _repository.GetByAsync(
+            x => x.StkNumber == stkNumber,
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Part.Location.ParentLocation,Part.Location.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
+        );
+
+        if (entity == null)
+            throw new KeyNotFoundException($"PartBatch with STK Number {stkNumber} not found.");
+
+        return PartBatchMapper.ToPartBatchDto(entity);
     }
 }
