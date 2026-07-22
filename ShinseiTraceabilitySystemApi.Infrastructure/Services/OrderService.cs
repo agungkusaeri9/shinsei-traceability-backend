@@ -590,7 +590,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.LotNumber == LotNumber,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,PCBModel,Line,Machine,OrderItems,OrderItems.PartBatch,PartBatch.Part"
+                includeProperties: "Customer,PCBModel,Line,Machine,OrderItems.PartBatch.Part"
             );
 
             var orderList = orders.ToList();
