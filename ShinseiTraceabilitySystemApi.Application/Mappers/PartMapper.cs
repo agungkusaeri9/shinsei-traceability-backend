@@ -1,4 +1,4 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Application.Mappers;
@@ -37,19 +37,38 @@ public static class PartMapper
         };
     }
 
-    private static LocationDto? MapLocation(Location? location)
+    private static PartLocationDto? MapLocation(Location? location)
     {
         if (location == null)
             return null;
 
-        return new LocationDto
+        var dto = new PartLocationDto
         {
             Id = location.Id,
-            Name = location.Name,
-            Description = location.Description,
-            CreatedAt = location.CreatedAt,
-            UpdatedAt = location.UpdatedAt
+            Description = location.Description
         };
+
+        if (location.Level == "BIN")
+        {
+            dto.Bin = location.Name;
+            dto.Shelf = location.ParentLocation?.Name;
+            dto.Rack = location.ParentLocation?.ParentLocation?.Name;
+        }
+        else if (location.Level == "SHELF")
+        {
+            dto.Shelf = location.Name;
+            dto.Rack = location.ParentLocation?.Name;
+        }
+        else if (location.Level == "RACK")
+        {
+            dto.Rack = location.Name;
+        }
+        else
+        {
+            dto.Rack = location.Name;
+        }
+
+        return dto;
     }
 
     private static SupplierDto? MapSupplier(Supplier? supplier)

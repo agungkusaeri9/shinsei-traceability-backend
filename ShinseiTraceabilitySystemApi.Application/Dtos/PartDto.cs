@@ -8,7 +8,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string Name { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public string? Desc { get; set; }
-        public LocationDto? Location { get; set; }
+        public PartLocationDto? Location { get; set; }
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -21,11 +21,20 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string InventoryCode { get; set; } = string.Empty;
         public string PartNumber { get; set; } = string.Empty;
         public string PartName { get; set; } = string.Empty;
-        public LocationDto? Location { get; set; }
+        public PartLocationDto? Location { get; set; }
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
+    }
+
+    public class PartLocationDto
+    {
+        public int Id { get; set; }
+        public string? Rack { get; set; }
+        public string? Shelf { get; set; }
+        public string? Bin { get; set; }
+        public string? Description { get; set; }
     }
 
     public class PartCreateDto
