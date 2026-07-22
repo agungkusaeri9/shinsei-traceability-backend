@@ -902,6 +902,42 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("roles");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Smt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PartBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductSelect")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("PartBatchId");
+
+                    b.ToTable("smt");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartFinish", b =>
                 {
                     b.Property<int>("Id")
@@ -1423,6 +1459,25 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Smt", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
+                        .WithMany()
+                        .HasForeignKey("PartBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("PartBatch");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.SmtPartRegister", b =>
