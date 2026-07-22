@@ -55,11 +55,20 @@ public class OrderCreateByPartDto: OrderCreateDto
 
 public class OrderCreateByProductDto: OrderCreateDto
 {
+    public string? ProductCode { get; set; }
     [Required]
     public int? ProductId { get; set; }
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
     public int? LotQuantity { get; set; }
+    [Required]
+    public List<OrderItemCreateByStkDto> OrderItems { get; set; } = new();
+}
+
+public class OrderItemCreateByStkDto
+{
+    [Required]
+    public string StkNumber { get; set; } = null!;
 }
 
 public class OrderUpdateDto
