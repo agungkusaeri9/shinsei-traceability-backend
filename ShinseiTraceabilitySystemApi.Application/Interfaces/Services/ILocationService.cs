@@ -6,6 +6,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 
 public interface ILocationService
 {
-    Task<PaginatedList<LocationListDto>> GetAllAsync(BaseFilter filter);
+    Task<PaginatedList<LocationDto>> GetAllAsync(BaseFilter filter);
     Task<LocationDto?> GetByIdAsync(int id);
 }

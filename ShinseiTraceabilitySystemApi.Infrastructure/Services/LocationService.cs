@@ -18,18 +18,18 @@ public class LocationService : ILocationService
         _locationRepo = locationRepo;
     }
 
-    public async Task<PaginatedList<LocationListDto>> GetAllAsync(BaseFilter filter)
+    public async Task<PaginatedList<LocationDto>> GetAllAsync(BaseFilter filter)
     {
         var data = await _locationRepo.GetPagedAsync(
             filter.Page,
             filter.Limit,
             filter: x => x.Level == "RACK" && (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ChildLocations" // Only fetch RACK and its SHELFs
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN)
         );
         
-        var dtoList = data.Items.Adapt<List<LocationListDto>>();
-        return new PaginatedList<LocationListDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+        var dtoList = data.Items.Adapt<List<LocationDto>>();
+        return new PaginatedList<LocationDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 
     public async Task<LocationDto?> GetByIdAsync(int id)
