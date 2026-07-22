@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
@@ -31,6 +31,13 @@ public class StksController : Controller
         return ResponseFormatter.SuccessWithPagination(paginated, "Products retrieved successfully");
     }
 
+
+    [HttpGet("{stkNumber}")]
+    public async Task<IActionResult> GetByStkNumberAsync(string stkNumber)
+    {
+        var data = await _partBatchService.GetByStkNumberAsync(stkNumber);
+        return ResponseFormatter.Success(data, "STK retrieved successfully.");
+    }
 
     [HttpPost("wh-acceptance/{stkNumber}")]
     public async Task<IActionResult> GetByWhAcceptanceByStkNumberAsync(string stkNumber)

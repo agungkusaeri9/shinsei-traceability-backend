@@ -12,7 +12,7 @@ public class PartBatchDto
     public bool MoistureProof { get; set; }
     public PartNewDto Part { get; set; } = null!;
     public MakerDto? Maker { get; set; }
-    public SupplierDto? Supplier { get; set; }
+    // public SupplierDto? Supplier { get; set; }
     public string? LatestHistory { get; set; }
     public DateTime? ExpiredDate { get; set; }
     public DateTime ReceivedDate { get; set; }
