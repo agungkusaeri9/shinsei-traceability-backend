@@ -66,7 +66,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             x.Name.Contains(filter.Search) ||
                             x.Code.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Location,Supplier,Customer"
+                includeProperties: "Location.ParentLocation.ParentLocation,Supplier,Customer"
             );
             var dtoList = data.Items
              .Select(PartMapper.ToPartNewDto)
@@ -82,7 +82,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     x.Name.Contains(filter.Search) ||
                     x.Code.Contains(filter.Search),
                 orderBy: q => q.OrderBy(x => x.Name),
-                includeProperties: "Location,Supplier,Customer"
+                includeProperties: "Location.ParentLocation.ParentLocation,Supplier,Customer"
             );
 
             return data
@@ -111,7 +111,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartNewDto?> GetByIdAsync(int id)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "Location,Supplier,Customer");
+            var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "Location.ParentLocation.ParentLocation,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
             return PartMapper.ToPartNewDto(entity);
         }
@@ -141,7 +141,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartNewDto?> GetByCodeAsync(string code)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location,Supplier,Customer");
+            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "Location.ParentLocation.ParentLocation,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
             return PartMapper.ToPartNewDto(entity);
         }

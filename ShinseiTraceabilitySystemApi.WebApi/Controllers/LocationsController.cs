@@ -1,0 +1,34 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using ShinseiTraceabilitySystemApi.Application.Filters;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.WebApi.Helpers;
+
+namespace ShinseiTraceabilitySystemApi.WebApi.Controllers;
+
+[Authorize]
+[Route("api/[controller]")]
+[ApiController]
+public class LocationsController : ControllerBase
+{
+    private readonly ILocationService _locationService;
+    
+    public LocationsController(ILocationService locationService)
+    {
+        _locationService = locationService;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAllAsync([FromQuery] BaseFilter filter)
+    {
+        var paginated = await _locationService.GetAllAsync(filter);
+        return ResponseFormatter.SuccessWithPagination(paginated, "Locations retrieved successfully");
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetByIdAsync(int id)
+    {
+        var result = await _locationService.GetByIdAsync(id);
+        return ResponseFormatter.Success(result, "Location retrieved successfully");
+    }
+}
