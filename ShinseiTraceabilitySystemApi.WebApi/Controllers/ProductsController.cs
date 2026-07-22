@@ -31,6 +31,20 @@ public class ProductsController : ControllerBase
         return ResponseFormatter.SuccessWithPagination(paginated, "Products retrieved successfully");
     }
 
+    // [HttpGet("product-stks")]
+    // public async Task<IActionResult> GetProductStksAsync([FromQuery] ProductFilter filter)
+    // {
+    //     var paginated = await _productService.GetProductStksAsync(filter);
+    //     return ResponseFormatter.SuccessWithPagination(paginated, "Product STKs retrieved successfully");
+    // }
+
+    [HttpGet("product-stks/{id}")]
+    public async Task<IActionResult> GetProductStkByIdAsync(int id)
+    {
+        var data = await _productService.GetProductStkByIdAsync(id);
+        return ResponseFormatter.Success(data, "Product STK retrieved successfully");
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetByIdAsync(int id)
     {

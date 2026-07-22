@@ -100,6 +100,99 @@ public class ProductService : IProductService
         return dtoList;
     }
 
+    public async Task<PaginatedList<ProductStkDto>> GetProductStksAsync(ProductFilter filter)
+    {
+        var data = await _productRepo.GetPagedAsync(
+            filter.Page,
+            filter.Limit,
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.Name.Contains(filter.Search) ||
+                         x.Code.Contains(filter.Search) ||
+                         (x.Description != null && x.Description.Contains(filter.Search)),
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "ProductParts.Part,Customer"
+        );
+        
+        var dtoList = data.Items.Select(x => new ProductStkDto
+        {
+            Id = x.Id,
+            Name = x.Name,
+            Code = x.Code,
+            Description = x.Description,
+            CustomerId = x.CustomerId,
+            CustomerName = x.Customer?.Name,
+            Parts = x.ProductParts.Select(mp => new PartStkDto
+            {
+                Id = mp.PartId,
+                InventoryCode = mp.Part?.Code ?? string.Empty,
+                PartNumber = mp.Part?.Name ?? string.Empty,
+                PartName = mp.Part?.Desc ?? string.Empty,
+                JetNumber = mp.JetNumber,
+                Qty = mp.Quantity
+            }).ToList()
+        }).ToList();
+
+        return new PaginatedList<ProductStkDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
+    }
+
+    public async Task<ProductStkDto> GetProductStkByIdAsync(int id)
+    {
+        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,Customer");
+        if (entity == null) throw new KeyNotFoundException("Product not found.");
+        
+        var partIds = entity.ProductParts.Select(mp => mp.PartId).ToList();
+        
+        var partBatches = await _partBatchRepo.GetAllAsync(
+            filter: x => partIds.Contains(x.PartId) && x.Status == "AVAILABLE",
+            orderBy: q => q.OrderBy(x => x.StkNumber),
+            includeProperties: "PartHistories.Area"
+        );
+        
+        var validBatches = partBatches.Where(pb => {
+            var latestHistory = pb.PartHistories
+                .OrderByDescending(h => h.CreatedAt)
+                .FirstOrDefault();
+            return latestHistory != null 
+                && latestHistory.Area != null 
+                && latestHistory.Area.Name.ToUpper() == "WAREHOUSE"
+                && latestHistory.Action == ShinseiTraceabilitySystemApi.Domain.Enums.PartBatchHistoryAction.StockIn;
+        }).ToList();
+        
+        var stkMap = validBatches
+            .GroupBy(x => x.PartId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.StkNumber).ToList());
+
+        var oldestStkMap = validBatches
+            .GroupBy(x => x.PartId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(x => x.CreatedAt).Select(x => x.StkNumber).FirstOrDefault()
+            );
+        
+        var dto = new ProductStkDto
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            Code = entity.Code,
+            Description = entity.Description,
+            CustomerId = entity.CustomerId,
+            CustomerName = entity.Customer?.Name,
+            Parts = entity.ProductParts.Select(mp => new PartStkDto
+            {
+                Id = mp.PartId,
+                InventoryCode = mp.Part?.Code ?? string.Empty,
+                PartNumber = mp.Part?.Name ?? string.Empty,
+                PartName = mp.Part?.Desc ?? string.Empty,
+                JetNumber = mp.JetNumber,
+                Qty = mp.Quantity,
+                Stks = stkMap.TryGetValue(mp.PartId, out var stks) ? stks : new List<string>(),
+                StkSelected = oldestStkMap.TryGetValue(mp.PartId, out var selected) ? selected : null
+            }).ToList()
+        };
+        
+        return dto;
+    }
+
     public async Task<ProductDto> CreateAsync(ProductCreateDto dto)
     {
         var entity = dto.Adapt<Product>();

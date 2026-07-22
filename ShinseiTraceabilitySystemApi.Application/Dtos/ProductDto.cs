@@ -49,3 +49,27 @@ public class ProductPartRequestDto
     public int Quantity { get; set; }
     public int JetNumber { get; set; }
 }
+
+public class ProductStkDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+    public List<PartStkDto> Parts { get; set; } = new List<PartStkDto>();
+}
+
+public class PartStkDto
+{
+    public int Id { get; set; }
+    public string InventoryCode { get; set; } = string.Empty;
+    public string PartNumber { get; set; } = string.Empty;
+    public string PartName { get; set; } = string.Empty;
+    public int JetNumber { get; set; }
+    public int Qty { get; set; }
+    public List<string> Stks { get; set; } = new List<string>();
+    [System.Text.Json.Serialization.JsonPropertyName("stk_selected")]
+    public string? StkSelected { get; set; }
+}

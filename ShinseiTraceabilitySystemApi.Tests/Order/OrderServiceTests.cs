@@ -380,7 +380,11 @@ public class OrderServiceTests
             LineId = 1,
             MachineId = 1,
             ProductId = 99,
-            LotQuantity = 2
+            LotQuantity = 2,
+            OrderItems = new List<OrderItemCreateByStkDto>
+            {
+                new() { StkNumber = "STK1" }
+            }
         };
 
         lineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.LineId)).ReturnsAsync(true);

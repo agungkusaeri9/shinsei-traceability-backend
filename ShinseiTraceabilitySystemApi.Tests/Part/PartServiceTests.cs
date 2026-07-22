@@ -170,7 +170,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             var entity = new Part { Id = 55, Name = "Found", Code = "C55" };
             partRepositoryMock
-                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), "Location"))
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
                 .ReturnsAsync(entity);
 
             var result = await sut.GetByIdAsync(55);
@@ -188,7 +188,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var sut = CreateSut(partRepositoryMock);
 
             partRepositoryMock
-                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), "Location"))
+                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
                 .ReturnsAsync((Part?)null);
 
             await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));

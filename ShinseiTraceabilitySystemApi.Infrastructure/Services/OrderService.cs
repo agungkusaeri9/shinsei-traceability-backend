@@ -284,10 +284,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             await ValidateOrder(dto);
 
-            var product = await _productRepository.GetByAsync(x => x.Id == dto.ProductId);
+            Product? product = null;
+            if (dto.ProductId.HasValue && dto.ProductId.Value > 0)
+            {
+                product = await _productRepository.GetByAsync(x => x.Id == dto.ProductId);
+            }
+            else if (!string.IsNullOrEmpty(dto.ProductCode))
+            {
+                product = await _productRepository.GetByAsync(x => x.Code == dto.ProductCode);
+            }
 
             if (product == null)
-                throw new InvalidOperationException($"Product with ID {dto.ProductId} not found.");
+                throw new InvalidOperationException($"Product not found (Id: {dto.ProductId}, Code: {dto.ProductCode}).");
 
             await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
@@ -295,73 +303,81 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             {
                 // 1. Ambil kebutuhan part per model
                 var productParts = await _productPartRepository.GetAllAsync(
-                    filter: x => x.ProductId == dto.ProductId,
+                    filter: x => x.ProductId == product.Id,
                     orderBy: q => q.OrderBy(x => x.Id),
                     trackChanges: false
                 );
 
                 if (!productParts.Any())
                     throw new KeyNotFoundException(
-                        $"Product with ID {dto.ProductId} does not have any parts."
+                        $"Product with ID {product.Id} does not have any parts."
                     );
 
                 // 2. Hitung total kebutuhan per part
                 var requiredMap = productParts.ToDictionary(
                     x => x.PartId,
-                    x => x.Quantity * dto.LotQuantity
+                    x => x.Quantity * (dto.LotQuantity ?? 0)
                 );
 
                 var partIds = requiredMap.Keys.ToList();
 
-                // 3. Ambil candidate batch part yang available (FIFO) - Snapshot Read
+                // 3. Ambil candidate batch part yang disediakan di request payload
+                var stkNumbers = dto.OrderItems
+                    .Select(x => x.StkNumber)
+                    .Where(stk => !string.IsNullOrWhiteSpace(stk))
+                    .Distinct()
+                    .ToList();
+
+                if (!stkNumbers.Any())
+                    throw new InvalidOperationException("Order must have at least one valid STK number.");
+
                 var candidateBatches = await _partBatchRepository.GetAllAsync(
-                    filter: x =>
-                        partIds.Contains(x.PartId) &&
-                        x.Status == "AVAILABLE",
-                    orderBy: q => q
-                            .OrderBy(x => x.ExpiredDate)
-                            .ThenBy(x => x.StkNumber),
+                    filter: x => stkNumbers.Contains(x.StkNumber) && x.Status == "AVAILABLE",
+                    orderBy: q => q.OrderBy(x => x.StkNumber),
                     trackChanges: false
                 );
 
-                if (!candidateBatches.Any())
-                    throw new InvalidOperationException(
-                        $"Product with ID {dto.ProductId} does not have any available part batches."
-                    );
+                var foundStkNumbers = candidateBatches.Select(x => x.StkNumber).ToHashSet();
+                var missingStks = stkNumbers.Where(stk => !foundStkNumbers.Contains(stk)).ToList();
+                if (missingStks.Any())
+                {
+                    throw new InvalidOperationException($"The following STK numbers are not found or not available: {string.Join(", ", missingStks)}");
+                }
 
                 var candidateIds = candidateBatches.Select(x => x.Id).Distinct().ToList();
 
                 // 4. Lock batch (Pessimistic Lock)
                 var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(candidateIds);
 
-                // 5. Re-filter & Re-sort setelah lock (untuk memastikan status masih AVAILABLE)
+                // 5. Re-filter setelah lock (untuk memastikan status masih AVAILABLE)
                 var partBatches = lockedBatches
                     .Where(x => x.Status == "AVAILABLE")
-                    .OrderBy(x => x.ExpiredDate)
-                    .ThenBy(x => x.StkNumber)
                     .ToList();
 
-                if (!partBatches.Any())
-                    throw new InvalidOperationException(
-                        $"Product with ID {dto.ProductId} does not have any available part batches after locking."
-                    );
+                var validLockedStks = partBatches.Select(x => x.StkNumber).ToHashSet();
+                var missingLockedStks = stkNumbers.Where(stk => !validLockedStks.Contains(stk)).ToList();
+                if (missingLockedStks.Any())
+                {
+                    throw new InvalidOperationException($"Part batch STK not available after locking: {string.Join(", ", missingLockedStks)}");
+                }
 
-                // 6. Penampung hasil
+                // 6. Validasi bahwa partBatch yang di-scan sesuai dengan part yang dibutuhkan oleh product
+                foreach (var batch in partBatches)
+                {
+                    if (!partIds.Contains(batch.PartId))
+                    {
+                        throw new InvalidOperationException($"STK {batch.StkNumber} is for Part ID {batch.PartId}, which is not required for this product.");
+                    }
+                }
+
+                // 7. Penampung hasil
                 var collectedMap = partIds.ToDictionary(id => id, _ => 0);
                 var selectedPartBatches = new List<PartBatch>();
 
-                // 7. Seleksi batch + reservasi stok
                 foreach (var batch in partBatches)
                 {
-                    if (!requiredMap.ContainsKey(batch.PartId))
-                        continue;
-
-                    if (collectedMap[batch.PartId] >= requiredMap[batch.PartId])
-                        continue;
-
                     collectedMap[batch.PartId] += batch.Quantity;
 
-                    // Contoh: langsung reserve batch
                     batch.Status = "RESERVED";
                     batch.UpdatedAt = DateTime.UtcNow;
 
@@ -380,16 +396,28 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     );
 
                 // 9. Buat Order
-                var order = dto.Adapt<Order>();
-                order.OrderType = "PRODUCT";
-                order.OrderItems = new List<OrderItem>();
+                var order = new Order
+                {
+                    PONumber = dto.PONumber,
+                    CustomerId = dto.CustomerId,
+                    PCBModelId = dto.PCBModelId,
+                    PCBModelFace = dto.PCBModelFace,
+                    OrderNumber = dto.OrderNumber,
+                    LotNumber = dto.LotNumber ?? string.Empty,
+                    LotQuantity = dto.LotQuantity,
+                    Date = dto.Date,
+                    LineId = dto.LineId,
+                    MachineId = dto.MachineId,
+                    ProductId = product.Id,
+                    OrderType = "PRODUCT",
+                    OrderItems = new List<OrderItem>()
+                };
 
                 foreach (var batch in selectedPartBatches)
                 {
                     order.OrderItems.Add(new OrderItem
                     {
-                        PartBatchId = batch.Id,
-                        // Quantity = requiredMap[batch.PartId] ?? 0
+                        PartBatchId = batch.Id
                     });
                 }
 
@@ -401,7 +429,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "CreateByProductAsync failed for ProductId: {ProductId}", dto.ProductId);
+                _logger.LogError(ex, "CreateByProductAsync failed for ProductId: {ProductId}, Code: {ProductCode}", dto.ProductId, dto.ProductCode);
                 await transaction.RollbackAsync();
                 throw;
             }
