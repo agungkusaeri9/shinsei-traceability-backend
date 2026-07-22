@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
@@ -20,6 +21,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpGet]
+        [ProducesResponseType(typeof(PaginatedList<SmtPartFinishDto>), 200)]
         public async Task<IActionResult> GetAll(
             [FromQuery] SmtPartFinishFilter filter
         )
@@ -30,6 +32,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPost]
+        [ProducesResponseType(typeof(SmtPartFinishDto), 201)]
         public async Task<IActionResult> Create(
             SmtPartFinishCreateDto dto
         )
@@ -40,6 +43,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpGet("{id:int}")]
+        [ProducesResponseType(typeof(SmtPartFinishDto), 200)]
         public async Task<IActionResult> GetById(int id)
         {
             var result = await _service.GetByIdAsync(id);
@@ -48,6 +52,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpDelete("{id:int}")]
+        [ProducesResponseType(200)]
         public async Task<IActionResult> Delete(int id) 
         {
             await _service.DeleteAsync(id);

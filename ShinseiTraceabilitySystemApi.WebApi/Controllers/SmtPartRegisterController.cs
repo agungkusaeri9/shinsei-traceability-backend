@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
@@ -20,6 +21,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpGet]
+        [ProducesResponseType(typeof(PaginatedList<SmtPartRegisterDto>), 200)]
         public async Task<IActionResult> GetPagedAsync (
             [FromQuery] SmtPartRegisterFilter filter
         )
@@ -30,6 +32,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPost]
+        [ProducesResponseType(typeof(SmtPartRegisterDto), 201)]
         public async Task<IActionResult> CreateAsync (
             [FromBody] SmtPartRegisterCreateDto dto
         )
@@ -40,6 +43,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpGet("{id:int}")]
+        [ProducesResponseType(typeof(SmtPartRegisterDto), 200)]
         public async Task<IActionResult> GetByIdAsync (int id)
         {
             var result = await _smtPartRegisterService.GetByIdAsync(id);
@@ -48,6 +52,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPatch("{id:int}")]
+        [ProducesResponseType(typeof(SmtPartRegisterDto), 200)]
         public async Task<IActionResult> UpdateAsync (
             int id, 
             [FromBody] SmtPartRegisterUpdateDto dto

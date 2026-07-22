@@ -587,31 +587,33 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber)
         {
-            var entity = await _orderRepository.GetByAsync(
-                x => x.LotNumber == LotNumber,
-                includeProperties: "Customer,PCBModel,Line,Machine,OrderItems,OrderItems.PartBatch");
+            var orders = await _orderRepository.GetAllAsync(
+                filter: x => x.LotNumber == LotNumber,
+                orderBy: q => q.OrderBy(x => x.Id),
+                includeProperties: "Customer,PCBModel,Line,Machine,OrderItems,OrderItems.PartBatch"
+            );
 
-            if (entity == null) throw new KeyNotFoundException("Order not found.");
+            var orderList = orders.ToList();
+            if (orderList.Count == 0) throw new KeyNotFoundException("Order not found.");
+
+            var first = orderList.First();
 
             return new SmtGetOrderResponseDto
             {
-                OrderId = entity.Id,
-                PoNumber = entity.PONumber,
-                Customer = entity.Customer?.Adapt<CustomerDto>(),
-                PCBModel = entity.PCBModel?.Adapt<PCBModelDto>(),
-                PCBModelFace = entity.PCBModelFace,
-                Details =
-                [
-                    new SmtResponseOrderDto
-                    {
-                        Line = entity.Line?.Adapt<LineDto>(),
-                        Machine = entity.Machine?.Adapt<MachineDto>(),
-                        PartBatches = entity.OrderItems
-                            .Where(x => x.PartBatch != null)
-                            .Select(x => x.PartBatch!)
-                            .Adapt<List<PartBatchDto>>()
-                    }
-                ]
+                Customer = first.Customer?.Adapt<CustomerDto>(),
+                PCBModel = first.PCBModel?.Adapt<PCBModelDto>(),
+                PCBModelFace = first.PCBModelFace,
+                Details = [.. orderList.Select(o => new SmtResponseOrderDto
+                {
+                    OrderId = o.Id,
+                    PoNumber = o.PONumber,
+                    Line = o.Line?.Adapt<LineDto>(),
+                    Machine = o.Machine?.Adapt<MachineDto>(),
+                    PartBatches = o.OrderItems
+                        .Where(x => x.PartBatch != null)
+                        .Select(x => x.PartBatch)
+                        .Adapt<List<PartBatchDto>>()
+                })]
             };
         }
     }
