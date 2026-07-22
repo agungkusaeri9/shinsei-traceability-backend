@@ -19,9 +19,5 @@ public static class LocationMappingConfig
                  src => src.ParentLocationId!.Value)
             .Map(dest => dest.RackName,
                  src => src.ParentLocation!.Name);
-
-        TypeAdapterConfig<Location, LocationListDto>
-            .NewConfig()
-            .Map(dest => dest.ChildLocations, src => src.ChildLocations.Select(c => c.Name).ToList());
     }
 }
