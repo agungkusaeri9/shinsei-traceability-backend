@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -41,7 +42,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object,
                 new Mock<ISupplierRepository>().Object,
                 new Mock<ICustomerService>().Object,
-                new Mock<ISupplierService>().Object
+                new Mock<ISupplierService>().Object,
+                NullLogger<PartService>.Instance
             );
         }
 
@@ -132,7 +134,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             partRepositoryMock
                 .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Code == "C500")))
-                .ReturnsAsync((Part p) => { p.Id = 99; p.Location = location; return p; });
+                .ReturnsAsync((Part p) => { p.Id = 99; p.PartLocations.Add(new PartLocation { LocationId = location.Id, Location = location }); return p; });
 
             var result = await sut.CreateAsync(dto);
 
@@ -238,7 +240,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
             var dto = new PartUpdateDto { Name = "NewName", Code = "C900", LocationId = 1 };
-            var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1), LocationId = 1 };
+            var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1) };
+            existing.PartLocations.Add(new PartLocation { LocationId = 1 });
             var location = new Location { Id = 1, Name = "Loc1" };
 
             partRepositoryMock
@@ -262,7 +265,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                     x.Name == "NewName" &&
                     x.Code == "C900" &&
                     x.UpdatedAt != default)))
-                .ReturnsAsync((Part r) => { r.Location = location; return r; });
+                .ReturnsAsync((Part r) => { r.PartLocations.Add(new PartLocation { LocationId = location.Id, Location = location }); return r; });
 
             var result = await sut.UpdateAsync(10, dto);
 
@@ -324,7 +327,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var sut = CreateSut(partRepositoryMock, stkRepoMock: stkRepoMock);
 
             var partCode = "C1";
-            var part = new Part { Id = 1, Name = "TestPart", Code = partCode, LocationId = 1, Location = new Location { Name = "Loc1" } };
+            var part = new Part { Id = 1, Name = "TestPart", Code = partCode };
+            part.PartLocations.Add(new PartLocation { LocationId = 1, Location = new Location { Name = "Loc1" } });
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var sequence = new STKNumberSequence { SequenceDate = today, LastSequence = 5 };
 
@@ -338,7 +342,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             Assert.Equal($"STK{today:yyyyMMdd}{sequence.LastSequence:D4}", stkNumber);
             Assert.Equal(6, sequence.LastSequence);
-            
+
             partRepositoryMock.VerifyAll();
             stkRepoMock.VerifyAll();
         }

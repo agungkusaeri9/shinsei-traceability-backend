@@ -36,6 +36,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
 
         public DbSet<STKNumberSequence> STKNumberSequences { get; set; }
 
+        public DbSet<PartLocation> PartLocations { get; set; }
+
 
         // SMT Area
         public DbSet<PartHistory> PartHistories { get; set; }

@@ -25,7 +25,7 @@ public class LocationService : ILocationService
             filter.Limit,
             filter: x => x.Level == "RACK" && (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ChildLocations,ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN)
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT)
         );
         
         var dtoList = data.Items.Adapt<List<LocationDto>>();
@@ -36,7 +36,7 @@ public class LocationService : ILocationService
     {
         var result = await _locationRepo.GetByAsync(
             x => x.Id == id && x.Level == "RACK",
-            includeProperties: "ChildLocations,ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN)
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT)
         );
 
         if (result == null)

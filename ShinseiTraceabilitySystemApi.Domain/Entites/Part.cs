@@ -16,10 +16,8 @@ public class Part : BaseEntity<int>
     public string Code { get; set; } = null!;
 
     public string? Desc { get; set; }
-    
-    public int? LocationId { get; set; }
-    [ForeignKey("LocationId")]
-    public Location? Location { get; set; }
+
+    public string? Type { get; set; }
 
     public int? SupplierId { get; set; }
 
@@ -31,7 +29,11 @@ public class Part : BaseEntity<int>
     [ForeignKey(nameof(CustomerId))]
     public Customer? Customer { get; set; }
 
+    public int? Qty { get; set; }
+
     public virtual ICollection<ProductPart> ProductParts { get; set; } = new List<ProductPart>();
 
     public virtual ICollection<PartBatch> PartBatches { get; set; } = new List<PartBatch>();
+
+    public virtual ICollection<PartLocation> PartLocations { get; set; } = new List<PartLocation>();
 }

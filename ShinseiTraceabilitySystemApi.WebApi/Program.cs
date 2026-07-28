@@ -160,6 +160,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 // 9. Mapster Configurations
 LocationMappingConfig.Register();
+PartMappingConfig.Register();
 SmtPartFinishMappingConfig.Register();
 AssyFinishMappingConfig.Register();
 //WhStockInMapping.Register();

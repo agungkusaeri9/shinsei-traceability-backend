@@ -18,14 +18,17 @@ public class Location : BaseEntity<int>
     [MaxLength(20)]
     public string? Level { get; set; }
 
+    [MaxLength(10)]
+    public string? Position { get; set; }
+
     public int? ParentLocationId { get; set; }
 
     [ForeignKey(nameof(ParentLocationId))]
     [JsonIgnore]
     public Location? ParentLocation { get; set; }
 
-    public Part? Part { get; set; }
-
     public ICollection<Location> ChildLocations { get; set; } = new List<Location>();
+
+    public virtual ICollection<PartLocation> PartLocations { get; set; } = new List<PartLocation>();
 }
 

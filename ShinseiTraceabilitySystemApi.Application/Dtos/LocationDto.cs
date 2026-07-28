@@ -6,6 +6,7 @@ public class LocationDto
     public string Name { get; set; } = null!;
     public string? Description { get; set; }
     public string Level { get; set; } = null!;
+    public string? Position { get; set; }
     public int? ParentLocationId { get; set; }
     
     public DateTime? CreatedAt { get; set; }

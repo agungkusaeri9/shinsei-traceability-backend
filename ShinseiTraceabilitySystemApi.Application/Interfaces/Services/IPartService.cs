@@ -17,5 +17,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
 
         Task<PartNewDto?> GetByCodeAsync(string code);
         Task ImportExcelAsync(IFormFile file);
+        Task ImportLocationMasterAsync(IFormFile file, List<string>? sheetNames);
+        Task ImportMasterPartAsync(IFormFile file);
+        Task ImportPartSupplierCustomerAsync(IFormFile file);
     }
 }

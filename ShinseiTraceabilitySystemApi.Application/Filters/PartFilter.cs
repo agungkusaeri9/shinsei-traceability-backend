@@ -1,8 +1,8 @@
-using ShinseiTraceabilitySystemApi.Application.Common;
-
 namespace ShinseiTraceabilitySystemApi.Application.Filters
 {
     public class PartFilter : BaseFilter
     {
+        public int? SupplierId { get; set; }
+        public int? CustomerId { get; set; }
     }
 }

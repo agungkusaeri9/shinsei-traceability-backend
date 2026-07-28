@@ -629,5 +629,29 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 message = "Import completed."
             });
         }
+
+        [HttpPost("import/master-part")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ImportMasterPart(IFormFile file)
+        {
+            await _partService.ImportMasterPartAsync(file);
+
+            return Ok(new
+            {
+                message = "Import master part completed."
+            });
+        }
+
+        [HttpPost("import/part-supplier-customer")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ImportPartSupplierCustomer(IFormFile file)
+        {
+            await _partService.ImportPartSupplierCustomerAsync(file);
+
+            return Ok(new
+            {
+                message = "Import part supplier & customer completed."
+            });
+        }
     }
 }
