@@ -13,7 +13,8 @@ public static class PartMapper
             Name = part.Name,
             Code = part.Code,
             Desc = part.Desc,
-            Location = MapLocation(part.Location),
+            Qty = part.Qty,
+            Locations = MapPartLocations(part.PartLocations),
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,
@@ -29,7 +30,8 @@ public static class PartMapper
             InventoryCode = part.Code,
             PartNumber = part.Name,
             PartName = part!.Desc!,
-            Location = MapLocation(part.Location),
+            Qty = part.Qty,
+            Locations = MapPartLocations(part.PartLocations),
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,
@@ -37,11 +39,33 @@ public static class PartMapper
         };
     }
 
-    private static PartLocationDto? MapLocation(Location? location)
+    private static List<PartLocationDto> MapPartLocations(ICollection<PartLocation>? partLocations)
     {
-        if (location == null)
+        if (partLocations == null || partLocations.Count == 0)
+            return new List<PartLocationDto>();
+
+        return partLocations
+            .Select(MapPartLocation)
+            .Where(dto => dto != null)
+            .Select(dto => dto!)
+            .ToList();
+    }
+
+    private static PartLocationDto? MapPartLocation(PartLocation? partLocation)
+    {
+        if (partLocation?.Location == null)
             return null;
 
+        var dto = MapLocationCore(partLocation.Location);
+        dto.Position = string.IsNullOrWhiteSpace(partLocation.Position) ? null : partLocation.Position;
+        if (string.IsNullOrWhiteSpace(dto.Description) && !string.IsNullOrWhiteSpace(partLocation.Position))
+            dto.Description = $"{partLocation.Location.Name} {partLocation.Position}";
+        dto.Qty = partLocation.Qty;
+        return dto;
+    }
+
+    private static PartLocationDto MapLocationCore(Location location)
+    {
         var dto = new PartLocationDto
         {
             Id = location.Id,
@@ -62,6 +86,15 @@ public static class PartMapper
         else if (location.Level == "RACK")
         {
             dto.Rack = location.Name;
+        }
+        else if (location.Level == "FRONT" || location.Level == "BACK")
+        {
+            dto.Position = location.Level;
+            dto.Bin = location.ParentLocation?.Name;
+            dto.Shelf = location.ParentLocation?.ParentLocation?.Name;
+            dto.Rack = location.ParentLocation?.ParentLocation?.ParentLocation?.Name;
+            if (string.IsNullOrWhiteSpace(dto.Description))
+                dto.Description = location.Name;
         }
         else
         {

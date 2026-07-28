@@ -56,7 +56,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.Location"
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.PartLocations"
         );
 
         var dtoList = MaterialFeedingMapper.ToMaterialFeedingDtoList(data.Items);
@@ -93,7 +93,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     {
         var entity = await _repository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.Location"
+            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.PartLocations"
         );
 
         if (entity == null)

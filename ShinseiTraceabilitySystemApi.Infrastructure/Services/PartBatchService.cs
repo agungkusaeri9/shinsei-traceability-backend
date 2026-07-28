@@ -28,7 +28,7 @@ public class PartBatchService : IPartBatchService
     {
         _repository = repository;
         _partRepository = partRepository;
-        _productPartRepository = productPartRepository; 
+        _productPartRepository = productPartRepository;
         _productRepository = productRepository;
         _historyService = historyService;
         _areaRepository = areaRepository;
@@ -42,7 +42,7 @@ public class PartBatchService : IPartBatchService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.StkNumber.Contains(filter.Search),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Part.Location.ParentLocation,Part.Location.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
         );
 
         var dtoList = PartBatchMapper.ToPartBatchDtoList(data.Items);
@@ -216,8 +216,8 @@ public class PartBatchService : IPartBatchService
             throw new KeyNotFoundException($"Part with ID {partId} not found.");
 
         var partBatches = await _repository.GetAllAsync(
-            filter: x => x.PartId == partId 
-                         && x.Status == "Available" 
+            filter: x => x.PartId == partId
+                         && x.Status == "Available"
                          && (x.ExpiredDate == null || x.ExpiredDate >= DateTime.Now),
             orderBy: q => q.OrderBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber)
         );
@@ -235,7 +235,7 @@ public class PartBatchService : IPartBatchService
             ReceivedDate = batch.ReceivedDate
         }).ToList();
     }
-    
+
     public async Task<bool> IsWhAcceptanceByStkNumberAsync(string stkNumber)
     {
         var latestHistory = await _historyService.GetLatestByStkNumberAsync(stkNumber);
@@ -260,7 +260,7 @@ public class PartBatchService : IPartBatchService
     {
         var entity = await _repository.GetByAsync(
             x => x.StkNumber == stkNumber,
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.Location,Part.Location.ParentLocation,Part.Location.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
         );
 
         if (entity == null)

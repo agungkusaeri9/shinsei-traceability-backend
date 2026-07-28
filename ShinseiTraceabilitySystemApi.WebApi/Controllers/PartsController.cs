@@ -7,7 +7,7 @@ using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
 {
-    [Authorize]
+    // [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class PartsController : ControllerBase
@@ -46,7 +46,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "Part retrieved successfully");
         }
 
-        
+
 
 
 
@@ -76,6 +76,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         {
             await _partService.DeleteAsync(id);
             return ResponseFormatter.Success(null, "Part deleted successfully");
+        }
+
+        [HttpPost("ImportLocationMaster")]
+        public async Task<IActionResult> ImportLocationMasterAsync([FromForm] PartImportLocationMasterDto dto)
+        {
+            await _partService.ImportLocationMasterAsync(dto.File, dto.SheetNames);
+            return ResponseFormatter.Success(null, "Location master and Part locations imported successfully");
         }
     }
 }

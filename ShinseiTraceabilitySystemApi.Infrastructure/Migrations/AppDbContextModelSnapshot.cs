@@ -245,6 +245,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int?>("ParentLocationId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Position")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -565,16 +569,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<string>("Desc")
                         .HasColumnType("longtext");
 
-                    b.Property<int?>("LocationId")
-                        .HasColumnType("int");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<int?>("Qty")
+                        .HasColumnType("int");
+
                     b.Property<int?>("SupplierId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
@@ -582,9 +589,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
-
-                    b.HasIndex("LocationId")
-                        .IsUnique();
 
                     b.HasIndex("SupplierId");
 
@@ -721,6 +725,46 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("PartBatchId");
 
                     b.ToTable("part_histories");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PartId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)")
+                        .HasDefaultValue("");
+
+                    b.Property<int?>("Qty")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocationId");
+
+                    b.HasIndex("PartId", "LocationId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("part_locations");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Product", b =>
@@ -1344,18 +1388,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CustomerId");
 
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Location", "Location")
-                        .WithOne("Part")
-                        .HasForeignKey("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "LocationId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId");
 
                     b.Navigation("Customer");
-
-                    b.Navigation("Location");
 
                     b.Navigation("Supplier");
                 });
@@ -1419,6 +1456,25 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Area");
 
                     b.Navigation("PartBatch");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartLocation", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Location", "Location")
+                        .WithMany("PartLocations")
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "Part")
+                        .WithMany("PartLocations")
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Location");
+
+                    b.Navigation("Part");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Product", b =>
@@ -1560,7 +1616,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                 {
                     b.Navigation("ChildLocations");
 
-                    b.Navigation("Part");
+                    b.Navigation("PartLocations");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.MaterialFeeding", b =>
@@ -1580,6 +1636,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
                 {
                     b.Navigation("PartBatches");
+
+                    b.Navigation("PartLocations");
 
                     b.Navigation("ProductParts");
                 });

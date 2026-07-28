@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
 
 namespace ShinseiTraceabilitySystemApi.Application.Dtos
 {
@@ -8,7 +9,9 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string Name { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public string? Desc { get; set; }
+        public int? Qty { get; set; }
         public PartLocationDto? Location { get; set; }
+        public List<PartLocationDto> Locations { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -21,7 +24,9 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string InventoryCode { get; set; } = string.Empty;
         public string PartNumber { get; set; } = string.Empty;
         public string PartName { get; set; } = string.Empty;
+        public int? Qty { get; set; }
         public PartLocationDto? Location { get; set; }
+        public List<PartLocationDto> Locations { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -34,7 +39,9 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? Rack { get; set; }
         public string? Shelf { get; set; }
         public string? Bin { get; set; }
+        public string? Position { get; set; }
         public string? Description { get; set; }
+        public int? Qty { get; set; }
     }
 
     public class PartCreateDto
@@ -47,8 +54,16 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [MaxLength(30)]
         public string Code { get; set; } = string.Empty;
 
+        public int? Qty { get; set; }
+
         [Required]
         public int LocationId { get; set; }
+
+        public List<int>? LocationIds { get; set; }
+
+        public int? SupplierId { get; set; }
+
+        public int? CustomerId { get; set; }
     }
 
     public class PartUpdateDto
@@ -60,10 +75,16 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         [MaxLength(30)]
         public string Code { get; set; } = string.Empty;
+        public int? Qty { get; set; }
 
         [Required]
         public int LocationId { get; set; }
 
+        public List<int>? LocationIds { get; set; }
+
+        public int? SupplierId { get; set; }
+
+        public int? CustomerId { get; set; }
     }
 
     public class PartGenerateSTKDto
@@ -71,5 +92,13 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         [MaxLength(30)]
         public string PartCode { get; set; } = string.Empty;
+    }
+
+    public class PartImportLocationMasterDto
+    {
+        [Required]
+        public IFormFile File { get; set; } = null!;
+
+        public List<string>? SheetNames { get; set; }
     }
 }
