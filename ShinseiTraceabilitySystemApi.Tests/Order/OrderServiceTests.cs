@@ -81,8 +81,6 @@ public class OrderServiceTests
                 OrderNumber = "ORD1",
                 Customer = new Customer { Id = 1, Name = "C1" },
                 PCBModel = new PCBModel { Id = 1, Name = "PCB1" },
-                Line = new Line { Id = 1, Name = "L1" },
-                Machine = new Machine { Id = 1, Name = "M1" },
                 OrderType = "PART"
             }
         };
@@ -124,13 +122,11 @@ public class OrderServiceTests
             OrderNumber = "ORD-X",
             Customer = new Customer { Id = 1, Name = "Cust" },
             PCBModel = new PCBModel { Id = 1, Name = "PCB" },
-            Line = new Line { Id = 1, Name = "Line1" },
-            Machine = new Machine { Id = 1, Name = "Machine1" },
             OrderType = "PART"
         };
 
         orderRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(10);
@@ -155,13 +151,11 @@ public class OrderServiceTests
             OrderNumber = "ORD-Y",
             Customer = new Customer { Id = 1, Name = "Cust" },
             PCBModel = new PCBModel { Id = 1, Name = "PCB" },
-            Line = new Line { Id = 1, Name = "Line1" },
-            Machine = new Machine { Id = 1, Name = "Machine1" },
             OrderType = "PART"
         };
 
         orderRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,Line,Machine,OrderItems,OrderItems.PartBatch,PCBModel,MaterialFeedings"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByOrderNumberAsync("ORD-Y");
@@ -203,16 +197,12 @@ public class OrderServiceTests
             OrderNumber = "ORD-1",
             LotNumber = "LOT-1",
             Date = DateTime.UtcNow.Date,
-            LineId = 1,
-            MachineId = 1,
             OrderItems = new List<OrderItemCreateDto>
             {
-                new() { PartBatchId = 100 }
+                new() { PartBatchId = 100, LineId = 1, MachineId = 1 }
             }
         };
 
-        lineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.LineId)).ReturnsAsync(true);
-        machineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.MachineId)).ReturnsAsync(true);
         customerRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.CustomerId)).ReturnsAsync(true);
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber)).ReturnsAsync(false);
@@ -280,16 +270,12 @@ public class OrderServiceTests
             OrderNumber = "ORD-UPDATED",
             LotNumber = "LOT-1",
             Date = DateTime.UtcNow.Date,
-            LineId = 1,
-            MachineId = 1,
             OrderItems = new List<OrderItemCreateDto>
             {
-                new() { PartBatchId = 200 }
+                new() { PartBatchId = 200, LineId = 1, MachineId = 1 }
             }
         };
 
-        lineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.LineId)).ReturnsAsync(true);
-        machineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.MachineId)).ReturnsAsync(true);
         customerRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.CustomerId)).ReturnsAsync(true);
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber && x.Id != 10)).ReturnsAsync(false);
@@ -302,8 +288,6 @@ public class OrderServiceTests
             CustomerId = 1,
             PCBModelId = 1,
             PCBModelFace = 'A',
-            LineId = 1,
-            MachineId = 1,
             OrderType = "PART",
             OrderItems = new List<OrderItem>(),
             MaterialFeedings = new List<MaterialFeeding>()
@@ -377,18 +361,14 @@ public class OrderServiceTests
             OrderNumber = "ORD-M-1",
             LotNumber = "LOT-1",
             Date = DateTime.UtcNow.Date,
-            LineId = 1,
-            MachineId = 1,
             ProductId = 99,
             LotQuantity = 2,
             OrderItems = new List<OrderItemCreateByStkDto>
             {
-                new() { StkNumber = "STK1" }
+                new() { StkNumber = "STK1", LineId = 1, MachineId = 1 }
             }
         };
 
-        lineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.LineId)).ReturnsAsync(true);
-        machineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.MachineId)).ReturnsAsync(true);
         customerRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.CustomerId)).ReturnsAsync(true);
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber)).ReturnsAsync(false);
@@ -492,14 +472,14 @@ public class OrderServiceTests
             OrderNumber = "ORD-M-UPDATED",
             LotNumber = "LOT-1",
             Date = DateTime.UtcNow.Date,
-            LineId = 1,
-            MachineId = 1,
             ProductId = 99,
-            LotQuantity = 2
+            LotQuantity = 2,
+            OrderItems = new List<OrderItemCreateByStkDto>
+            {
+                new() { StkNumber = "STK1", LineId = 1, MachineId = 1 }
+            }
         };
 
-        lineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.LineId)).ReturnsAsync(true);
-        machineRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.MachineId)).ReturnsAsync(true);
         customerRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.CustomerId)).ReturnsAsync(true);
         pcbModelRepositoryMock.Setup(r => r.ExistsAsync(x => x.Id == dto.PCBModelId)).ReturnsAsync(true);
         orderRepositoryMock.Setup(r => r.ExistsAsync(x => x.OrderNumber == dto.OrderNumber && x.Id != 10)).ReturnsAsync(false);
@@ -516,8 +496,6 @@ public class OrderServiceTests
             CustomerId = 1,
             PCBModelId = 1,
             PCBModelFace = 'A',
-            LineId = 1,
-            MachineId = 1,
             ProductId = 99,
             LotQuantity = 1,
             OrderType = "PRODUCT",

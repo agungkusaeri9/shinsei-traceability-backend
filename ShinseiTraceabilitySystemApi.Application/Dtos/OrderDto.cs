@@ -15,8 +15,6 @@ public class OrderDto
     public int LotQuantity { get; set; }
     public ProductDto? Product { get; set; }
     public DateTime Date { get; set; }
-    public LineDto? Line { get; set; }
-    public MachineDto? Machine { get; set; }
     public string OrderType { get; set; } = null!;
     public List<OrderItemDto> OrderItems { get; set; } = new();
     public List<MaterialFeedingDto> MaterialFeedings { get; set; } = new();
@@ -41,10 +39,6 @@ public class OrderCreateDto
     public string? LotNumber { get; set; }
     [Required]
     public DateTime Date { get; set; }
-    [Required]
-    public int? LineId { get; set; }
-    [Required]
-    public int? MachineId { get; set; }
 }
 
 public class OrderCreateByPartDto: OrderCreateDto
@@ -69,6 +63,8 @@ public class OrderItemCreateByStkDto
 {
     [Required]
     public string StkNumber { get; set; } = null!;
+    public int? LineId { get; set; }
+    public int? MachineId { get; set; }
 }
 
 public class OrderUpdateDto
@@ -87,10 +83,6 @@ public class OrderUpdateDto
     public string? LotNumber { get; set; }
     [Required]
     public DateTime Date { get; set; }
-    [Required]
-    public int? LineId { get; set; }
-    [Required]
-    public int? MachineId { get; set; }
 }
 
 public class OrderUpdateByPartDto: OrderCreateDto
@@ -106,6 +98,8 @@ public class OrderUpdateByProductDto: OrderCreateDto
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
     public int? LotQuantity { get; set; }
+    [Required]
+    public List<OrderItemCreateByStkDto> OrderItems { get; set; } = new();
 }
 
 public class OrderDtoForSmt

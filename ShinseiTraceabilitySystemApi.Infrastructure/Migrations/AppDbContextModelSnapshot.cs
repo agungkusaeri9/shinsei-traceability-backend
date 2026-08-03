@@ -406,18 +406,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<int?>("LineId")
-                        .HasColumnType("int");
-
                     b.Property<string>("LotNumber")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
                     b.Property<int?>("LotQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("MachineId")
                         .HasColumnType("int");
 
                     b.Property<string>("OrderNumber")
@@ -451,10 +445,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
-
-                    b.HasIndex("LineId");
-
-                    b.HasIndex("MachineId");
 
                     b.HasIndex("PCBModelId");
 
@@ -503,6 +493,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("LineId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MachineId")
+                        .HasColumnType("int");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
@@ -513,6 +509,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LineId");
+
+                    b.HasIndex("MachineId");
 
                     b.HasIndex("OrderId");
 
@@ -819,6 +819,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<int>("JetNumber")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LineId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MachineId")
+                        .HasColumnType("int");
+
                     b.Property<int>("PartId")
                         .HasColumnType("int");
 
@@ -832,6 +838,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LineId");
+
+                    b.HasIndex("MachineId");
 
                     b.HasIndex("PartId");
 
@@ -1313,16 +1323,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Line", "Line")
-                        .WithMany()
-                        .HasForeignKey("LineId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", "Machine")
-                        .WithMany()
-                        .HasForeignKey("MachineId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", "PCBModel")
                         .WithMany()
                         .HasForeignKey("PCBModelId")
@@ -1334,10 +1334,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Customer");
-
-                    b.Navigation("Line");
-
-                    b.Navigation("Machine");
 
                     b.Navigation("PCBModel");
 
@@ -1365,6 +1361,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderItem", b =>
                 {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Line", "Line")
+                        .WithMany()
+                        .HasForeignKey("LineId");
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", "Machine")
+                        .WithMany()
+                        .HasForeignKey("MachineId");
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Order", "Order")
                         .WithMany("OrderItems")
                         .HasForeignKey("OrderId")
@@ -1376,6 +1380,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("PartBatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Line");
+
+                    b.Navigation("Machine");
 
                     b.Navigation("Order");
 
@@ -1489,6 +1497,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.ProductPart", b =>
                 {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Line", "Line")
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", "Machine")
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "Part")
                         .WithMany("ProductParts")
                         .HasForeignKey("PartId")
@@ -1500,6 +1518,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Line");
+
+                    b.Navigation("Machine");
 
                     b.Navigation("Part");
 

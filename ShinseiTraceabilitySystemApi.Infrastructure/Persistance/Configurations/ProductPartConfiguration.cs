@@ -23,6 +23,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey(pp => pp.PartId)
                 .OnDelete(DeleteBehavior.Restrict);
                 // Restrict: Cannot delete a Part if it is used in a Product.
+
+            // Relationship: ProductPart -> Line (Many-to-One)
+            builder
+                .HasOne(pp => pp.Line)
+                .WithMany()
+                .HasForeignKey(pp => pp.LineId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Relationship: ProductPart -> Machine (Many-to-One)
+            builder
+                .HasOne(pp => pp.Machine)
+                .WithMany()
+                .HasForeignKey(pp => pp.MachineId)
+                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

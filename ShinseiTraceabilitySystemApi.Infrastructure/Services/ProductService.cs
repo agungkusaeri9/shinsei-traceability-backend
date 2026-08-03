@@ -38,7 +38,7 @@ public class ProductService : IProductService
                          x.Code.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ProductParts.Part,Customer"
+            includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"
         );
         var dtoList = data.Items.Adapt<List<ProductDto>>();
         
@@ -56,6 +56,8 @@ public class ProductService : IProductService
                     Code = mp.Part?.Code,
                     JetNumber = mp.JetNumber,
                     Quantity = mp.Quantity,
+                    LineId = mp.LineId,
+                    MachineId = mp.MachineId,
                     CreatedAt = mp.Part?.CreatedAt,
                     UpdatedAt = mp.Part?.UpdatedAt
                 }).ToList();
@@ -73,7 +75,7 @@ public class ProductService : IProductService
                          x.Code.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ProductParts.Part,Customer"
+            includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"
         );
         var dtoList = data.Adapt<List<ProductDto>>();
         
@@ -91,6 +93,8 @@ public class ProductService : IProductService
                     Code = mp.Part?.Code,
                     JetNumber = mp.JetNumber,
                     Quantity = mp.Quantity,
+                    LineId = mp.LineId,
+                    MachineId = mp.MachineId,
                     CreatedAt = mp.Part?.CreatedAt,
                     UpdatedAt = mp.Part?.UpdatedAt
                 }).ToList();
@@ -110,7 +114,7 @@ public class ProductService : IProductService
                          x.Code.Contains(filter.Search) ||
                          (x.Description != null && x.Description.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ProductParts.Part,Customer"
+            includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"
         );
         
         var dtoList = data.Items.Select(x => new ProductStkDto
@@ -128,7 +132,9 @@ public class ProductService : IProductService
                 PartNumber = mp.Part?.Name ?? string.Empty,
                 PartName = mp.Part?.Desc ?? string.Empty,
                 JetNumber = mp.JetNumber,
-                Qty = mp.Quantity
+                Qty = mp.Quantity,
+                LineId = mp.LineId,
+                MachineId = mp.MachineId
             }).ToList()
         }).ToList();
 
@@ -137,7 +143,7 @@ public class ProductService : IProductService
 
     public async Task<ProductStkDto> GetProductStkByIdAsync(int id)
     {
-        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,Customer");
+        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer");
         if (entity == null) throw new KeyNotFoundException("Product not found.");
         
         var partIds = entity.ProductParts.Select(mp => mp.PartId).ToList();
@@ -185,6 +191,8 @@ public class ProductService : IProductService
                 PartName = mp.Part?.Desc ?? string.Empty,
                 JetNumber = mp.JetNumber,
                 Qty = mp.Quantity,
+                LineId = mp.LineId,
+                MachineId = mp.MachineId,
                 Stks = stkMap.TryGetValue(mp.PartId, out var stks) ? stks : new List<string>(),
                 StkSelected = oldestStkMap.TryGetValue(mp.PartId, out var selected) ? selected : null
             }).ToList()
@@ -213,7 +221,9 @@ public class ProductService : IProductService
                 {
                     PartId = item.PartId,
                     Quantity = item.Quantity,
-                    JetNumber = item.JetNumber
+                    JetNumber = item.JetNumber,
+                    LineId = item.LineId,
+                    MachineId = item.MachineId
                 });
             }
         }
@@ -225,7 +235,9 @@ public class ProductService : IProductService
         {
             Id = mp.PartId,
             Quantity = mp.Quantity,
-            JetNumber = mp.JetNumber
+            JetNumber = mp.JetNumber,
+            LineId = mp.LineId,
+            MachineId = mp.MachineId
         }).ToList();
         
         return result;
@@ -233,7 +245,7 @@ public class ProductService : IProductService
 
     public async Task<ProductDto?> GetByIdAsync(int id)
     {
-        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,Customer");
+        var entity = await _productRepo.GetByAsync(x => x.Id == id, includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer");
         if (entity == null) throw new KeyNotFoundException("Product not found.");
         
         var dto = entity.Adapt<ProductDto>();
@@ -245,6 +257,8 @@ public class ProductService : IProductService
             Code = mp.Part?.Code,
             JetNumber = mp.JetNumber,
             Quantity = mp.Quantity,
+            LineId = mp.LineId,
+            MachineId = mp.MachineId,
             CreatedAt = mp.Part?.CreatedAt,
             UpdatedAt = mp.Part?.UpdatedAt
         }).ToList();
@@ -278,6 +292,8 @@ public class ProductService : IProductService
                 {
                     existingPart.Quantity = partDto.Quantity;
                     existingPart.JetNumber = partDto.JetNumber;
+                    existingPart.LineId = partDto.LineId;
+                    existingPart.MachineId = partDto.MachineId;
                 }
                 else
                 {
@@ -285,7 +301,9 @@ public class ProductService : IProductService
                     {
                         PartId = partDto.PartId,
                         Quantity = partDto.Quantity,
-                        JetNumber = partDto.JetNumber
+                        JetNumber = partDto.JetNumber,
+                        LineId = partDto.LineId,
+                        MachineId = partDto.MachineId
                     });
                 }
             }
@@ -294,7 +312,7 @@ public class ProductService : IProductService
         var updatedEntity = await _productRepo.UpdateAsync(existing);
         
         // Re-fetch to get included data for DTO mapping
-        var reFetched = await _productRepo.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "ProductParts.Part,Customer");
+        var reFetched = await _productRepo.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer");
         
         if (reFetched == null)
         {
@@ -311,6 +329,8 @@ public class ProductService : IProductService
             Code = mp.Part?.Code,
             JetNumber = mp.JetNumber,
             Quantity = mp.Quantity,
+            LineId = mp.LineId,
+            MachineId = mp.MachineId,
             CreatedAt = mp.Part?.CreatedAt,
             UpdatedAt = mp.Part?.UpdatedAt
         }).ToList();
