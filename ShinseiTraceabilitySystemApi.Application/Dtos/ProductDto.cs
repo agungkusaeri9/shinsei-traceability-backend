@@ -19,8 +19,9 @@ public class ProductDto
     public string? Name { get; set; }
     public string? Code { get; set; }
     public int Quantity { get; set; }
-
     public int JetNumber { get; set; }
+    public int? LineId { get; set; }
+    public int? MachineId { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
@@ -48,6 +49,8 @@ public class ProductPartRequestDto
     public int PartId { get; set; }
     public int Quantity { get; set; }
     public int JetNumber { get; set; }
+    public int? LineId { get; set; }
+    public int? MachineId { get; set; }
 }
 
 public class ProductStkDto
@@ -69,6 +72,8 @@ public class PartStkDto
     public string PartName { get; set; } = string.Empty;
     public int JetNumber { get; set; }
     public int Qty { get; set; }
+    public int? LineId { get; set; }
+    public int? MachineId { get; set; }
     public List<string> Stks { get; set; } = new List<string>();
     [System.Text.Json.Serialization.JsonPropertyName("stk_selected")]
     public string? StkSelected { get; set; }
