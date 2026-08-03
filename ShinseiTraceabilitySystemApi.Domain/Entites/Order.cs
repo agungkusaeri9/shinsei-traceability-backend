@@ -38,13 +38,13 @@ public class Order : BaseEntity<int>
 
     public DateTime Date { get; set; }
 
-    public int? LineId { get; set; }
-    [ForeignKey("LineId")]
-    public Line? Line { get; set; }
+    // public int? LineId { get; set; }
+    // [ForeignKey("LineId")]
+    // public Line? Line { get; set; }
 
-    public int? MachineId { get; set; }
-    [ForeignKey("MachineId")]
-    public Machine? Machine { get; set; }
+    // public int? MachineId { get; set; }
+    // [ForeignKey("MachineId")]
+    // public Machine? Machine { get; set; }
 
     [MaxLength(50)]
     public string OrderType { get; set; } = null!;
