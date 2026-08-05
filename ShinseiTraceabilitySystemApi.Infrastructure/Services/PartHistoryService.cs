@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using Mapster;
 using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
@@ -160,7 +160,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 };
                 await CreatePartHistory(dto);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
 
             }

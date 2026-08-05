@@ -680,7 +680,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 partsAdded, partsUpdated, skippedEmpty);
         }
 
-        public async Task ImportPartSupplierCustomerAsync(IFormFile file)
+        public async Task<object> ImportPartSupplierCustomerAsync(IFormFile file)
         {
             ValidateExcelFile(file);
 
@@ -693,6 +693,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             int updated = 0;
             int skipped = 0;
+            
+            var createdPartsLog = new List<object>();
+            var updatedPartsLog = new List<object>();
 
             _logger.LogInformation(
                 "[ImportPartSupplierCustomer] START — FileName={FileName}, Size={SizeBytes} bytes",
@@ -707,26 +710,45 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var row = worksheet.Row(rowNum);
 
                 var inventoryId  = row.Cell("B").GetString().Trim();
+                var partName     = row.Cell("C").GetString().Trim();
+                var partDesc     = row.Cell("D").GetString().Trim();
                 var customerName = row.Cell("E").GetString().Trim();
                 var supplierName = row.Cell("F").GetString().Trim();
 
-                if (string.IsNullOrWhiteSpace(inventoryId))
+                if (string.IsNullOrWhiteSpace(partName))
                 {
                     skipped++;
                     continue;
                 }
 
-                var part = await _partRepository.GetByAsync(x => x.Code == inventoryId);
+                bool isNewPart = false;
+                var part = await _partRepository.GetByAsync(x => x.Name == partName);
                 if (part == null)
                 {
-                    _logger.LogWarning(
-                        "[ImportPartSupplierCustomer] Row {Row} — Part with Code='{Code}' not found, skipped",
-                        rowNum, inventoryId);
-                    skipped++;
-                    continue;
+                    part = new Part
+                    {
+                        Name = partName,
+                        Code = inventoryId,
+                        Desc = string.IsNullOrWhiteSpace(partDesc) ? null : partDesc
+                    };
+                    isNewPart = true;
                 }
 
                 bool changed = false;
+
+                // ── Code ──────────────────────────────────────────────────
+                if (!string.IsNullOrWhiteSpace(inventoryId) && part.Code != inventoryId)
+                {
+                    part.Code = inventoryId;
+                    changed = true;
+                }
+
+                // ── Description ───────────────────────────────────────────
+                if (!string.IsNullOrWhiteSpace(partDesc) && part.Desc != partDesc)
+                {
+                    part.Desc = partDesc;
+                    changed = true;
+                }
 
                 // ── Customer ──────────────────────────────────────────────
                 if (!string.IsNullOrWhiteSpace(customerName))
@@ -750,21 +772,42 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     }
                 }
 
-                if (changed)
+                if (isNewPart)
+                {
+                    await _partRepository.AddAsync(part);
+                    updated++;
+                    
+                    createdPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName });
+
+                    _logger.LogInformation(
+                        "[ImportPartSupplierCustomer] CREATED Row={Row} — Name='{Name}', Code='{Code}', Customer='{Customer}', Supplier='{Supplier}'",
+                        rowNum, partName, inventoryId, customerName, supplierName);
+                }
+                else if (changed)
                 {
                     part.UpdatedAt = DateTime.UtcNow;
                     await _partRepository.UpdateAsync(part);
                     updated++;
+                    
+                    updatedPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName });
 
                     _logger.LogInformation(
-                        "[ImportPartSupplierCustomer] UPDATE Row={Row} — Code='{Code}', Customer='{Customer}', Supplier='{Supplier}'",
-                        rowNum, inventoryId, customerName, supplierName);
+                        "[ImportPartSupplierCustomer] UPDATE Row={Row} — Name='{Name}', Code='{Code}', Customer='{Customer}', Supplier='{Supplier}'",
+                        rowNum, partName, inventoryId, customerName, supplierName);
                 }
             }
 
             _logger.LogInformation(
                 "[ImportPartSupplierCustomer] DONE — Updated={Updated}, Skipped={Skipped}",
                 updated, skipped);
+                
+            return new {
+                TotalCreated = createdPartsLog.Count,
+                TotalUpdated = updatedPartsLog.Count,
+                TotalSkipped = skipped,
+                CreatedData = createdPartsLog,
+                UpdatedData = updatedPartsLog
+            };
         }
 
         public async Task ImportLocationMasterAsync(IFormFile file, List<string>? sheetNames)
@@ -792,6 +835,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var locationCache = new Dictionary<(string Level, string Name, int? ParentId), int>();
             var locationReverseCache = new Dictionary<int, (string Level, string Name, int? ParentId)>();
+
+            var successfulData = new List<(string Rack, string ShelfBin, string Position, string PartName, string Qty)>();
 
             int processedSheets = 0;
             int createdLocationCount = 0;
@@ -879,15 +924,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 {
                     var row = worksheet.Row(rowNum);
 
-                    var frontShelfNoRaw = row.Cell("A").GetString().Trim();
-                    var frontPartName = row.Cell("B").GetString().Trim();
-                    var frontQtyRaw = row.Cell("M").GetString().Trim();
-                    var frontBinRaw = row.Cell("C").GetString().Trim();
+                    var frontBinRaw = row.Cell("A").GetString().Trim();
+                    var frontPartName = new[] { "B", "C", "D", "E", "F" }
+                        .Select(c => row.Cell(c).GetString().Trim())
+                        .FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "";
+                    var frontQtyRaw = row.Cell("N").GetString().Trim();
+                    var frontShelfNoRaw = ""; // Derived from Bin
 
-                    var backShelfNoRaw = row.Cell("N").GetString().Trim();
-                    var backPartName = row.Cell("O").GetString().Trim();
-                    var backQtyRaw = row.Cell("Z").GetString().Trim();
-                    var backBinRaw = row.Cell("P").GetString().Trim();
+                    var backBinRaw = row.Cell("O").GetString().Trim();
+                    var backPartName = new[] { "P", "Q", "R", "S", "T" }
+                        .Select(c => row.Cell(c).GetString().Trim())
+                        .FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "";
+                    var backQtyRaw = row.Cell("AA").GetString().Trim();
+                    var backShelfNoRaw = ""; // Derived from Bin
 
                     bool rowIsEmpty =
                         string.IsNullOrWhiteSpace(frontShelfNoRaw) && string.IsNullOrWhiteSpace(frontPartName) &&
@@ -913,7 +962,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             logCreatedCb: (_, created) => { if (created) createdLocationCount++; });
 
                         bool matched = await AssignPartToBinPositionAsync(frontPartName, binId, "FRONT", frontQtyRaw, locationReverseCache, sheetName, rowNum, "FRONT");
-                        if (matched) partMatchCount++; else partNotFoundCount++;
+                        if (matched) 
+                        {
+                            partMatchCount++;
+                            successfulData.Add((sheetName, $"Shelf: {fshelf}, Bin: {fbin}", "FRONT", frontPartName, frontQtyRaw));
+                        }
+                        else partNotFoundCount++;
                     }
                     else if (!string.IsNullOrWhiteSpace(frontShelfNoRaw) || !string.IsNullOrWhiteSpace(frontBinRaw))
                     {
@@ -935,7 +989,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             logCreatedCb: (_, created) => { if (created) createdLocationCount++; });
 
                         bool matched = await AssignPartToBinPositionAsync(backPartName, binId, "BACK", backQtyRaw, locationReverseCache, sheetName, rowNum, "BACK");
-                        if (matched) partMatchCount++; else partNotFoundCount++;
+                        if (matched) 
+                        {
+                            partMatchCount++;
+                            successfulData.Add((sheetName, $"Shelf: {bshelf}, Bin: {bbin}", "BACK", backPartName, backQtyRaw));
+                        }
+                        else partNotFoundCount++;
                     }
                     else if (!string.IsNullOrWhiteSpace(backShelfNoRaw) || !string.IsNullOrWhiteSpace(backBinRaw))
                     {
@@ -947,6 +1006,29 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             _logger.LogInformation("[ImportLocationMaster] Saving changes to DB ...");
             int changedCount = await _dbContext.SaveChangesAsync();
+
+            try
+            {
+                var logPath = Path.Combine(Directory.GetCurrentDirectory(), "logs.txt");
+                using var logWriter = new StreamWriter(logPath, append: false);
+                await logWriter.WriteLineAsync($"=== HASIL IMPORT LOCATION PADA {DateTime.Now:yyyy-MM-dd HH:mm:ss} ===");
+                
+                var groupedByRack = successfulData.GroupBy(x => x.Rack).ToList();
+                foreach (var group in groupedByRack)
+                {
+                    await logWriter.WriteLineAsync($"\nRACK (SHEET): {group.Key}");
+                    await logWriter.WriteLineAsync("--------------------------------------------------------------------------------");
+                    foreach (var item in group)
+                    {
+                        await logWriter.WriteLineAsync($"- PartName: {item.PartName,-25} | Qty: {item.Qty,-6} | {item.ShelfBin,-25} [{item.Position}]");
+                    }
+                }
+                _logger.LogInformation("[ImportLocationMaster] Berhasil menulis hasil sukses ke logs.txt");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[ImportLocationMaster] Gagal menulis ke logs.txt");
+            }
 
             _logger.LogInformation(
                 "[ImportLocationMaster] DONE — ProcessedSheets={PSheets}, LocationsCreated={LocCreated}, DBChangedRows={DbChanged}, " +
@@ -1147,21 +1229,38 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             string positionDisplay = !string.IsNullOrWhiteSpace(position) ? $"[{position}]" : "";
 
             var part = await _partRepository.GetByAsync(x => x.Name == partName);
-            if (part == null)
+            bool isNewPart = false;
+            
+            int? qtyApplied = null;
+            if (int.TryParse(qtyRaw, out var qty) && qty >= 0) // >= 0 if qty can be 0, but let's just keep > 0 if that's what was there. Actually let's just do out var qty and use it
             {
-                _logger.LogWarning(
-                    "[AssignPart] Sheet '{Sheet}' Row {Row} {SlotType} — ❌ Part TIDAK DITEMUKAN. " +
-                    "PartName='{PartName}' | Lokasi target='{LocPath}{Pos}' (BinId={BinId}) | QtyRaw={QtyRaw}. " +
-                    "Part di-skip.",
-                    sheet, row, slotType, partName, locationPath, positionDisplay, binId, qtyRaw);
-                return false;
+                qtyApplied = qty;
             }
 
-            int? qtyApplied = null;
-            if (int.TryParse(qtyRaw, out var qty) && qty > 0)
+            if (part == null)
             {
-                part.Qty = qty;
-                qtyApplied = qty;
+                part = new Part
+                {
+                    Name = partName,
+                    Code = partName.Length > 30 ? partName.Substring(0, 30) : partName,
+                    Qty = qtyApplied,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                await _partRepository.AddAsync(part);
+                isNewPart = true;
+                
+                _logger.LogInformation(
+                    "[AssignPart] Sheet '{Sheet}' Row {Row} {SlotType} — ✨ Part BARU DIBUAT. " +
+                    "PartName='{PartName}' | Lokasi target='{LocPath}{Pos}' (BinId={BinId}) | QtyRaw={QtyRaw}.",
+                    sheet, row, slotType, partName, locationPath, positionDisplay, binId, qtyRaw);
+            }
+            else
+            {
+                if (qtyApplied.HasValue)
+                {
+                    part.Qty = qtyApplied;
+                }
             }
 
             var existingPartLocation = await _dbContext.PartLocations
@@ -1184,8 +1283,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingPartLocation.UpdatedAt = DateTime.UtcNow;
             }
 
-            part.UpdatedAt = DateTime.UtcNow;
-            await _partRepository.UpdateAsync(part);
+            if (!isNewPart)
+            {
+                part.UpdatedAt = DateTime.UtcNow;
+                await _partRepository.UpdateAsync(part);
+            }
 
             _logger.LogInformation(
                 "[AssignPart] Sheet '{Sheet}' Row {Row} {SlotType} — ✅ Part DITEMUKAN & DIUPDATE. " +
@@ -1196,6 +1298,274 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 isNewAssignment ? "NEW-ADD" : "EXISTING-UPDATED",
                 qtyApplied.HasValue ? $"{qtyApplied.Value}" : "<unchanged>");
             return true;
+        }
+        public async Task<object> ImportExcelPartLocationAsync(IFormFile file)
+        {
+            ValidateExcelFile(file);
+
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            stream.Position = 0;
+
+            // Step 1: Baca file Excel
+            using var workbook = OpenWorkbook(stream);
+
+            var logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+            if (!Directory.Exists(logDirectory))
+            {
+                Directory.CreateDirectory(logDirectory);
+            }
+            var logPath = Path.Combine(logDirectory, "logs.txt");
+            using var logWriter = new StreamWriter(logPath, append: false);
+            await logWriter.WriteLineAsync($"\n=== START IMPORT EXCEL PART LOCATION (CONTROL PCB) PADA {DateTime.Now:yyyy-MM-dd HH:mm:ss} ===");
+
+            var locationCache = new Dictionary<(string Level, string Name, int? ParentId), int>();
+            var locationReverseCache = new Dictionary<int, (string Level, string Name, int? ParentId)>();
+
+            var importedData = new List<object>();
+
+            foreach (var ws in workbook.Worksheets)
+            {
+                if (ws.Name.Contains("(") || ws.Name.Contains(")") || ws.Name.StartsWith("Sheet", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // Step 2: Ambil kategori dari A4 (sekarang memproses semua kategori)
+                var catCell = ws.Cell("A4");
+                var category = catCell.IsMerged() ? catCell.MergedRange().FirstCell().GetString().Trim() : catCell.GetString().Trim();
+                if (string.IsNullOrWhiteSpace(category))
+                {
+                    category = "UNKNOWN";
+                }
+
+                // Step 3: Ambil Rack
+                var rackCell = ws.Cell("G1");
+                var rackName = rackCell.IsMerged() ? rackCell.MergedRange().FirstCell().GetString().Trim() : rackCell.GetString().Trim();
+                if (string.IsNullOrWhiteSpace(rackName))
+                {
+                    _logger.LogWarning("[ImportExcelPartLocation] Sheet '{Sheet}' - Rack name di G1 kosong. Menggunakan nama sheet sebagai Rack Name.", ws.Name);
+                    rackName = ws.Name.Trim();
+                }
+
+                var frontLogs = new List<string>();
+                var backLogs = new List<string>();
+
+                // Step 8: Cari Rack. Jika belum ada: Create Rack
+                int rackId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "RACK", rackName, null);
+
+                int currentShelfId = 0;
+                string currentShelfName = "-";
+                int currentBinIndex = 1;
+
+                var lastRow = ws.LastRowUsed()?.RowNumber() ?? 9;
+
+                // Step 4 & 5: Loop setiap Shelf dan baris setelah Shelf
+                for (int r = 10; r <= lastRow; r++)
+                {
+                    var row = ws.Row(r);
+
+                    // Deteksi Shelf (Ciri-ciri: Merge Cell AA:AB)
+                    var aaCell = row.Cell("AA");
+                    bool isShelf = false;
+                    string shelfVal = "";
+
+                    if (aaCell.IsMerged())
+                    {
+                        var mergedRange = aaCell.MergedRange();
+                        if (mergedRange.FirstCell().Address.ColumnNumber == 27) 
+                        {
+                            shelfVal = mergedRange.FirstCell().GetString().Trim();
+                            if (!string.IsNullOrWhiteSpace(shelfVal)) isShelf = true;
+                        }
+                    }
+
+                    if (isShelf)
+                    {
+                        // Step 9: Cari Shelf. Parent Rack. Jika belum ada: Create Shelf
+                        currentShelfName = shelfVal.Replace(" ", "");
+                        currentShelfName = System.Text.RegularExpressions.Regex.Replace(currentShelfName, @"^([A-Za-z]+)(\d)$", "${1}0${2}");
+                        currentShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", currentShelfName, rackId);
+                        
+                        // Location Name dimulai kembali dari 1
+                        currentBinIndex = 1;
+                        continue;
+                    }
+
+                    if (currentShelfId == 0)
+                    {
+                        // Fallback if there's no shelf header before the parts (e.g., merged in row 9)
+                        string rackLetter = rackName.ToUpper().Replace("RAK ", "").Trim();
+                        if (rackLetter.Length == 1)
+                        {
+                            currentShelfName = $"{rackLetter}01";
+                        }
+                        else
+                        {
+                            currentShelfName = "-";
+                        }
+                        currentShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", currentShelfName, rackId);
+                    }
+                    
+                    // Step 10: Cari Location level ketiga (BIN) untuk FRONT dan BACK
+                    var frontBinRaw = row.Cell("A").GetString().Trim();
+                    var backBinRaw = row.Cell("N").GetString().Trim();
+
+                    string frontBinName = !string.IsNullOrWhiteSpace(frontBinRaw) ? frontBinRaw : $"Bin {currentBinIndex}";
+                    string backBinName = !string.IsNullOrWhiteSpace(backBinRaw) ? backBinRaw : $"Bin {currentBinIndex}";
+
+                    int frontShelfId = currentShelfId;
+                    string frontShelfName = currentShelfName;
+                    int backShelfId = currentShelfId;
+                    string backShelfName = currentShelfName;
+
+                    if (rackName.Equals("RAK A", StringComparison.OrdinalIgnoreCase) && int.TryParse(frontBinName, out int frontNumA))
+                    {
+                        int backNum = frontNumA + 30;
+                        backBinName = backNum.ToString();
+                        
+                        int frontShelfIdx = ((frontNumA - 1) / 5) + 1;
+                        frontShelfName = $"A{frontShelfIdx:D2}";
+                        frontShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", frontShelfName, rackId);
+
+                        int backShelfIdx = ((backNum - 1) / 5) + 1;
+                        backShelfName = $"A{backShelfIdx:D2}";
+                        backShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", backShelfName, rackId);
+                    }
+                    else if (rackName.Equals("RAK B", StringComparison.OrdinalIgnoreCase) || rackName.Equals("RAK C", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string rackLetter = rackName.ToUpper().Replace("RAK ", "").Trim(); // B atau C
+
+                        if (int.TryParse(frontBinName, out int frontNumBC))
+                        {
+                            int frontShelfIdx = ((frontNumBC - 1) / 4) + 1;
+                            frontShelfName = $"{rackLetter}{frontShelfIdx:D2}";
+                            frontShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", frontShelfName, rackId);
+                        }
+                        
+                        if (int.TryParse(backBinName, out int backNumBC))
+                        {
+                            int backShelfIdx = ((backNumBC - 1) / 4) + 1;
+                            backShelfName = $"{rackLetter}{backShelfIdx:D2}";
+                            backShelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", backShelfName, rackId);
+                        }
+                    }
+
+                    int frontBinId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "BIN", frontBinName, frontShelfId);
+                    int backBinId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "BIN", backBinName, backShelfId);
+                    
+                    // Set description 
+                    var frontBinEntity = await _dbContext.Locations.FindAsync(frontBinId);
+                    if (frontBinEntity != null && frontBinEntity.Description != frontBinName)
+                        frontBinEntity.Description = frontBinName;
+
+                    var backBinEntity = await _dbContext.Locations.FindAsync(backBinId);
+                    if (backBinEntity != null && backBinEntity.Description != backBinName)
+                        backBinEntity.Description = backBinName;
+
+                    // Step 6, 7, 11 (FRONT)
+                    var frontLog = await UpsertPartAndAssignLocationAsync(row, frontBinId, "FRONT", 2, 13, rackName, frontShelfName, frontBinName, category, ws.Name, importedData);
+                    if (!string.IsNullOrEmpty(frontLog)) frontLogs.Add(frontLog);
+                    
+                    // Step 6, 7, 11 (BACK)
+                    var backLog = await UpsertPartAndAssignLocationAsync(row, backBinId, "BACK", 15, 26, rackName, backShelfName, backBinName, category, ws.Name, importedData);
+                    if (!string.IsNullOrEmpty(backLog)) backLogs.Add(backLog);
+
+                    // Increment location number untuk baris berikutnya (sebagai fallback jika cell A/N kosong)
+                    currentBinIndex++;
+                }
+
+                if (frontLogs.Any())
+                {
+                    await logWriter.WriteLineAsync($"\n--- Sheet: {ws.Name} - FRONT ---");
+                    foreach (var msg in frontLogs) await logWriter.WriteLineAsync(msg);
+                }
+
+                if (backLogs.Any())
+                {
+                    await logWriter.WriteLineAsync($"\n--- Sheet: {ws.Name} - BACK ---");
+                    foreach (var msg in backLogs) await logWriter.WriteLineAsync(msg);
+                }
+            }
+
+            // Save changes terakhir (untuk description & relation yang di-add via context)
+            await _dbContext.SaveChangesAsync();
+            _logger.LogInformation("[ImportExcelPartLocation] Proses Import CONTROL PCB Selesai.");
+            
+            return new {
+                TotalImported = importedData.Count,
+                Data = importedData
+            };
+        }
+
+        private async Task<string?> UpsertPartAndAssignLocationAsync(IXLRow row, int binId, string position, int partNoCol, int pcsCol, string rackName, string shelfName, string binName, string category, string sheetName, List<object> importedData)
+        {
+            // Step 6: Ambil Part No, PCS
+            var partNo = row.Cell(partNoCol).GetString().Trim();
+            var pcsStr = row.Cell(pcsCol).GetString().Trim();
+
+            // Jika Part No kosong: Skip
+            if (string.IsNullOrWhiteSpace(partNo)) return null;
+
+            int? pcs = int.TryParse(pcsStr, out var p) ? p : null;
+
+            // Step 7: Cari Part berdasarkan PartName (Part No)
+            var part = await _partRepository.GetByAsync(x => x.Name == partNo);
+            
+            if (part == null)
+            {
+                // Jika belum ada: Insert
+                part = new Part
+                {
+                    Name = partNo,
+                    Code = partNo.Length > 30 ? partNo.Substring(0, 30) : partNo,
+                    Qty = pcs,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                await _partRepository.AddAsync(part);
+            }
+            else
+            {
+                // Jika sudah ada: Update Qty (dari PCS)
+                part.Qty = pcs;
+                part.UpdatedAt = DateTime.UtcNow;
+                await _partRepository.UpdateAsync(part);
+            }
+
+            // Step 11: Assign Part ke Location
+            var partLocation = await _dbContext.PartLocations
+                .FirstOrDefaultAsync(x => x.PartId == part.Id && x.LocationId == binId && x.Position == position);
+            
+            if (partLocation == null)
+            {
+                // Jika belum: Create Relation
+                _dbContext.PartLocations.Add(new PartLocation
+                {
+                    PartId = part.Id,
+                    LocationId = binId,
+                    Position = position,
+                    Qty = pcs
+                });
+            }
+            else
+            {
+                // Jika Part sudah memiliki Location: Update Location (Qty)
+                partLocation.Qty = pcs;
+                partLocation.UpdatedAt = DateTime.UtcNow;
+            }
+
+            importedData.Add(new {
+                Category = category,
+                SheetName = sheetName,
+                PartNo = partNo,
+                Rack = rackName,
+                Shelf = shelfName,
+                Bin = binName,
+                Position = position
+            });
+
+            return $"Part: {partNo,-20} | Qty: {pcs,-5} | Rack: {rackName,-10} | Shelf: {shelfName,-10} | Bin: {binName,-10} | Position: {position} | Sheet: {sheetName}";
         }
     }
 }

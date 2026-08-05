@@ -646,11 +646,28 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> ImportPartSupplierCustomer(IFormFile file)
         {
-            await _partService.ImportPartSupplierCustomerAsync(file);
+            var result = await _partService.ImportPartSupplierCustomerAsync(file);
 
             return Ok(new
             {
-                message = "Import part supplier & customer completed."
+                message = "Import part supplier & customer completed.",
+                data = result
+            });
+        }
+
+        [HttpPost("import/part-location")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ImportExcelPartLocation(IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "File is required." });
+
+            var result = await _partService.ImportExcelPartLocationAsync(file);
+
+            return Ok(new
+            {
+                message = "Control PCB Part Locations imported successfully.",
+                data = result
             });
         }
     }

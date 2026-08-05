@@ -10,7 +10,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string Code { get; set; } = string.Empty;
         public string? Desc { get; set; }
         public int? Qty { get; set; }
-        public PartLocationDto? Location { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
@@ -25,7 +24,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string PartNumber { get; set; } = string.Empty;
         public string PartName { get; set; } = string.Empty;
         public int? Qty { get; set; }
-        public PartLocationDto? Location { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }

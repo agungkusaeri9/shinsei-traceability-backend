@@ -67,7 +67,7 @@ public class PartAcceptanceService : IPartAcceptanceService
                 &&
                 (endDate == null || x.ReceivedDate <= endDate.Value),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
         var dtoList = PartAcceptanceMapper.ToPartAcceptanceDtoList(data.Items);
 
@@ -84,16 +84,17 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var data = await _partAcceptanceRepository.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search),
-            orderBy: q => q.OrderByDescending(x => x.Id)
+            orderBy: q => q.OrderByDescending(x => x.Id),
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
-        return data.Adapt<List<PartAcceptanceDto>>();
+        return PartAcceptanceMapper.ToPartAcceptanceDtoList(data);
     }
 
     public async Task<PartAcceptanceDto> GetByIdAsync(int id)
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)
@@ -107,7 +108,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.PartBatch.StkNumber == stkNumber,
-            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer"
+            includeProperties: "Worker,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)

@@ -7,6 +7,7 @@ public static class PartMapper
 {
     public static PartDto ToPartDto(Part part)
     {
+        var mappedLocations = MapPartLocations(part.PartLocations);
         return new PartDto
         {
             Id = part.Id,
@@ -14,7 +15,7 @@ public static class PartMapper
             Code = part.Code,
             Desc = part.Desc,
             Qty = part.Qty,
-            Locations = MapPartLocations(part.PartLocations),
+            Locations = mappedLocations,
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,
@@ -24,6 +25,7 @@ public static class PartMapper
 
     public static PartNewDto ToPartNewDto(Part part)
     {
+        var mappedLocations = MapPartLocations(part.PartLocations);
         return new PartNewDto
         {
             Id = part.Id,
@@ -31,7 +33,7 @@ public static class PartMapper
             PartNumber = part.Name,
             PartName = part!.Desc!,
             Qty = part.Qty,
-            Locations = MapPartLocations(part.PartLocations),
+            Locations = mappedLocations,
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,

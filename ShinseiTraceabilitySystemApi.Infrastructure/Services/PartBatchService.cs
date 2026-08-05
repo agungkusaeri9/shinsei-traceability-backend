@@ -248,7 +248,7 @@ public class PartBatchService : IPartBatchService
 
         var isWhAcceptance =
             latestHistory.AreaId == warehouse.Id &&
-            latestHistory.Action == PartBatchHistoryAction.Acceptance;
+            latestHistory.Action == PartBatchHistoryAction.Acceptance.ToString();
 
         if (!isWhAcceptance)
             throw new ArgumentException("The STK number is not in the Warehouse Acceptance area.");
