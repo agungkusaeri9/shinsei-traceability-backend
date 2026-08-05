@@ -1,4 +1,4 @@
-﻿using Mapster;
+using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
@@ -22,7 +22,17 @@ public static class PartAcceptanceMapper
             ReceivedDate = entity.ReceivedDate,
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             CreatedAt = entity.CreatedAt,
-            UpdatedAt = entity.UpdatedAt
+            UpdatedAt = entity.UpdatedAt,
+            Timelines = entity.PartBatch?.PartHistories?.OrderByDescending(h => h.CreatedAt).Select(h => new PartHistoryDto
+            {
+                Id = h.Id,
+                PartBatchId = h.PartBatchId,
+                AreaId = h.AreaId,
+                AreaName = h.Area?.Name,
+                Action = h.Action.ToString(),
+                CreatedAt = h.CreatedAt,
+                UpdatedAt = h.UpdatedAt
+            }).ToList()
         };
     }
 

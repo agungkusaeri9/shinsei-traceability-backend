@@ -20,6 +20,8 @@ public class PartAcceptanceDto
     //public UserDto Worker { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    public List<PartHistoryDto>? Timelines { get; set; }
 }
 
 public class PartAcceptanceFullDto
