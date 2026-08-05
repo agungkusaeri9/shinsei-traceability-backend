@@ -31,4 +31,12 @@ public class LocationsController : ControllerBase
         var result = await _locationService.GetByIdAsync(id);
         return ResponseFormatter.Success(result, "Location retrieved successfully");
     }
+
+    [AllowAnonymous]
+    [HttpGet("ExportQr")]
+    public async Task<IActionResult> ExportQrAsync([FromQuery] ShinseiTraceabilitySystemApi.Application.Dtos.LocationQrFilterDto filter)
+    {
+        var pdfBytes = await _locationService.GenerateLocationQrPdfAsync(filter);
+        return File(pdfBytes, "application/pdf", "LocationQRs.pdf");
+    }
 }

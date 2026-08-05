@@ -8,4 +8,5 @@ public interface ILocationService
 {
     Task<PaginatedList<LocationDto>> GetAllAsync(BaseFilter filter);
     Task<LocationDto?> GetByIdAsync(int id);
+    Task<byte[]> GenerateLocationQrPdfAsync(LocationQrFilterDto filter);
 }

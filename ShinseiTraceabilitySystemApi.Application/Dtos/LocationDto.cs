@@ -15,3 +15,9 @@ public class LocationDto
     public List<LocationDto> ChildLocations { get; set; } = new List<LocationDto>();
 }
 
+public class LocationQrFilterDto
+{
+    public string? Rack { get; set; }
+    public string? Shelf { get; set; }
+    public string? Bin { get; set; }
+}
