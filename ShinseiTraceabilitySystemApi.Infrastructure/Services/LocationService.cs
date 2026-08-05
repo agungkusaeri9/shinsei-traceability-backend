@@ -28,18 +28,47 @@ public class LocationService : ILocationService
             filter.Limit,
             filter: x => x.Level == "RACK" && (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT)
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.PartLocations.Part,ChildLocations.ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations.PartLocations.Part" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT) + Parts
         );
         
         var dtoList = data.Items.Adapt<List<LocationDto>>();
         return new PaginatedList<LocationDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 
+    public async Task<PaginatedList<LocationFlatDto>> GetFlatLocationsAsync(BaseFilter filter)
+    {
+        var data = await _locationRepo.GetPagedAsync(
+            filter.Page,
+            filter.Limit,
+            filter: x => x.Level == "BIN" && (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)),
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "ParentLocation.ParentLocation,PartLocations.Part" // Fetch Parent (SHELF), Grandparent (RACK), and Parts
+        );
+
+        var flatList = data.Items.Select(bin => new LocationFlatDto
+        {
+            BinId = bin.Id,
+            Bin = bin.Name,
+            Shelf = bin.ParentLocation?.Name ?? string.Empty,
+            Rack = bin.ParentLocation?.ParentLocation?.Name ?? string.Empty,
+            Parts = bin.PartLocations.Select(pl => new LocationPartDetailDto
+            {
+                PartId = pl.PartId,
+                PartName = pl.Part?.Name ?? string.Empty,
+                PartCode = pl.Part?.Code ?? string.Empty,
+                Position = pl.Position,
+                Qty = pl.Part?.Qty
+            }).ToList()
+        }).ToList();
+
+        return new PaginatedList<LocationFlatDto>(flatList, data.Page, data.Limit, data.TotalPages, data.Total);
+    }
+
     public async Task<LocationDto?> GetByIdAsync(int id)
     {
         var result = await _locationRepo.GetByAsync(
             x => x.Id == id && x.Level == "RACK",
-            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT)
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.PartLocations.Part,ChildLocations.ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations.PartLocations.Part" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT) + Parts
         );
 
         if (result == null)

@@ -11,7 +11,7 @@ public static class PartMappingConfig
         TypeAdapterConfig<PartLocation, PartLocationDto>
             .NewConfig()
             .Map(dest => dest.Id, src => src.Location != null ? src.Location.Id : 0)
-            .Map(dest => dest.Qty, src => src.Qty)
+
             .Map(dest => dest.Position, src => string.IsNullOrWhiteSpace(src.Position) ? (string?)null : src.Position)
             .Map(dest => dest.Rack, src => MapRack(src.Location))
             .Map(dest => dest.Shelf, src => MapShelf(src.Location))

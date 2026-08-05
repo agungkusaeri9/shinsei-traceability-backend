@@ -21,5 +21,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task<object> ImportExcelPartLocationAsync(IFormFile file);
         Task ImportMasterPartAsync(IFormFile file);
         Task<object> ImportPartSupplierCustomerAsync(IFormFile file);
+        Task AssignLocationsAsync(int partId, PartAssignLocationRequestDto request);
     }
 }

@@ -39,7 +39,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? Bin { get; set; }
         public string? Position { get; set; }
         public string? Description { get; set; }
-        public int? Qty { get; set; }
     }
 
     public class PartCreateDto
@@ -54,10 +53,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
 
         public int? Qty { get; set; }
 
-        [Required]
-        public int LocationId { get; set; }
-
-        public List<int>? LocationIds { get; set; }
+        public List<PartDynamicLocationDto>? Locations { get; set; }
 
         public int? SupplierId { get; set; }
 
@@ -75,14 +71,26 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string Code { get; set; } = string.Empty;
         public int? Qty { get; set; }
 
-        [Required]
-        public int LocationId { get; set; }
-
-        public List<int>? LocationIds { get; set; }
+        public List<PartDynamicLocationDto>? Locations { get; set; }
 
         public int? SupplierId { get; set; }
 
         public int? CustomerId { get; set; }
+    }
+
+    public class PartDynamicLocationDto
+    {
+        public string? Rack { get; set; }
+        public string? Shelf { get; set; }
+        public string? Bin { get; set; }
+        public string? Position { get; set; }
+    }
+
+    public class PartAssignLocationRequestDto
+    {
+        [Required]
+        public int PartId { get; set; }
+        public List<PartDynamicLocationDto>? Locations { get; set; }
     }
 
     public class PartGenerateSTKDto

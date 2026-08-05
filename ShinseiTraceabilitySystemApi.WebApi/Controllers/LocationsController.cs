@@ -25,6 +25,13 @@ public class LocationsController : ControllerBase
         return ResponseFormatter.SuccessWithPagination(paginated, "Locations retrieved successfully");
     }
 
+    [HttpGet("Flat")]
+    public async Task<IActionResult> GetFlatLocationsAsync([FromQuery] BaseFilter filter)
+    {
+        var paginated = await _locationService.GetFlatLocationsAsync(filter);
+        return ResponseFormatter.SuccessWithPagination(paginated, "Flat locations retrieved successfully");
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetByIdAsync(int id)
     {

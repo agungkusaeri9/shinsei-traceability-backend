@@ -71,6 +71,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "Part updated successfully");
         }
 
+        [HttpPost("AssignLocations")]
+        public async Task<IActionResult> AssignLocationsAsync([FromBody] PartAssignLocationRequestDto request)
+        {
+            await _partService.AssignLocationsAsync(request.PartId, request);
+            return ResponseFormatter.Success(null, "Locations assigned successfully");
+        }
+
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteAsync(int id)
         {

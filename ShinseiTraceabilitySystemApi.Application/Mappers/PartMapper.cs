@@ -62,7 +62,6 @@ public static class PartMapper
         dto.Position = string.IsNullOrWhiteSpace(partLocation.Position) ? null : partLocation.Position;
         if (string.IsNullOrWhiteSpace(dto.Description) && !string.IsNullOrWhiteSpace(partLocation.Position))
             dto.Description = $"{partLocation.Location.Name} {partLocation.Position}";
-        dto.Qty = partLocation.Qty;
         return dto;
     }
 
