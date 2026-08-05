@@ -107,31 +107,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (duplicate != null)
                 throw new InvalidOperationException("Part with this name and code already exists.");
 
-            var locationIds = new List<int> { dto.LocationId };
-            if (dto.LocationIds != null && dto.LocationIds.Count > 0)
-                locationIds.AddRange(dto.LocationIds);
-            locationIds = locationIds.Distinct().ToList();
-
-            var locations = new List<Location>();
-            foreach (var lid in locationIds)
-            {
-                var loc = await _locationRepository.GetByIdAsync(lid);
-                if (loc == null)
-                    throw new KeyNotFoundException($"Location with ID {lid} not found.");
-
-                if (loc.Level != "BIN")
-                    throw new InvalidOperationException($"Location ID {lid} ('{loc.Name}' Level={loc.Level}) must be a BIN location (not RACK/SHELF/FRONT/BACK).");
-
-                locations.Add(loc);
-            }
-
-            foreach (var lid in locationIds)
-            {
-                var locationAlreadyUsed = await _dbContext.PartLocations.AnyAsync(pl => pl.LocationId == lid);
-                if (locationAlreadyUsed)
-                    throw new InvalidOperationException($"Location BIN with ID {lid} is already assigned to another Part.");
-            }
-
             if (dto.SupplierId != null)
             {
                 var checkSupplier = await _supplierRepository.GetByAsync(x => x.Id == dto.SupplierId);
@@ -147,18 +122,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
 
             var entity = dto.Adapt<Part>();
-
-            foreach (var loc in locations)
-            {
-                entity.PartLocations.Add(new PartLocation
-                {
-                    LocationId = loc.Id,
-                    Position = "",
-                    Qty = entity.Qty
-                });
-            }
-
             var result = await _partRepository.AddAsync(entity);
+
+            await AssignLocationsAsync(result.Id, new PartAssignLocationRequestDto 
+            { 
+                Locations = dto.Locations
+            });
 
             var saved = await _partRepository.GetByAsync(
                 x => x.Id == result.Id,
@@ -217,39 +186,89 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (duplicate != null)
                 throw new InvalidOperationException("Part with this name and code already exists.");
 
-            var locationIds = new List<int> { dto.LocationId };
-            if (dto.LocationIds != null && dto.LocationIds.Count > 0)
-                locationIds.AddRange(dto.LocationIds);
-            locationIds = locationIds.Distinct().ToList();
+            dto.Adapt(existing);
+            existing.UpdatedAt = DateTime.UtcNow;
 
-            var locations = new List<Location>();
-            foreach (var lid in locationIds)
+            await _partRepository.UpdateAsync(existing);
+
+            await AssignLocationsAsync(id, new PartAssignLocationRequestDto 
+            { 
+                Locations = dto.Locations
+            });
+
+            var saved = await _partRepository.GetByAsync(
+                x => x.Id == id,
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
+
+            return PartMapper.ToPartDto(saved!);
+        }
+
+        public async Task AssignLocationsAsync(int partId, PartAssignLocationRequestDto request)
+        {
+            var existingPart = await _partRepository.GetByAsync(
+                x => x.Id == partId,
+                includeProperties: "PartLocations");
+            if (existingPart == null) throw new KeyNotFoundException("Part not found.");
+
+            var locationDetails = new List<(int LocationId, string? Position)>();
+                
+            if (request.Locations != null)
             {
+                foreach (var dyn in request.Locations)
+                {
+                    int? rackId = null;
+                    if (!string.IsNullOrWhiteSpace(dyn.Rack))
+                        rackId = await GetOrCreateLocationDbAsync("RACK", dyn.Rack.Trim(), null);
+
+                    int? shelfId = rackId;
+                    if (!string.IsNullOrWhiteSpace(dyn.Shelf))
+                        shelfId = await GetOrCreateLocationDbAsync("SHELF", dyn.Shelf.Trim(), rackId);
+
+                    int? binId = null;
+                    if (!string.IsNullOrWhiteSpace(dyn.Bin))
+                    {
+                        binId = await GetOrCreateLocationDbAsync("BIN", dyn.Bin.Trim(), shelfId);
+                    }
+
+                    if (binId.HasValue)
+                    {
+                        locationDetails.Add((binId.Value, dyn.Position));
+                    }
+                }
+            }
+
+            // Keep distinct by LocationId, preferring the first one if duplicates exist
+            locationDetails = locationDetails
+                .GroupBy(x => x.LocationId)
+                .Select(g => g.First())
+                .ToList();
+
+
+
+            foreach (var detail in locationDetails)
+            {
+                var lid = detail.LocationId;
                 var loc = await _locationRepository.GetByIdAsync(lid);
                 if (loc == null)
                     throw new KeyNotFoundException($"Location with ID {lid} not found.");
 
                 if (loc.Level != "BIN")
                     throw new InvalidOperationException($"Location ID {lid} ('{loc.Name}' Level={loc.Level}) must be a BIN location (not RACK/SHELF/FRONT/BACK).");
-
-                locations.Add(loc);
             }
 
-            foreach (var lid in locationIds)
+            foreach (var detail in locationDetails)
             {
+                var lid = detail.LocationId;
                 var locationAlreadyUsed = await _dbContext.PartLocations
-                    .AnyAsync(pl => pl.LocationId == lid && pl.PartId != id);
+                    .AnyAsync(pl => pl.LocationId == lid && pl.PartId != partId);
                 if (locationAlreadyUsed)
                     throw new InvalidOperationException($"Location BIN with ID {lid} is already assigned to another Part.");
             }
 
-            dto.Adapt(existing);
-            existing.UpdatedAt = DateTime.UtcNow;
+            var existingPartLocationIds = existingPart.PartLocations?.Select(pl => pl.LocationId).ToHashSet() ?? new HashSet<int>();
+            var desiredLocationIds = locationDetails.Select(x => x.LocationId).ToHashSet();
 
-            var existingPartLocationIds = existing.PartLocations?.Select(pl => pl.LocationId).ToHashSet() ?? new HashSet<int>();
-            var desiredLocationIds = locationIds.ToHashSet();
-
-            var toRemove = existing.PartLocations?
+            var toRemove = existingPart.PartLocations?
                 .Where(pl => !desiredLocationIds.Contains(pl.LocationId))
                 .ToList() ?? new List<PartLocation>();
             foreach (var pl in toRemove)
@@ -257,31 +276,59 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 _dbContext.PartLocations.Remove(pl);
             }
 
-            var toAdd = locationIds
-                .Where(lid => !existingPartLocationIds.Contains(lid))
-                .ToList();
-            foreach (var lid in toAdd)
+            // Update existing ones
+            foreach (var pl in existingPart.PartLocations ?? new List<PartLocation>())
             {
-                existing.PartLocations!.Add(new PartLocation
+                var match = locationDetails.FirstOrDefault(x => x.LocationId == pl.LocationId);
+                if (match.LocationId != 0) // if found
                 {
-                    LocationId = lid,
-                    Position = "",
-                    Qty = existing.Qty
+                    pl.Position = match.Position ?? "";
+                    pl.Qty = existingPart.Qty;
+                }
+            }
+
+            // Add new ones
+            var toAdd = locationDetails
+                .Where(d => !existingPartLocationIds.Contains(d.LocationId))
+                .ToList();
+            foreach (var detail in toAdd)
+            {
+                existingPart.PartLocations!.Add(new PartLocation
+                {
+                    LocationId = detail.LocationId,
+                    Position = detail.Position ?? "",
+                    Qty = existingPart.Qty
                 });
             }
 
-            foreach (var pl in existing.PartLocations ?? new List<PartLocation>())
+            foreach (var pl in existingPart.PartLocations ?? new List<PartLocation>())
             {
                 pl.UpdatedAt = DateTime.UtcNow;
             }
 
-            var updatedEntity = await _partRepository.UpdateAsync(existing);
+            await _dbContext.SaveChangesAsync();
+        }
 
-            var saved = await _partRepository.GetByAsync(
-                x => x.Id == updatedEntity.Id,
-                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
+        private async Task<int> GetOrCreateLocationDbAsync(string level, string name, int? parentId)
+        {
+            var existing = await _locationRepository.GetByAsync(x =>
+                x.Level == level &&
+                x.Name == name &&
+                x.ParentLocationId == parentId);
 
-            return PartMapper.ToPartDto(saved!);
+            if (existing != null) return existing.Id;
+
+            var newLoc = new Location
+            {
+                Level = level,
+                Name = name,
+                Description = name,
+                ParentLocationId = parentId,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            var added = await _locationRepository.AddAsync(newLoc);
+            return added.Id;
         }
 
         public async Task<bool> DeleteAsync(int id)

@@ -13,6 +13,26 @@ public class LocationDto
     public DateTime? UpdatedAt { get; set; }
     
     public List<LocationDto> ChildLocations { get; set; } = new List<LocationDto>();
+    public List<LocationPartDetailDto> PartLocations { get; set; } = new List<LocationPartDetailDto>();
+}
+
+public class LocationPartDetailDto
+{
+    public int PartId { get; set; }
+    public string PartName { get; set; } = string.Empty;
+    public string PartCode { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public int? Qty { get; set; }
+}
+
+public class LocationFlatDto
+{
+    public int BinId { get; set; }
+    public string Rack { get; set; } = string.Empty;
+    public string Shelf { get; set; } = string.Empty;
+    public string Bin { get; set; } = string.Empty;
+    
+    public List<LocationPartDetailDto> Parts { get; set; } = new List<LocationPartDetailDto>();
 }
 
 public class LocationQrFilterDto
