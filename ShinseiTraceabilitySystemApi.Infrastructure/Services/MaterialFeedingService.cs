@@ -6,6 +6,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
@@ -20,6 +21,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     private readonly IUserRepository _userRepository;
     private readonly AppDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IPartHistoryService _partHistoryService;
 
     public MaterialFeedingService(
         IMaterialFeedingRepository repository,
@@ -28,7 +30,8 @@ public class MaterialFeedingService : IMaterialFeedingService
         IOrderItemRepository orderItemRepository,
         IUserRepository userRepository,
         AppDbContext dbContext,
-        ICurrentUserService currentUserService
+        ICurrentUserService currentUserService,
+        IPartHistoryService partHistoryService
         )
     {
         _repository = repository;
@@ -38,6 +41,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         _userRepository = userRepository;
         _dbContext = dbContext;
         _currentUserService = currentUserService;
+        _partHistoryService = partHistoryService;
     }
 
     public async Task<PaginatedList<MaterialFeedingDto>> GetAllAsync(MaterialFeedingFilter filter)
@@ -146,6 +150,11 @@ public class MaterialFeedingService : IMaterialFeedingService
 
                 if (partBatch.ExpiredDate < dto.ProcessedDate)
                     throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is expired.");
+
+                if (!await _partHistoryService.IsWarehouseStockInAsync(partBatch.StkNumber))
+                {
+                    throw new InvalidOperationException($"PartBatch STK '{partBatch.StkNumber}' must be in Warehouse area with StockIn action.");
+                }
             }
 
             var entity = dto.Adapt<MaterialFeeding>();

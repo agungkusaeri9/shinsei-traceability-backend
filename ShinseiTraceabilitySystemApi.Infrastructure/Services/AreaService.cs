@@ -76,4 +76,20 @@ public class AreaService : IAreaService
         if (entity == null) throw new KeyNotFoundException("Area not found.");
         await _areaRepository.DeleteAsync(entity);
     }
+
+    public async Task<bool> IsWarehouseAreaAsync(string? areaName)
+    {
+        if (string.IsNullOrWhiteSpace(areaName)) return false;
+
+        var name = areaName.Trim().ToLower();
+        return name == "warehouse" || name == "warehouse 1" || name == "warehouse 2";
+    }
+
+    public async Task<bool> IsWarehouseAreaAsync(int areaId)
+    {
+        var area = await _areaRepository.GetByIdAsync(areaId);
+        if (area == null) return false;
+
+        return await IsWarehouseAreaAsync(area.Name);
+    }
 }

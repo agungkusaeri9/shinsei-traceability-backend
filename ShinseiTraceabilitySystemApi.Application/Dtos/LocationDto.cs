@@ -38,6 +38,27 @@ public class LocationFlatDto
 public class LocationQrFilterDto
 {
     public string? Rack { get; set; }
+    public List<string>? Racks { get; set; }
     public string? Shelf { get; set; }
     public string? Bin { get; set; }
+}
+
+public class LocationCreateDto
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string Level { get; set; } = "BIN";
+    public string? Position { get; set; }
+    public int? ParentLocationId { get; set; }
+}
+
+public class LocationUpdateDto
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Level { get; set; }
+    public string? Position { get; set; }
+    public int? ParentLocationId { get; set; }
 }

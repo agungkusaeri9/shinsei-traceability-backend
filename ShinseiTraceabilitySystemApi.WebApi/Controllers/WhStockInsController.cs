@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -19,7 +19,7 @@ public class WhStockInController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllAsync([FromQuery] BaseFilter filter)
+    public async Task<IActionResult> GetAllAsync([FromQuery] WhStockInFilter filter)
     {
         var paginated = await _whStockInService.GetAllAsync(filter);
         return ResponseFormatter.SuccessWithPagination(paginated, "Stock In WH retrieved successfully");

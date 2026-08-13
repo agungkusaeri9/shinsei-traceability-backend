@@ -19,6 +19,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .WithMany() // User (Worker) might not have a collection of Acceptances explicitly defined
                 .HasForeignKey(pa => pa.WorkerId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Relationship: PartAcceptance (*) -> Area (1, optional)
+            builder.HasOne(pa => pa.Area)
+                .WithMany()
+                .HasForeignKey(pa => pa.AreaId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

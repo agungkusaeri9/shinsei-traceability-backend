@@ -67,16 +67,63 @@ public class LocationService : ILocationService
     public async Task<LocationDto?> GetByIdAsync(int id)
     {
         var result = await _locationRepo.GetByAsync(
-            x => x.Id == id && x.Level == "RACK",
-            includeProperties: "ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.PartLocations.Part,ChildLocations.ChildLocations.ChildLocations,ChildLocations.ChildLocations.ChildLocations.PartLocations.Part" // Fetch full tree (RACK -> SHELF -> BIN -> BACK/FRONT) + Parts
+            x => x.Id == id,
+            includeProperties: "ParentLocation,ParentLocation.ParentLocation,ChildLocations,ChildLocations.ChildLocations,ChildLocations.ChildLocations.PartLocations.Part,ChildLocations.PartLocations.Part"
         );
 
         if (result == null)
         {
-            throw new KeyNotFoundException("Location not found or is not a RACK.");
+            throw new KeyNotFoundException("Location not found.");
         }
 
         return result.Adapt<LocationDto>();
+    }
+
+    public async Task<LocationDto> CreateAsync(LocationCreateDto dto)
+    {
+        var entity = dto.Adapt<Location>();
+        entity.CreatedAt = DateTime.UtcNow;
+        var savedEntity = await _locationRepo.AddAsync(entity);
+        return savedEntity.Adapt<LocationDto>();
+    }
+
+    public async Task<LocationDto?> UpdateAsync(int id, LocationUpdateDto dto)
+    {
+        var existing = await _locationRepo.GetByIdAsync(id);
+        if (existing == null) throw new KeyNotFoundException("Location not found.");
+
+        dto.Adapt(existing);
+        existing.UpdatedAt = DateTime.UtcNow;
+
+        var updatedEntity = await _locationRepo.UpdateAsync(existing);
+        return updatedEntity.Adapt<LocationDto>();
+    }
+
+    public async Task<bool> DeleteAsync(int id)
+    {
+        var existing = await _locationRepo.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations"
+        );
+        if (existing == null) throw new KeyNotFoundException("Location not found.");
+
+        if (existing.ChildLocations != null && existing.ChildLocations.Any())
+        {
+            foreach (var child in existing.ChildLocations.ToList())
+            {
+                if (child.ChildLocations != null && child.ChildLocations.Any())
+                {
+                    foreach (var grandChild in child.ChildLocations.ToList())
+                    {
+                        await _locationRepo.DeleteAsync(grandChild);
+                    }
+                }
+                await _locationRepo.DeleteAsync(child);
+            }
+        }
+
+        await _locationRepo.DeleteAsync(existing);
+        return true;
     }
 
     public async Task<byte[]> GenerateLocationQrPdfAsync(LocationQrFilterDto filter)
@@ -90,8 +137,24 @@ public class LocationService : ILocationService
             includeProperties: "ParentLocation.ParentLocation"
         );
 
+        var rackList = new List<string>();
+        if (filter.Racks != null && filter.Racks.Any())
+        {
+            rackList.AddRange(filter.Racks);
+        }
         if (!string.IsNullOrEmpty(filter.Rack))
-            bins = bins.Where(x => x.ParentLocation?.ParentLocation?.Name == filter.Rack).ToList();
+        {
+            var split = filter.Rack.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            rackList.AddRange(split);
+        }
+        rackList = rackList.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (rackList.Any())
+        {
+            bins = bins.Where(x => x.ParentLocation?.ParentLocation?.Name != null && 
+                                   rackList.Contains(x.ParentLocation.ParentLocation.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+
         if (!string.IsNullOrEmpty(filter.Shelf))
             bins = bins.Where(x => x.ParentLocation?.Name == filter.Shelf).ToList();
         if (!string.IsNullOrEmpty(filter.Bin))
@@ -124,26 +187,39 @@ public class LocationService : ILocationService
                 page.PageColor(Colors.White);
                 page.DefaultTextStyle(x => x.FontSize(10));
 
-                page.Content().Grid(grid =>
+                page.Content().Table(table =>
                 {
-                    grid.Columns(5);
-                    grid.Spacing(10);
-                    grid.AlignCenter();
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn();
+                        columns.RelativeColumn();
+                        columns.RelativeColumn();
+                        columns.RelativeColumn();
+                        columns.RelativeColumn();
+                    });
 
                     foreach (var qrText in qrDataList)
                     {
-                        grid.Item(1).AlignCenter().Column(col =>
-                        {
-                            using var qrGenerator = new QRCoder.QRCodeGenerator();
-                            using var qrCodeData = qrGenerator.CreateQrCode(qrText, QRCoder.QRCodeGenerator.ECCLevel.Q);
-                            using var qrCode = new QRCoder.PngByteQRCode(qrCodeData);
-                            var qrCodeImage = qrCode.GetGraphic(20);
+                        table.Cell()
+                             .Padding(4)
+                             .ShowEntire()
+                             .Border(1)
+                             .BorderColor(Colors.Grey.Medium)
+                             .CornerRadius(4)
+                             .Padding(6)
+                             .Column(col =>
+                             {
+                                 using var qrGenerator = new QRCoder.QRCodeGenerator();
+                                 using var qrCodeData = qrGenerator.CreateQrCode(qrText, QRCoder.QRCodeGenerator.ECCLevel.Q);
+                                 using var qrCode = new QRCoder.PngByteQRCode(qrCodeData);
+                                 var qrCodeImage = qrCode.GetGraphic(20);
 
-                            col.Item().Width(3, QuestPDF.Infrastructure.Unit.Centimetre)
-                                      .Height(3, QuestPDF.Infrastructure.Unit.Centimetre)
-                                      .Image(qrCodeImage);
-                            col.Item().Text(qrText).FontSize(8).AlignCenter();
-                        });
+                                 col.Item().AlignCenter()
+                                           .Width(2.8f, QuestPDF.Infrastructure.Unit.Centimetre)
+                                           .Height(2.8f, QuestPDF.Infrastructure.Unit.Centimetre)
+                                           .Image(qrCodeImage);
+                                 col.Item().PaddingTop(4).PaddingBottom(4).Text(qrText).FontSize(8).SemiBold().AlignCenter();
+                             });
                     }
                 });
             });

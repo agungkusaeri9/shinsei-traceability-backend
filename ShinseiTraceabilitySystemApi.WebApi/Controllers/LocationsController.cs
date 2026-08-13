@@ -39,11 +39,32 @@ public class LocationsController : ControllerBase
         return ResponseFormatter.Success(result, "Location retrieved successfully");
     }
 
+    [HttpPost]
+    public async Task<IActionResult> CreateAsync([FromBody] ShinseiTraceabilitySystemApi.Application.Dtos.LocationCreateDto dto)
+    {
+        var result = await _locationService.CreateAsync(dto);
+        return ResponseFormatter.Success(result, "Location created successfully");
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateAsync(int id, [FromBody] ShinseiTraceabilitySystemApi.Application.Dtos.LocationUpdateDto dto)
+    {
+        var result = await _locationService.UpdateAsync(id, dto);
+        return ResponseFormatter.Success(result, "Location updated successfully");
+    }
+
     [AllowAnonymous]
     [HttpGet("ExportQr")]
     public async Task<IActionResult> ExportQrAsync([FromQuery] ShinseiTraceabilitySystemApi.Application.Dtos.LocationQrFilterDto filter)
     {
         var pdfBytes = await _locationService.GenerateLocationQrPdfAsync(filter);
         return File(pdfBytes, "application/pdf", "LocationQRs.pdf");
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteAsync(int id)
+    {
+        await _locationService.DeleteAsync(id);
+        return ResponseFormatter.Success(null, "Location deleted successfully");
     }
 }

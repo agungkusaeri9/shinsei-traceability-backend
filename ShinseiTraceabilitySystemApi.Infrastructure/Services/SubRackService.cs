@@ -23,9 +23,10 @@ public class SubRackService : ISubRackService
             filter.Page,
             filter.Limit,
             filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                         (!filter.RackId.HasValue || x.ParentLocationId == filter.RackId.Value) && x.Level == "SUBRACK",
-            orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "ParentLocation"
+                         (!filter.RackId.HasValue || x.ParentLocationId == filter.RackId.Value) &&
+                         (x.Level == "SHELF" || x.Level == "SUBRACK"),
+            orderBy: q => q.OrderBy(x => x.Name),
+            includeProperties: "ParentLocation,ChildLocations,ChildLocations.PartLocations.Part"
         );
         var dtoList = data.Items.Adapt<List<SubRackDto>>();
         return new PaginatedList<SubRackDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -35,22 +36,16 @@ public class SubRackService : ISubRackService
     {
         var data = await _locationRepo.GetAllAsync(
             filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name.Contains(filter.Search)) &&
-                         (!filter.RackId.HasValue || x.ParentLocationId == filter.RackId.Value),
-            orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "ParentLocation"
+                         (!filter.RackId.HasValue || x.ParentLocationId == filter.RackId.Value) &&
+                         (x.Level == "SHELF" || x.Level == "SUBRACK"),
+            orderBy: q => q.OrderBy(x => x.Name),
+            includeProperties: "ParentLocation,ChildLocations,ChildLocations.PartLocations.Part"
         );
         return data.Adapt<List<SubRackDto>>();
     }
 
     public async Task<SubRackDto?> GetByIdAsync(int id)
     {
-        var result = await _locationRepo.GetByIdAsync(id); // Generic Repo might not support include string in GetByIdAsync directly depending on implementation.
-        // Usually generic repo GetById doesn't include navigation properties unless overloaded.
-        // RackService used GetByIdAsync without include, then Adapt. Rack doesn't have parents usually fetched.
-        // SubRack has Rack. I might need to use GetByAsync or just rely on lazy loading (if enabled) or accept null Rack in DTO if not eager loaded.
-        // Let's check GenericRepository implementation later. For now, let's assume standard behavior.
-        // If needed, I can use GetByAsync(x => x.Id == id, includeProperties: "Rack").
-        
         // Actually RackService.GetByIdAsync calls _rackRepo.GetByIdAsync(id).
         
         // Let's use GetByAsync to be safe if we want Rack info.
@@ -103,9 +98,20 @@ public class SubRackService : ISubRackService
 
     public async Task<bool> DeleteAsync(int id)
     {
-        var existing = await _locationRepo.GetByIdAsync(id);
+        var existing = await _locationRepo.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "ChildLocations"
+        );
         if (existing == null) throw new KeyNotFoundException("SubRack not found.");
         
+        if (existing.ChildLocations != null && existing.ChildLocations.Any())
+        {
+            foreach (var bin in existing.ChildLocations.ToList())
+            {
+                await _locationRepo.DeleteAsync(bin);
+            }
+        }
+
         await _locationRepo.DeleteAsync(existing);
         return true;
     }

@@ -16,16 +16,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPartHistoryRepository _partHistoryRepository;
         private readonly IPartBatchRepository _partBatchRepository;
         private readonly IAreaRepository _areaRepository;
+        private readonly IAreaService _areaService;
 
         public PartHistoryService(
             IPartHistoryRepository partHistoryRepository,
             IPartBatchRepository partBatchRepository,
-            IAreaRepository areaRepository
+            IAreaRepository areaRepository,
+            IAreaService areaService
         )
         {
             _partHistoryRepository = partHistoryRepository;
             _partBatchRepository = partBatchRepository;
             _areaRepository = areaRepository;
+            _areaService = areaService;
         }
 
         private async Task<PartBatch> GetRequiredPartBatch(string stkNumber)
@@ -127,42 +130,51 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return updated.Adapt<PartHistoryDto>();
         }
 
-        public async Task CreateAcceptanceWarehouse(string stkNumber)
+        public async Task CreateAcceptanceWarehouse(PartAcceptanceDto partAcceptanceDto)
         {
             try
             {
-                var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
                 PartBatchHistoryAction action = PartBatchHistoryAction.Acceptance;
                 var dto = new PartHistoryCreateDto
                 {
-                    StkNumber = stkNumber,
+                    StkNumber = partAcceptanceDto.StkNumber!,
                     Action = action,
-                    AreaId = wh!.Id!
+                    AreaId = partAcceptanceDto?.AreaId! ?? 1
                 };
                 await CreatePartHistory(dto);
             }catch(Exception ex)
             {
-               
+                throw;
             }
         }
 
-        public async Task CreateStockInWarehouse(string stkNumber)
+        public async Task CreateStockInWarehouse(PartBatch partBatch)
         {
             try
             {
-                var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
+                int targetAreaId;
+                if (partBatch.PartAcceptance?.AreaId > 0)
+                {
+                    targetAreaId = partBatch.PartAcceptance.AreaId.Value;
+                }
+                else
+                {
+                    var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
+                    targetAreaId = wh?.Id ?? 1;
+                }
+
                 PartBatchHistoryAction action = PartBatchHistoryAction.StockIn;
                 var dto = new PartHistoryCreateDto
                 {
-                    StkNumber = stkNumber,
+                    StkNumber = partBatch.StkNumber,
                     Action = action,
-                    AreaId = wh!.Id!
+                    AreaId = targetAreaId
                 };
                 await CreatePartHistory(dto);
             }
             catch (Exception)
             {
-
+                throw;
             }
         }
         
@@ -177,6 +189,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return history.Adapt<PartHistoryDto>();
         }
 
-       
+        public async Task<bool> IsWarehouseStockInAsync(string stkNumber)
+        {
+            var history = await _partHistoryRepository.GetLatestAsync(stkNumber);
+            if (history == null) return false;
+
+            var isWarehouse = await _areaService.IsWarehouseAreaAsync(history.Area?.Name);
+            var isStockIn = history.Action == PartBatchHistoryAction.StockIn;
+
+            return isWarehouse && isStockIn;
+        }
     }
 }

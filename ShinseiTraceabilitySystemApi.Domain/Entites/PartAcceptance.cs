@@ -23,4 +23,9 @@ public class PartAcceptance : BaseEntity<int>
     [ForeignKey("WorkerId")]
     public User Worker { get; set; } = null!;
 
+    public int? AreaId { get; set; }
+
+    [ForeignKey("AreaId")]
+    public Area? Area { get; set; }
+
 }

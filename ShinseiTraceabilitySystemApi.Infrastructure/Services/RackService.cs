@@ -74,9 +74,27 @@ public class RackService : IRackService
 
     public async Task<bool> DeleteAsync(int id)
     {
-        var existing = await _locationRepo.GetByAsync(x => x.Id == id);
+        var existing = await _locationRepo.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "ChildLocations,ChildLocations.ChildLocations"
+        );
         if (existing == null) throw new KeyNotFoundException("Rack not found.");
         if (existing.Level != "RACK") throw new InvalidOperationException("Rack number is not valid.");
+
+        if (existing.ChildLocations != null && existing.ChildLocations.Any())
+        {
+            foreach (var shelf in existing.ChildLocations.ToList())
+            {
+                if (shelf.ChildLocations != null && shelf.ChildLocations.Any())
+                {
+                    foreach (var bin in shelf.ChildLocations.ToList())
+                    {
+                        await _locationRepo.DeleteAsync(bin);
+                    }
+                }
+                await _locationRepo.DeleteAsync(shelf);
+            }
+        }
 
         await _locationRepo.DeleteAsync(existing);
         return true;
