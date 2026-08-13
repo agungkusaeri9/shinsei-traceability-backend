@@ -3,6 +3,7 @@ using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
@@ -24,7 +25,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartHistoryTests
             _service = new PartHistoryService(
                 _partHistoryRepositoryMock.Object,
                 _partBatchRepositoryMock.Object,
-                new Mock<IAreaRepository>().Object
+                new Mock<IAreaRepository>().Object,
+                new Mock<IAreaService>().Object
             );
         }
 

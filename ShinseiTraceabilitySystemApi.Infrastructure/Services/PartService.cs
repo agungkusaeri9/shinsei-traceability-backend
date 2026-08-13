@@ -168,7 +168,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartNewDto?> GetByCodeAsync(string code)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Code == code, includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
+            var entity = await _partRepository.GetByAsync(x => x.Code == code || x.Name == code, includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
             if (entity == null) throw new KeyNotFoundException("Part not found.");
             return PartMapper.ToPartNewDto(entity);
         }

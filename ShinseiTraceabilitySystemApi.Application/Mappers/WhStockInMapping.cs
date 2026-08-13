@@ -1,4 +1,4 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Application.Mappers;
@@ -16,6 +16,7 @@ public static class WhStockInMapper
             PartNumber = entity.PartBatch?.Part?.Name,
             PartName = entity.PartBatch?.Part?.Desc,
             Quantity = entity.PartBatch?.Quantity ?? 0,
+            AreaName = entity.PartBatch?.PartAcceptance?.Area?.Name,
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             EvidencePhoto = entity.EvidencePhoto,
             CreatedAt = entity.CreatedAt

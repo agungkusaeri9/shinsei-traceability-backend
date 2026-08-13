@@ -22,7 +22,8 @@ public class MaterialFeedingServiceTests
         Mock<IUserRepository>? userRepo = null,
         Mock<IOrderItemRepository>? orderItemRepo = null,
         AppDbContext? dbContext = null,
-        Mock<ICurrentUserService>? currentUserService = null)
+        Mock<ICurrentUserService>? currentUserService = null,
+        Mock<IPartHistoryService>? partHistoryService = null)
     {
         if (dbContext == null)
         {
@@ -40,7 +41,8 @@ public class MaterialFeedingServiceTests
             orderItemRepo?.Object ?? new Mock<IOrderItemRepository>().Object,
             userRepo?.Object ?? new Mock<IUserRepository>().Object,
             dbContext,
-            currentUserService?.Object ?? new Mock<ICurrentUserService>().Object
+            currentUserService?.Object ?? new Mock<ICurrentUserService>().Object,
+            partHistoryService?.Object ?? new Mock<IPartHistoryService>().Object
         );
     }
 

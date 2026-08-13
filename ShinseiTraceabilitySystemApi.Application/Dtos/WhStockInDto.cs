@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
@@ -23,6 +23,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? PartName { get; set; }
 
         public int Quantity { get; set; }
+
+        public string? AreaName { get; set; }
 
         public DateTime? ExpiredDate { get; set; }
 

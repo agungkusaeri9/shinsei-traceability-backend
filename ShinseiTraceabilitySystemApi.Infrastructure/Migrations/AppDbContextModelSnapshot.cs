@@ -603,6 +603,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AreaId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -619,6 +622,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
 
                     b.HasIndex("PartBatchId")
                         .IsUnique();
@@ -1407,6 +1412,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartAcceptance", b =>
                 {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Area", "Area")
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
                         .WithOne("PartAcceptance")
                         .HasForeignKey("ShinseiTraceabilitySystemApi.Domain.Entites.PartAcceptance", "PartBatchId")
@@ -1418,6 +1428,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("WorkerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Area");
 
                     b.Navigation("PartBatch");
 

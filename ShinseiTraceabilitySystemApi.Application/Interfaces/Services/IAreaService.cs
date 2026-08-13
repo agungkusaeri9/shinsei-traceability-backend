@@ -13,4 +13,6 @@ public interface IAreaService
     Task<AreaDto> CreateAsync(AreaCreateDto dto);
     Task<AreaDto?> UpdateAsync(int id, AreaUpdateDto dto);
     Task DeleteAsync(int id);
+    Task<bool> IsWarehouseAreaAsync(string? areaName);
+    Task<bool> IsWarehouseAreaAsync(int areaId);
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,7 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
 {
     public interface IWhStockInService 
     {
-        Task<PaginatedList<WhStockInDto>> GetAllAsync(BaseFilter filter);
+        Task<PaginatedList<WhStockInDto>> GetAllAsync(WhStockInFilter filter);
         Task<WhStockInDto> CreateAsync(WhStockInCreateDto dto, CancellationToken cancellation);
     }
 }
