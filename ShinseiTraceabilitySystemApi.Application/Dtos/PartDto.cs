@@ -44,12 +44,14 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class PartCreateDto
     {
         [Required]
-        [MaxLength(30)]
+        [MaxLength(100)]
         public string Name { get; set; } = string.Empty;
 
         [Required]
         [MaxLength(30)]
         public string Code { get; set; } = string.Empty;
+
+        public string? Desc { get; set; }
 
         public int? Qty { get; set; }
 
@@ -63,12 +65,15 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     public class PartUpdateDto
     {
         [Required]
-        [MaxLength(30)]
+        [MaxLength(100)]
         public string Name { get; set; } = string.Empty;
 
         [Required]
         [MaxLength(30)]
         public string Code { get; set; } = string.Empty;
+
+        public string? Desc { get; set; }
+
         public int? Qty { get; set; }
 
         public List<PartDynamicLocationDto>? Locations { get; set; }
