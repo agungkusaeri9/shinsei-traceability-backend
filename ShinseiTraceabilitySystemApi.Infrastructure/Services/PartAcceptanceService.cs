@@ -63,13 +63,19 @@ public class PartAcceptanceService : IPartAcceptanceService
             filter: x =>
                 (string.IsNullOrWhiteSpace(filter.Search)
                     || x.PartBatch.StkNumber.Contains(filter.Search)
-                    || x.PartBatch.Part.Code.Contains(filter.Search))
+                    || x.PartBatch.Part.Code.Contains(filter.Search)
+                    || x.PartBatch.Part.Name.Contains(filter.Search)
+                    || (x.PartBatch.Part.Desc != null && x.PartBatch.Part.Desc.Contains(filter.Search)))
                 &&
                 (startDate == null || x.ReceivedDate >= startDate.Value)
                 &&
                 (endDate == null || x.ReceivedDate <= endDate.Value)
                 &&
-                (filter.AreaId == null || x.AreaId == filter.AreaId),
+                (filter.AreaId == null || x.AreaId == filter.AreaId)
+                &&
+                (filter.CustomerId == null || x.PartBatch.Part.CustomerId == filter.CustomerId)
+                &&
+                (filter.SupplierId == null || x.PartBatch.SupplierId == filter.SupplierId || x.PartBatch.Part.SupplierId == filter.SupplierId),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
@@ -86,8 +92,26 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     public async Task<List<PartAcceptanceDto>> GetAllWithoutPagination(PartAcceptanceFilter filter)
     {
+        DateTime? startDate = filter.StartDate?.ToDateTime(TimeOnly.MinValue);
+        DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
+
         var data = await _partAcceptanceRepository.GetAllAsync(
-            filter: x => string.IsNullOrEmpty(filter.Search),
+            filter: x =>
+                (string.IsNullOrWhiteSpace(filter.Search)
+                    || x.PartBatch.StkNumber.Contains(filter.Search)
+                    || x.PartBatch.Part.Code.Contains(filter.Search)
+                    || x.PartBatch.Part.Name.Contains(filter.Search)
+                    || (x.PartBatch.Part.Desc != null && x.PartBatch.Part.Desc.Contains(filter.Search)))
+                &&
+                (startDate == null || x.ReceivedDate >= startDate.Value)
+                &&
+                (endDate == null || x.ReceivedDate <= endDate.Value)
+                &&
+                (filter.AreaId == null || x.AreaId == filter.AreaId)
+                &&
+                (filter.CustomerId == null || x.PartBatch.Part.CustomerId == filter.CustomerId)
+                &&
+                (filter.SupplierId == null || x.PartBatch.SupplierId == filter.SupplierId || x.PartBatch.Part.SupplierId == filter.SupplierId),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );

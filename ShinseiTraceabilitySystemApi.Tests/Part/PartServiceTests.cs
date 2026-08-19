@@ -118,7 +118,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartCreateDto { Name = "NewPart", Code = "C500", LocationId = 1 };
+            var dto = new PartCreateDto { Name = "NewPart", Code = "C500" };
             var location = new Location { Id = 1, Name = "Loc1" };
 
             partRepositoryMock
@@ -127,10 +127,6 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             locationRepoMock.Setup(r => r.GetByIdAsync(1))
                 .ReturnsAsync(location);
-
-            partRepositoryMock
-                .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Part, bool>>>(), It.IsAny<string>()))
-                .ReturnsAsync((Part?)null); // For location check
 
             partRepositoryMock
                 .Setup(r => r.AddAsync(It.Is<Part>(x => x.Name == "NewPart" && x.Code == "C500")))
@@ -239,7 +235,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartUpdateDto { Name = "NewName", Code = "C900", LocationId = 1 };
+            var dto = new PartUpdateDto { Name = "NewName", Code = "C900" };
             var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1) };
             existing.PartLocations.Add(new PartLocation { LocationId = 1 });
             var location = new Location { Id = 1, Name = "Loc1" };

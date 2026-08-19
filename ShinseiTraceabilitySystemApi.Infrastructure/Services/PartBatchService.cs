@@ -21,10 +21,16 @@ public class PartBatchService : IPartBatchService
     private readonly IProductRepository _productRepository;
     private readonly IPartHistoryService _historyService;
     private readonly IAreaRepository _areaRepository;
+    private readonly IOrderItemRepository _orderItemRepository;
 
-
-
-    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository, IPartHistoryService historyService, IAreaRepository areaRepository)
+    public PartBatchService(
+        IPartBatchRepository repository,
+        IPartRepository partRepository,
+        IProductPartRepository productPartRepository,
+        IProductRepository productRepository,
+        IPartHistoryService historyService,
+        IAreaRepository areaRepository,
+        IOrderItemRepository orderItemRepository)
     {
         _repository = repository;
         _partRepository = partRepository;
@@ -32,6 +38,7 @@ public class PartBatchService : IPartBatchService
         _productRepository = productRepository;
         _historyService = historyService;
         _areaRepository = areaRepository;
+        _orderItemRepository = orderItemRepository;
     }
 
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
@@ -140,12 +147,17 @@ public class PartBatchService : IPartBatchService
 
         var partIds = requiredMap.Keys.ToList();
 
+        var usedBatchIds = (await _orderItemRepository.GetAllAsync(x => x.PartBatchId != 0))
+            .Select(oi => oi.PartBatchId)
+            .ToHashSet();
+
         // 3. Ambil batch part yang available
         var partBatches = await _repository.GetAllAsync(
             filter: x =>
                 partIds.Contains(x.PartId) &&
-                x.Status == "AVAILABLE" &&
-                x.ExpiredDate >= DateTime.UtcNow,
+                (x.Status == "AVAILABLE" || x.Status == "Available") &&
+                (x.ExpiredDate == null || x.ExpiredDate >= DateTime.UtcNow) &&
+                !usedBatchIds.Contains(x.Id),
             orderBy: q => q
                 .OrderBy(x => x.ExpiredDate)
                 .ThenBy(x => x.StkNumber)
@@ -211,15 +223,25 @@ public class PartBatchService : IPartBatchService
 
     public async Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId)
     {
+        return await GetAvailableForOrderByPartIdAsync(partId);
+    }
+
+    public async Task<List<SelectedPartBatchDto>> GetAvailableForOrderByPartIdAsync(int partId)
+    {
         var part = await _partRepository.GetByIdAsync(partId);
         if (part == null)
             throw new KeyNotFoundException($"Part with ID {partId} not found.");
 
+        var usedBatchIds = (await _orderItemRepository.GetAllAsync(x => x.PartBatchId != 0))
+            .Select(oi => oi.PartBatchId)
+            .ToHashSet();
+
         var partBatches = await _repository.GetAllAsync(
             filter: x => x.PartId == partId
-                         && x.Status == "Available"
-                         && (x.ExpiredDate == null || x.ExpiredDate >= DateTime.Now),
-            orderBy: q => q.OrderBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber)
+                         && (x.Status == "AVAILABLE" || x.Status == "Available")
+                         && (x.ExpiredDate == null || x.ExpiredDate >= DateTime.UtcNow)
+                         && !usedBatchIds.Contains(x.Id),
+            orderBy: q => q.OrderBy(x => x.ReceivedDate).ThenBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber)
         );
 
         return partBatches.Select(batch => new SelectedPartBatchDto

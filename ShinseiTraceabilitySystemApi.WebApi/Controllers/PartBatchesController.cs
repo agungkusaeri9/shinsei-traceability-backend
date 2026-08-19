@@ -53,6 +53,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "Available Part Batches retrieved successfully");
         }
 
+        [HttpGet("available-for-order")]
+        public async Task<IActionResult> GetAvailableForOrderByPartIdAsync([FromQuery] int partId)
+        {
+            var result = await _partBatchService.GetAvailableForOrderByPartIdAsync(partId);
+            return ResponseFormatter.Success(result, "Available Part Batches for Order retrieved successfully");
+        }
+
         // [HttpPost]
         // public async Task<IActionResult> CreateAsync([FromBody] PartBatchCreateDto dto)
         // {
