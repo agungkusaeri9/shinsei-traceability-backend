@@ -27,6 +27,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IOrderItemRepository _orderItemRepository;
 
         private readonly ILocationRepository _locationRepository;
+        private readonly IAreaRepository _areaRepository;
         private readonly ISupplierRepository _supplierRepository;
         private readonly ISTKNumberSequenceRepository _stkNumberSequenceRepository;
         private readonly ICustomerService _customerService;
@@ -40,6 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IProductPartRepository productPartRepository,
             IOrderItemRepository orderItemRepository,
             ILocationRepository locationRepository,
+            IAreaRepository areaRepository,
             ISTKNumberSequenceRepository stkNumberSequenceRepository,
             ISupplierRepository supplierRepository,
             ICustomerService customerService,
@@ -52,6 +54,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _productPartRepository = productPartRepository;
             _orderItemRepository = orderItemRepository;
             _locationRepository = locationRepository;
+            _areaRepository = areaRepository;
             _stkNumberSequenceRepository = stkNumberSequenceRepository;
             _supplierRepository = supplierRepository;
             _customerService = customerService;
@@ -71,9 +74,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             &&
                             (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
                             &&
-                            (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value),
+                            (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
+                            &&
+                            (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value)),
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer"
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
             var dtoList = data.Items
              .Select(PartMapper.ToPartNewDto)
@@ -91,9 +96,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     &&
                     (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
                     &&
-                    (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value),
+                    (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
+                    &&
+                    (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value)),
                 orderBy: q => q.OrderBy(x => x.Name),
-                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer"
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
 
             return data
@@ -131,15 +138,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var saved = await _partRepository.GetByAsync(
                 x => x.Id == result.Id,
-                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area");
 
             return PartMapper.ToPartDto(saved!);
         }
 
         public async Task<PartNewDto?> GetByIdAsync(int id)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Id == id, includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
-            if (entity == null) throw new KeyNotFoundException("Part not found.");
+            var entity = await _partRepository.GetByAsync(
+                x => x.Id == id, 
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area");
+            
+            if (entity == null) throw new KeyNotFoundException($"Part with ID {id} not found.");
+
             return PartMapper.ToPartNewDto(entity);
         }
 
@@ -168,8 +179,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<PartNewDto?> GetByCodeAsync(string code)
         {
-            var entity = await _partRepository.GetByAsync(x => x.Code == code || x.Name == code, includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
-            if (entity == null) throw new KeyNotFoundException("Part not found.");
+            var entity = await _partRepository.GetByAsync(
+                x => x.Code == code || x.Name == code, 
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area");
+            
+            if (entity == null) throw new KeyNotFoundException($"Part with code or name '{code}' not found.");
+
             return PartMapper.ToPartNewDto(entity);
         }
 
@@ -727,9 +742,73 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 partsAdded, partsUpdated, skippedEmpty);
         }
 
-        public async Task<object> ImportPartSupplierCustomerAsync(IFormFile file)
+        public async Task<object> ImportPartSupplierCustomerWh1Async(IFormFile file)
+        {
+            return await ImportPartSupplierCustomerInternalAsync(file);
+        }
+
+        public async Task<object> ImportPartSupplierCustomerWh2Async(IFormFile file)
+        {
+            return await ImportPartSupplierCustomerInternalAsync(file);
+        }
+
+        public async Task<object> ImportPartSupplierCustomerAsync(IFormFile file, int? areaId = null)
+        {
+            return await ImportPartSupplierCustomerInternalAsync(file);
+        }
+
+        private async Task<object> ImportPartSupplierCustomerInternalAsync(IFormFile file, int startRow = 2)
         {
             ValidateExcelFile(file);
+
+            var allAreas = await _dbContext.Areas.ToListAsync();
+
+            var wh1 = allAreas.FirstOrDefault(a =>
+                a.Name.Equals("warehouse 1", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("warehouse1", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("wh1", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("wh 1", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("plant 1", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("p1", StringComparison.OrdinalIgnoreCase))
+                ?? allAreas.FirstOrDefault(a => a.Name.Contains("1"));
+
+            var wh2 = allAreas.FirstOrDefault(a =>
+                a.Name.Equals("warehouse 2", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("warehouse2", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("wh2", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("wh 2", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("plant 2", StringComparison.OrdinalIgnoreCase) ||
+                a.Name.Equals("p2", StringComparison.OrdinalIgnoreCase))
+                ?? allAreas.FirstOrDefault(a => a.Name.Contains("2"));
+
+            if (wh1 == null)
+            {
+                wh1 = allAreas.FirstOrDefault(a => a.Id != wh2?.Id);
+                if (wh1 == null)
+                {
+                    wh1 = new Area { Name = "Warehouse 1", Description = "Warehouse Plant 1 (Stamping & Injection)", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+                    await _dbContext.Areas.AddAsync(wh1);
+                    await _dbContext.SaveChangesAsync();
+                }
+            }
+
+            if (wh2 == null || wh2.Id == wh1.Id)
+            {
+                wh2 = allAreas.FirstOrDefault(a => a.Id != wh1.Id);
+                if (wh2 == null)
+                {
+                    wh2 = new Area { Name = "Warehouse 2", Description = "Warehouse Plant 2 (SMT & Assy)", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+                    await _dbContext.Areas.AddAsync(wh2);
+                    await _dbContext.SaveChangesAsync();
+                }
+            }
+
+            int wh1Id = wh1.Id;
+            int wh2Id = wh2.Id;
+
+            _logger.LogInformation(
+                "[ImportPartSupplierCustomer] START — StartRow={StartRow}, FileName={FileName}, WH1=Id {Wh1Id} ('{Wh1Name}'), WH2=Id {Wh2Id} ('{Wh2Name}')",
+                startRow, file.FileName, wh1Id, wh1.Name, wh2Id, wh2.Name);
 
             using var stream = new MemoryStream();
             await file.CopyToAsync(stream);
@@ -744,15 +823,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var createdPartsLog = new List<object>();
             var updatedPartsLog = new List<object>();
 
-            _logger.LogInformation(
-                "[ImportPartSupplierCustomer] START — FileName={FileName}, Size={SizeBytes} bytes",
-                file.FileName, file.Length);
-
-            // Columns (data starts at row 3):
+            // Columns:
             // A=No, B=INVENTORY ID (Code), C=PART NO, D=PART NAME, E=CUSTOMER, F=SUPPLIER, G=KIND, H=DEP
-            var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? 2;
+            var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? (startRow - 1);
 
-            for (int rowNum = 3; rowNum <= lastRow; rowNum++)
+            for (int rowNum = startRow; rowNum <= lastRow; rowNum++)
             {
                 var row = worksheet.Row(rowNum);
 
@@ -761,12 +836,32 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var partDesc     = row.Cell("D").GetString().Trim();
                 var customerName = row.Cell("E").GetString().Trim();
                 var supplierName = row.Cell("F").GetString().Trim();
+                var dept         = row.Cell("H").GetString().Trim();
+                if (string.IsNullOrWhiteSpace(dept))
+                {
+                    dept = row.Cell("G").GetString().Trim();
+                }
+
+                // Lewati baris header jika terbaca di rowNum
+                if (partName.Equals("PART NO", StringComparison.OrdinalIgnoreCase) ||
+                    partName.Equals("PART NUMBER", StringComparison.OrdinalIgnoreCase) ||
+                    inventoryId.Equals("INVENTORY ID", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 if (string.IsNullOrWhiteSpace(partName))
                 {
                     skipped++;
                     continue;
                 }
+
+                // Tentukan target area berdasarkan department:
+                // WH 2 (P2): SMT, Assy 1, Assy 2, Assy 3, Assy
+                // WH 1 (P1): Selain dari SMT & Assy (Stamping, Molding, dll)
+                var deptLower = dept.ToLower().Trim();
+                bool isWh2 = deptLower.Contains("smt") || deptLower.Contains("assy");
+                int effectiveAreaId = isWh2 ? wh2Id : wh1Id;
 
                 bool isNewPart = false;
                 var part = await _partRepository.GetByAsync(x => x.Name == partName);
@@ -819,42 +914,240 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     }
                 }
 
+                string status = isNewPart ? "CREATED" : (changed ? "UPDATED" : "EXISTS");
+                string areaName = isWh2 ? $"WH 2 (P2) - {wh2.Name}" : $"WH 1 (P1) - {wh1.Name}";
+
                 if (isNewPart)
                 {
                     await _partRepository.AddAsync(part);
                     updated++;
-                    
-                    createdPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName });
-
-                    _logger.LogInformation(
-                        "[ImportPartSupplierCustomer] CREATED Row={Row} — Name='{Name}', Code='{Code}', Customer='{Customer}', Supplier='{Supplier}'",
-                        rowNum, partName, inventoryId, customerName, supplierName);
+                    createdPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName, Dept = dept, AreaId = effectiveAreaId });
                 }
                 else if (changed)
                 {
                     part.UpdatedAt = DateTime.UtcNow;
                     await _partRepository.UpdateAsync(part);
                     updated++;
-                    
-                    updatedPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName });
+                    updatedPartsLog.Add(new { Row = rowNum, Name = partName, Code = inventoryId, Desc = partDesc, Customer = customerName, Supplier = supplierName, Dept = dept, AreaId = effectiveAreaId });
+                }
 
-                    _logger.LogInformation(
-                        "[ImportPartSupplierCustomer] UPDATE Row={Row} — Name='{Name}', Code='{Code}', Customer='{Customer}', Supplier='{Supplier}'",
-                        rowNum, partName, inventoryId, customerName, supplierName);
+                // ── Relasi ke PartArea (Single Area: replace jika sudah ada) ────
+                if (part.Id > 0)
+                {
+                    var existingPartAreas = await _dbContext.PartAreas
+                        .Where(pa => pa.PartId == part.Id)
+                        .ToListAsync();
+
+                    if (existingPartAreas.Count == 0)
+                    {
+                        var newPartArea = new PartArea
+                        {
+                            PartId    = part.Id,
+                            AreaId    = effectiveAreaId,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+                        await _dbContext.PartAreas.AddAsync(newPartArea);
+                        await _dbContext.SaveChangesAsync();
+                    }
+                    else
+                    {
+                        var primaryPartArea = existingPartAreas[0];
+                        if (primaryPartArea.AreaId != effectiveAreaId)
+                        {
+                            primaryPartArea.AreaId = effectiveAreaId;
+                            primaryPartArea.UpdatedAt = DateTime.UtcNow;
+                            _dbContext.PartAreas.Update(primaryPartArea);
+                        }
+
+                        // Jika pernah ada lebih dari 1 area sebelumnya, bersihkan agar tetap single
+                        if (existingPartAreas.Count > 1)
+                        {
+                            var extraPartAreas = existingPartAreas.Skip(1).ToList();
+                            _dbContext.PartAreas.RemoveRange(extraPartAreas);
+                        }
+
+                        await _dbContext.SaveChangesAsync();
+                    }
+                }
+
+                _logger.LogInformation(
+                    "[ImportPart] Row {Row:D4} | Status: {Status} | Part: '{PartName}' | Code: '{Code}' | Dept: '{Dept}' -> {AreaName} | Customer: '{Customer}' | Supplier: '{Supplier}'",
+                    rowNum, status, partName, inventoryId, string.IsNullOrWhiteSpace(dept) ? "-" : dept, areaName, string.IsNullOrWhiteSpace(customerName) ? "-" : customerName, string.IsNullOrWhiteSpace(supplierName) ? "-" : supplierName);
+            }
+
+            var totalPartsWh1 = await _dbContext.PartAreas.CountAsync(pa => pa.AreaId == wh1Id);
+            var totalPartsWh2 = await _dbContext.PartAreas.CountAsync(pa => pa.AreaId == wh2Id);
+
+            _logger.LogInformation(
+                "[ImportPartSupplierCustomer] DONE — TotalWH1={TotalWH1}, TotalWH2={TotalWH2}, Created={Created}, Updated={Updated}, Skipped={Skipped}",
+                totalPartsWh1, totalPartsWh2, createdPartsLog.Count, updatedPartsLog.Count, skipped);
+                
+            return new {
+                TotalPartsInWh1 = totalPartsWh1,
+                TotalPartsInWh2 = totalPartsWh2,
+                TotalCreated = createdPartsLog.Count,
+                TotalUpdated = updatedPartsLog.Count,
+                TotalSkipped = skipped
+            };
+        }
+
+        public async Task<object> ComparePartsWh1AndWh2Async(IFormFile fileWh1, IFormFile fileWh2)
+        {
+            ValidateExcelFile(fileWh1);
+            ValidateExcelFile(fileWh2);
+
+            var wh1Items = await ExtractPartItemsFromExcelAsync(fileWh1, startRow: 141, "Warehouse 1");
+            var wh2Items = await ExtractPartItemsFromExcelAsync(fileWh2, startRow: 3, "Warehouse 2");
+
+            var wh2ByPartNumber = wh2Items
+                .Where(x => !string.IsNullOrWhiteSpace(x.PartNumber))
+                .GroupBy(x => x.PartNumber, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var wh2ByInventoryId = wh2Items
+                .Where(x => !string.IsNullOrWhiteSpace(x.InventoryId))
+                .GroupBy(x => x.InventoryId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var exactMatches = new List<object>();
+            var partNumberMatches = new List<object>();
+            var inventoryIdMatches = new List<object>();
+            var onlyInWh1 = new List<object>();
+            var onlyInWh2 = new List<object>();
+
+            var matchedWh2PartNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item1 in wh1Items)
+            {
+                List<WhCompareItemDto>? matchedWh2List = null;
+                bool hasMatchByPartNo = !string.IsNullOrWhiteSpace(item1.PartNumber) && wh2ByPartNumber.TryGetValue(item1.PartNumber, out matchedWh2List);
+
+                List<WhCompareItemDto>? matchedByCodeList = null;
+                bool hasMatchByCode = !string.IsNullOrWhiteSpace(item1.InventoryId) && wh2ByInventoryId.TryGetValue(item1.InventoryId, out matchedByCodeList);
+
+                if (hasMatchByPartNo && matchedWh2List != null)
+                {
+                    matchedWh2PartNumbers.Add(item1.PartNumber);
+                    foreach (var item2 in matchedWh2List)
+                    {
+                        bool isSameCode = string.Equals(item1.InventoryId, item2.InventoryId, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item1.InventoryId);
+
+                        var comparisonObj = new
+                        {
+                            PartNumber = item1.PartNumber,
+                            IsSameInventoryId = isSameCode,
+                            Wh1 = item1,
+                            Wh2 = item2
+                        };
+
+                        partNumberMatches.Add(comparisonObj);
+
+                        if (isSameCode)
+                        {
+                            exactMatches.Add(comparisonObj);
+                        }
+                    }
+                }
+
+                if (hasMatchByCode && matchedByCodeList != null)
+                {
+                    foreach (var item2 in matchedByCodeList)
+                    {
+                        if (!string.Equals(item1.PartNumber, item2.PartNumber, StringComparison.OrdinalIgnoreCase))
+                        {
+                            inventoryIdMatches.Add(new
+                            {
+                                InventoryId = item1.InventoryId,
+                                Note = "Same Inventory ID with different Part Number",
+                                Wh1 = item1,
+                                Wh2 = item2
+                            });
+                        }
+                    }
+                }
+
+                if (!hasMatchByPartNo && !hasMatchByCode)
+                {
+                    onlyInWh1.Add(item1);
                 }
             }
 
-            _logger.LogInformation(
-                "[ImportPartSupplierCustomer] DONE — Updated={Updated}, Skipped={Skipped}",
-                updated, skipped);
-                
-            return new {
-                TotalCreated = createdPartsLog.Count,
-                TotalUpdated = updatedPartsLog.Count,
-                TotalSkipped = skipped,
-                CreatedData = createdPartsLog,
-                UpdatedData = updatedPartsLog
+            foreach (var item2 in wh2Items)
+            {
+                if (!string.IsNullOrWhiteSpace(item2.PartNumber) && !matchedWh2PartNumbers.Contains(item2.PartNumber))
+                {
+                    onlyInWh2.Add(item2);
+                }
+                else if (string.IsNullOrWhiteSpace(item2.PartNumber))
+                {
+                    onlyInWh2.Add(item2);
+                }
+            }
+
+            return new
+            {
+                Summary = new
+                {
+                    TotalRowsWh1 = wh1Items.Count,
+                    TotalRowsWh2 = wh2Items.Count,
+                    TotalMatchedByPartNumber = partNumberMatches.Count,
+                    TotalExactMatches = exactMatches.Count,
+                    TotalMatchedByInventoryIdOnly = inventoryIdMatches.Count,
+                    TotalOnlyInWh1 = onlyInWh1.Count,
+                    TotalOnlyInWh2 = onlyInWh2.Count
+                },
+                ExactMatches = exactMatches,
+                MatchedByPartNumber = partNumberMatches,
+                MatchedByInventoryIdOnly = inventoryIdMatches,
+                OnlyInWh1 = onlyInWh1,
+                OnlyInWh2 = onlyInWh2
             };
+        }
+
+        private async Task<List<WhCompareItemDto>> ExtractPartItemsFromExcelAsync(IFormFile file, int startRow, string areaName)
+        {
+            var list = new List<WhCompareItemDto>();
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            stream.Position = 0;
+
+            using var workbook = OpenWorkbook(stream);
+            var worksheet = workbook.Worksheets.First();
+
+            var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? (startRow - 1);
+
+            for (int rowNum = startRow; rowNum <= lastRow; rowNum++)
+            {
+                var row = worksheet.Row(rowNum);
+
+                var inventoryId  = row.Cell("B").GetString().Trim();
+                var partNumber   = row.Cell("C").GetString().Trim();
+                var partDesc     = row.Cell("D").GetString().Trim();
+                var customerName = row.Cell("E").GetString().Trim();
+                var supplierName = row.Cell("F").GetString().Trim();
+
+                if (partNumber.Equals("PART NO", StringComparison.OrdinalIgnoreCase) ||
+                    partNumber.Equals("PART NUMBER", StringComparison.OrdinalIgnoreCase) ||
+                    inventoryId.Equals("INVENTORY ID", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(inventoryId) && string.IsNullOrWhiteSpace(partNumber))
+                    continue;
+
+                list.Add(new WhCompareItemDto
+                {
+                    RowNumber = rowNum,
+                    InventoryId = inventoryId,
+                    PartNumber = partNumber,
+                    Description = partDesc,
+                    Customer = customerName,
+                    Supplier = supplierName,
+                    AreaName = areaName
+                });
+            }
+
+            return list;
         }
 
         public async Task ImportLocationMasterAsync(IFormFile file, List<string>? sheetNames)
@@ -1613,6 +1906,222 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             });
 
             return $"Part: {partNo,-20} | Qty: {pcs,-5} | Rack: {rackName,-10} | Shelf: {shelfName,-10} | Bin: {binName,-10} | Position: {position} | Sheet: {sheetName}";
+        }
+
+        /// <summary>
+        /// Import Excel format WH1 - RESIN.
+        /// Struktur heading di row 6 (merged cells):
+        ///   - B (per row) : Rack Name
+        ///   - C6:D6       : heading "Material"  → data = 1 field (C, merged C-D)
+        ///   - E6:G6       : heading "Product"   → data = 1 field (E, merged E-G)
+        ///   - H6:I6       : heading "Customer"  → data = 1 field (H, merged H-I)
+        /// Data mulai baris 7. Mengecek & membuat Rak jika belum ada di Area Warehouse 1.
+        /// </summary>
+        public async Task<object> ImportExcelPartLocationWh1ResinAsync(IFormFile file)
+        {
+            ValidateExcelFile(file);
+
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            stream.Position = 0;
+
+            using var workbook = new XLWorkbook(stream);
+            var ws = workbook.Worksheets.First();
+
+            _logger.LogInformation("[ImportExcelPartLocationWh1] === START IMPORT WH1 PADA {Date} ===", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            // Ambil atau identifikasi Area Warehouse 1
+            var wh1Area = await _areaRepository.GetWarehouse1Async();
+            int areaId = wh1Area?.Id ?? 2;
+            string areaName = wh1Area?.Name ?? "Warehouse 1";
+
+            _logger.LogInformation("[ImportExcelPartLocationWh1] Target Area: {AreaName} (Id: {AreaId})", areaName, areaId);
+
+            var rackCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var rows = new List<object>();
+            var logRows = new List<string>();
+
+            // Data mulai dari baris 7 (row 6 adalah heading)
+            var lastRow = ws.LastRowUsed()?.RowNumber() ?? 7;
+
+            for (int rowNum = 7; rowNum <= lastRow; rowNum++)
+            {
+                // Rack: kolom B per baris
+                var rackCell = ws.Cell(rowNum, 2); // kolom B
+                var rackName = (rackCell.IsMerged()
+                    ? rackCell.MergedRange().FirstCell().GetString()
+                    : rackCell.GetString()).Trim();
+
+                // Material: C6:D6 merged heading → baca C (first cell of merged range)
+                var matCell = ws.Cell(rowNum, 3); // kolom C
+                var material = (matCell.IsMerged()
+                    ? matCell.MergedRange().FirstCell().GetString()
+                    : matCell.GetString()).Trim();
+
+                // Product: E6:G6 merged heading → baca E (first cell of merged range)
+                var prodCell = ws.Cell(rowNum, 5); // kolom E
+                var product = (prodCell.IsMerged()
+                    ? prodCell.MergedRange().FirstCell().GetString()
+                    : prodCell.GetString()).Trim();
+
+                // Customer: H6:I6 merged heading → baca H (first cell of merged range)
+                var custCell = ws.Cell(rowNum, 8); // kolom H
+                var customer = (custCell.IsMerged()
+                    ? custCell.MergedRange().FirstCell().GetString()
+                    : custCell.GetString()).Trim();
+
+                // Skip baris kosong
+                if (string.IsNullOrEmpty(rackName) &&
+                    string.IsNullOrEmpty(material) &&
+                    string.IsNullOrEmpty(product) &&
+                    string.IsNullOrEmpty(customer))
+                    continue;
+
+                int? rackId = null;
+                bool isNewRack = false;
+                string formattedRackName = rackName;
+
+                // Pengecekan / pembuatan Rak di Area Warehouse 1
+                if (!string.IsNullOrEmpty(rackName))
+                {
+                    // Format nama rak agar selalu memiliki prefix "RAK " (contoh "A" -> "RAK A")
+                    if (!rackName.StartsWith("RAK", StringComparison.OrdinalIgnoreCase))
+                    {
+                        formattedRackName = $"RAK {rackName}";
+                    }
+                    formattedRackName = System.Text.RegularExpressions.Regex.Replace(formattedRackName, @"\s+", " ").Trim();
+
+                    if (rackCache.TryGetValue(formattedRackName, out int cachedId) || rackCache.TryGetValue(rackName, out cachedId))
+                    {
+                        rackId = cachedId;
+                    }
+                    else
+                    {
+                        var rawClean = rackName.Trim();
+                        var existingRack = await _dbContext.Locations
+                            .FirstOrDefaultAsync(l => l.Level == "RACK" &&
+                                                      (l.Name.ToLower() == formattedRackName.ToLower() ||
+                                                       l.Name.ToLower() == rawClean.ToLower() ||
+                                                       l.Name.ToLower() == rawClean.Replace(" ", "").ToLower()) &&
+                                                      (l.AreaId == areaId || l.AreaId == null));
+
+                        if (existingRack != null)
+                        {
+                            // Jika sebelumnya namanya hanya "A", rapikan jadi "RAK A" dan pastikan AreaId = areaId
+                            if (existingRack.Name != formattedRackName || existingRack.AreaId != areaId)
+                            {
+                                existingRack.Name = formattedRackName;
+                                existingRack.AreaId = areaId;
+                                existingRack.UpdatedAt = DateTime.UtcNow;
+                                await _dbContext.SaveChangesAsync();
+                            }
+
+                            rackId = existingRack.Id;
+                            rackCache[rackName] = existingRack.Id;
+                            rackCache[formattedRackName] = existingRack.Id;
+                        }
+                        else
+                        {
+                            var newRack = new Location
+                            {
+                                Name      = formattedRackName,
+                                Level     = "RACK",
+                                AreaId    = areaId,
+                                CreatedAt = DateTime.UtcNow,
+                                UpdatedAt = DateTime.UtcNow
+                            };
+                            await _dbContext.Locations.AddAsync(newRack);
+                            await _dbContext.SaveChangesAsync();
+
+                            rackId = newRack.Id;
+                            rackCache[rackName] = newRack.Id;
+                            rackCache[formattedRackName] = newRack.Id;
+                            isNewRack = true;
+
+                            _logger.LogInformation("[ImportExcelPartLocationWh1] New Rack Created: Name={RackName}, Id={RackId}, AreaId={AreaId}", formattedRackName, rackId, areaId);
+                        }
+                    }
+                }
+
+                var entry = new
+                {
+                    Row       = rowNum,
+                    RackName  = formattedRackName,
+                    RackId    = rackId,
+                    IsNewRack = isNewRack,
+                    AreaId    = areaId,
+                    AreaName  = areaName,
+                    Material  = material,
+                    Product   = product,
+                    Customer  = customer,
+                };
+
+                rows.Add(entry);
+
+                var logMsg = $"[ImportExcelPartLocationWh1] Row {rowNum,4} | Rack={formattedRackName} (Id={rackId}, New={isNewRack}) | Area={areaName} | Material={material} | Product={product} | Customer={customer}";
+                _logger.LogInformation("{Msg}", logMsg);
+                logRows.Add(logMsg);
+            }
+
+            _logger.LogInformation("[ImportExcelPartLocationWh1] Selesai. Total rows parsed: {Count}, Total Unique Racks: {RackCount}", rows.Count, rackCache.Count);
+
+            return new
+            {
+                TotalRows   = rows.Count,
+                UniqueRacks = rackCache.Count,
+                AreaId      = areaId,
+                AreaName    = areaName,
+                Logs        = logRows,
+                Data        = rows,
+            };
+        }
+        /// <summary>
+        /// Import Excel format WH1 - COIL.
+        /// TODO: Skema kolom belum ditentukan — akan diupdate sesuai struktur Excel coil.
+        /// Data hanya di-log, tidak disimpan ke DB.
+        /// </summary>
+        public async Task<object> ImportExcelPartLocationWh1CoilAsync(IFormFile file)
+        {
+            ValidateExcelFile(file);
+
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            stream.Position = 0;
+
+            using var workbook = new XLWorkbook(stream);
+            var ws = workbook.Worksheets.First();
+
+            _logger.LogInformation("[ImportExcelPartLocationWh1Coil] === START IMPORT WH1 COIL PADA {Date} ===", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            _logger.LogInformation("[ImportExcelPartLocationWh1Coil] TODO: Skema kolom belum dikonfigurasi.");
+
+            // TODO: Implementasi parsing kolom sesuai struktur Excel coil
+            // Contoh placeholder — update sesuai skema aktual:
+            var rows = new List<object>();
+            var logRows = new List<string>();
+
+            var lastRow = ws.LastRowUsed()?.RowNumber() ?? 7;
+            for (int rowNum = 7; rowNum <= lastRow; rowNum++)
+            {
+                // TODO: baca kolom sesuai skema coil
+                var rawData = ws.Row(rowNum).Cell(1).GetString().Trim();
+                if (string.IsNullOrEmpty(rawData)) continue;
+
+                var logMsg = $"[ImportExcelPartLocationWh1Coil] Row {rowNum,4} | RawA={rawData} [SCHEMA TBD]";
+                _logger.LogInformation("{Msg}", logMsg);
+                logRows.Add(logMsg);
+
+                rows.Add(new { Row = rowNum, RawA = rawData });
+            }
+
+            _logger.LogInformation("[ImportExcelPartLocationWh1Coil] Selesai. Total rows parsed: {Count}", rows.Count);
+            await Task.CompletedTask;
+
+            return new
+            {
+                TotalRows = rows.Count,
+                Logs      = logRows,
+                Data      = rows,
+            };
         }
     }
 }

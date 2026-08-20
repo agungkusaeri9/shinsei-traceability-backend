@@ -21,21 +21,32 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService();
 
 
-// 1. Logger & Core Services
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
+
+    // Framework logs
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+    .MinimumLevel.Override(
+        "Microsoft.EntityFrameworkCore.Database.Command",
+        LogEventLevel.Warning)
+
+    // Context
     .Enrich.FromLogContext()
-    .WriteTo.Console()
-    .WriteTo.Logger(l => l
-        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Information)
-        .WriteTo.File("logs/info-.txt", rollingInterval: RollingInterval.Day))
-    .WriteTo.Logger(l => l
-        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Warning)
-        .WriteTo.File("logs/warning-.txt", rollingInterval: RollingInterval.Day))
-    .WriteTo.Logger(l => l
-        .Filter.ByIncludingOnly(e => e.Level == LogEventLevel.Error || e.Level == LogEventLevel.Fatal)
-        .WriteTo.File("logs/error-.txt", rollingInterval: RollingInterval.Day))
+
+    // Console
+    .WriteTo.Console(
+        restrictedToMinimumLevel: LogEventLevel.Information)
+
+    // File (yyyy-MM-dd.log)
+    .WriteTo.Map(
+        evt => evt.Timestamp.ToString("yyyy-MM-dd"),
+        (date, wt) => wt.File(
+            path: $"logs/{date}.log",
+            retainedFileCountLimit: 30,
+            outputTemplate:
+                "[{Timestamp:yyyy-MM-dd HH:mm:ss}] [{Level:u3}] {Message:lj}{NewLine}{Exception}"))
+
     .CreateLogger();
 
 builder.Host.UseSerilog();
@@ -153,6 +164,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var errors = context.ModelState
             .Where(x => x.Value!.Errors.Count > 0)
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value!.Errors.Select(e => e.ErrorMessage).ToArray());
+
         return new ObjectResult(new { status = false, message = "Error Validations", errors }) { StatusCode = 422 };
     };
 });

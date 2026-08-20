@@ -89,7 +89,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IAssyFinishRepository, AssyFinishRepository>();
             services.AddScoped<IWhStockInRepository, WhStockInRepository>();
             services.AddScoped<ISmtRepository, SmtRepository>();
-            
+            services.AddScoped<IPartAreaRepository, PartAreaRepository>();
             
             return services;
         }

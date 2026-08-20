@@ -25,9 +25,10 @@ public class RackService : IRackService
             filter.Limit,
             filter: x => (string.IsNullOrEmpty(filter.Search) ||
                          x.Name!.Contains(filter.Search)) &&
+                         (!filter.AreaId.HasValue || x.AreaId == filter.AreaId.Value) &&
                          x.Level == "RACK",
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "ChildLocations"
+            includeProperties: "ChildLocations,Area"
         );
         var dtoList = data.Items.Adapt<List<RackDto>>();
         return new PaginatedList<RackDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -46,7 +47,7 @@ public class RackService : IRackService
 
     public async Task<RackDto?> GetByIdAsync(int id)
     {
-        var result = await _locationRepo.GetByAsync(x => x.Id == id, includeProperties: "ChildLocations");
+        var result = await _locationRepo.GetByAsync(x => x.Id == id, includeProperties: "ChildLocations,Area");
         if (result == null) throw new KeyNotFoundException("Rack not found.");
         if (result.Level != "RACK") throw new InvalidOperationException("Rack number is not valid.");
 
@@ -103,9 +104,11 @@ public class RackService : IRackService
     public async Task<List<RackDto>> GetAllWithoutPagination(RackFilter filter)
     {
         var racks = await _locationRepo.GetAllAsync(
-            filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name!.Contains(filter.Search)) && x.Level == "RACK",
+            filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name!.Contains(filter.Search)) &&
+                         (!filter.AreaId.HasValue || x.AreaId == filter.AreaId.Value) &&
+                         x.Level == "RACK",
             orderBy: q => q.OrderBy(x => x.Name),
-            includeProperties: "ChildLocations"
+            includeProperties: "ChildLocations,Area"
         );
         return racks.Adapt<List<RackDto>>();
     }

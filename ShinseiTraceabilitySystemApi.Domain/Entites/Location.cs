@@ -30,5 +30,10 @@ public class Location : BaseEntity<int>
     public ICollection<Location> ChildLocations { get; set; } = new List<Location>();
 
     public virtual ICollection<PartLocation> PartLocations { get; set; } = new List<PartLocation>();
+
+    public int? AreaId { get; set; }
+
+    [ForeignKey(nameof(AreaId))]
+    public Area? Area { get; set; }
 }
 

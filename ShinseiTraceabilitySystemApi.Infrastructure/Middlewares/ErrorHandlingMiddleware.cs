@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
 using System;
@@ -36,11 +36,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Middlewares
 
         private async Task HandleExceptionAsync(HttpContext context, Exception ex)
         {
-            _logger.LogError(ex.Message, "Unhandled Exception");
-
             var response = context.Response;
             response.ContentType = "application/json";
-
 
             response.StatusCode = ex switch
             {
@@ -52,11 +49,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Middlewares
                 _ => (int)HttpStatusCode.InternalServerError
             };
 
+            if (response.StatusCode < 500)
+            {
+                _logger.LogWarning("[{StatusCode}] {Method} {Path} — {Message}", response.StatusCode, context.Request.Method, context.Request.Path, ex.Message);
+            }
+            else
+            {
+                _logger.LogError(ex, "[{StatusCode}] {Method} {Path} — Internal Server Error: {Message}", response.StatusCode, context.Request.Method, context.Request.Path, ex.Message);
+            }
+
             var errorResponse = new
             {
                 status = false,
-                message = ex.Message,
-                stackTrace = ex.StackTrace
+                message = ex.Message
             };
 
             var json = JsonSerializer.Serialize(errorResponse, new JsonSerializerOptions

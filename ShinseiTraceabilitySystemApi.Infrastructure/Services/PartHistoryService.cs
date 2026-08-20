@@ -142,7 +142,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     AreaId = partAcceptanceDto?.AreaId! ?? 1
                 };
                 await CreatePartHistory(dto);
-            }catch(Exception ex)
+            }
+            catch (Exception)
             {
                 throw;
             }
