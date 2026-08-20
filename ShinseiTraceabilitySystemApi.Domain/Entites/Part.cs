@@ -36,4 +36,6 @@ public class Part : BaseEntity<int>
     public virtual ICollection<PartBatch> PartBatches { get; set; } = new List<PartBatch>();
 
     public virtual ICollection<PartLocation> PartLocations { get; set; } = new List<PartLocation>();
+
+    public virtual ICollection<PartArea> PartAreas { get; set; } = new List<PartArea>();
 }

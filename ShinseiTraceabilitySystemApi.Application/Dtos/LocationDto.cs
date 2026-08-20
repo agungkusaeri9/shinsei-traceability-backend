@@ -37,6 +37,7 @@ public class LocationFlatDto
 
 public class LocationQrFilterDto
 {
+    public int? AreaId { get; set; }
     public string? Rack { get; set; }
     public List<string>? Racks { get; set; }
     public string? Shelf { get; set; }

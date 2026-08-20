@@ -11,6 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? Desc { get; set; }
         public int? Qty { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
+        public List<AreaDto> Areas { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -25,6 +26,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string PartName { get; set; } = string.Empty;
         public int? Qty { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
+        public List<AreaDto> Areas { get; set; } = new();
         public SupplierDto? Supplier { get; set; }
         public CustomerDto? Customer { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -111,5 +113,16 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public IFormFile File { get; set; } = null!;
 
         public List<string>? SheetNames { get; set; }
+    }
+
+    public class WhCompareItemDto
+    {
+        public int RowNumber { get; set; }
+        public string InventoryId { get; set; } = string.Empty;
+        public string PartNumber { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? Customer { get; set; }
+        public string? Supplier { get; set; }
+        public string AreaName { get; set; } = string.Empty;
     }
 }

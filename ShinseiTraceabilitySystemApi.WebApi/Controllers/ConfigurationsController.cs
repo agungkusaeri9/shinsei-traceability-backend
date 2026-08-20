@@ -1,7 +1,9 @@
 using System.Threading.Tasks;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
@@ -17,12 +19,14 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         private readonly AppDbContext _context;
         private readonly IPasswordHasherService _passwordHasher;
         private readonly IPartService _partService;
+        private readonly ILogger<ConfigurationsController> _logger;
 
-        public ConfigurationsController(AppDbContext context, IPasswordHasherService passwordHasher, IPartService partService)
+        public ConfigurationsController(AppDbContext context, IPasswordHasherService passwordHasher, IPartService partService, ILogger<ConfigurationsController> logger)
         {
             _context = context;
             _passwordHasher = passwordHasher;
             _partService = partService;
+            _logger = logger;
         }
 
         [HttpGet("seed-role")]
@@ -644,13 +648,35 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
 
         [HttpPost("import/part-supplier-customer")]
         [Consumes("multipart/form-data")]
-        public async Task<IActionResult> ImportPartSupplierCustomer(IFormFile file)
+        public async Task<IActionResult> ImportPartSupplierCustomer(IFormFile file, [FromForm] int? areaId)
         {
-            var result = await _partService.ImportPartSupplierCustomerAsync(file);
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "File is required." });
+
+            var result = await _partService.ImportPartSupplierCustomerAsync(file, areaId);
 
             return Ok(new
             {
                 message = "Import part supplier & customer completed.",
+                data = result
+            });
+        }
+
+        [HttpPost("compare/parts-wh1-wh2")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ComparePartsWh1AndWh2(IFormFile fileWh1, IFormFile fileWh2)
+        {
+            if (fileWh1 == null || fileWh1.Length == 0)
+                return BadRequest(new { message = "File for WH1 (fileWh1) is required." });
+
+            if (fileWh2 == null || fileWh2.Length == 0)
+                return BadRequest(new { message = "File for WH2 (fileWh2) is required." });
+
+            var result = await _partService.ComparePartsWh1AndWh2Async(fileWh1, fileWh2);
+
+            return Ok(new
+            {
+                message = "Comparison between Warehouse 1 and Warehouse 2 completed.",
                 data = result
             });
         }
@@ -670,5 +696,44 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 data = result
             });
         }
+
+        [HttpPost("import/part-location-wh1")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ImportExcelPartLocationWh1(IFormFile file, [FromForm] string material)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "File is required." });
+
+            if (string.IsNullOrWhiteSpace(material))
+                return BadRequest(new { message = "Parameter 'material' wajib diisi. Nilai yang valid: resin, coil." });
+
+            object result;
+            string materialLabel;
+
+            switch (material.Trim().ToLower())
+            {
+                case "resin":
+                    result = await _partService.ImportExcelPartLocationWh1ResinAsync(file);
+                    materialLabel = "Resin";
+                    break;
+
+                case "coil":
+                    result = await _partService.ImportExcelPartLocationWh1CoilAsync(file);
+                    materialLabel = "Coil";
+                    break;
+
+                default:
+                    return BadRequest(new { message = $"Material '{material}' tidak dikenali. Nilai yang valid: resin, coil." });
+            }
+
+            return Ok(new
+            {
+                message  = $"Import WH1 {materialLabel} selesai. Data hanya di-log, belum disimpan ke database.",
+                material = materialLabel,
+                data     = result
+            });
+        }
+       
+        
     }
 }

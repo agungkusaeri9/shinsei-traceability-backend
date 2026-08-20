@@ -226,6 +226,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AreaId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -253,6 +256,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
 
                     b.HasIndex("ParentLocationId");
 
@@ -631,6 +636,35 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("WorkerId");
 
                     b.ToTable("part_acceptances");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartArea", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("PartId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
+
+                    b.HasIndex("PartId");
+
+                    b.ToTable("part_areas");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", b =>
@@ -1276,9 +1310,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Location", b =>
                 {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Area", "Area")
+                        .WithMany()
+                        .HasForeignKey("AreaId");
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Location", "ParentLocation")
                         .WithMany("ChildLocations")
                         .HasForeignKey("ParentLocationId");
+
+                    b.Navigation("Area");
 
                     b.Navigation("ParentLocation");
                 });
@@ -1434,6 +1474,25 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("PartBatch");
 
                     b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartArea", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Area", "Area")
+                        .WithMany("PartAreas")
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "Part")
+                        .WithMany("PartAreas")
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Area");
+
+                    b.Navigation("Part");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", b =>
@@ -1646,6 +1705,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("PartBatch");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Area", b =>
+                {
+                    b.Navigation("PartAreas");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Location", b =>
                 {
                     b.Navigation("ChildLocations");
@@ -1669,6 +1733,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>
                 {
+                    b.Navigation("PartAreas");
+
                     b.Navigation("PartBatches");
 
                     b.Navigation("PartLocations");

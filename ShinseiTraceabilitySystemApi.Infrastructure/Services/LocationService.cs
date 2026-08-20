@@ -155,6 +155,13 @@ public class LocationService : ILocationService
                                    rackList.Contains(x.ParentLocation.ParentLocation.Name, StringComparer.OrdinalIgnoreCase)).ToList();
         }
 
+        if (filter.AreaId.HasValue)
+        {
+            bins = bins.Where(x => x.AreaId == filter.AreaId.Value || 
+                                   x.ParentLocation?.AreaId == filter.AreaId.Value || 
+                                   x.ParentLocation?.ParentLocation?.AreaId == filter.AreaId.Value).ToList();
+        }
+
         if (!string.IsNullOrEmpty(filter.Shelf))
             bins = bins.Where(x => x.ParentLocation?.Name == filter.Shelf).ToList();
         if (!string.IsNullOrEmpty(filter.Bin))

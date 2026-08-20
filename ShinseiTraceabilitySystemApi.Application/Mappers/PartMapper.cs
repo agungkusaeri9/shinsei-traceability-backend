@@ -16,6 +16,7 @@ public static class PartMapper
             Desc = part.Desc,
             Qty = part.Qty,
             Locations = mappedLocations,
+            Areas = MapAreas(part.PartAreas),
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,
@@ -34,11 +35,30 @@ public static class PartMapper
             PartName = part!.Desc!,
             Qty = part.Qty,
             Locations = mappedLocations,
+            Areas = MapAreas(part.PartAreas),
             Supplier = MapSupplier(part.Supplier),
             Customer = MapCustomer(part.Customer),
             CreatedAt = part.CreatedAt,
             UpdatedAt = part.UpdatedAt
         };
+    }
+
+    private static List<AreaDto> MapAreas(ICollection<PartArea>? partAreas)
+    {
+        if (partAreas == null || partAreas.Count == 0)
+            return new List<AreaDto>();
+
+        return partAreas
+            .Where(pa => pa.Area != null)
+            .Select(pa => new AreaDto
+            {
+                Id = pa.Area!.Id,
+                Name = pa.Area.Name,
+                Description = pa.Area.Description,
+                CreatedAt = pa.Area.CreatedAt,
+                UpdatedAt = pa.Area.UpdatedAt
+            })
+            .ToList();
     }
 
     private static List<PartLocationDto> MapPartLocations(ICollection<PartLocation>? partLocations)

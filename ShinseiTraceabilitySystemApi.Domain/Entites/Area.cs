@@ -13,4 +13,6 @@ public class Area : BaseEntity<int>
 
     [MaxLength(255)]
     public string? Description { get; set; }
+
+    public virtual ICollection<PartArea> PartAreas { get; set; } = new List<PartArea>();
 }
