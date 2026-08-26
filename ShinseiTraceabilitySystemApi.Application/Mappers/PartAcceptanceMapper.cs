@@ -8,6 +8,8 @@ public static class PartAcceptanceMapper
 {
     public static PartAcceptanceDto ToPartAcceptanceDto(PartAcceptance entity)
     {
+        var (rack, shelf, bin, fullLocation) = GetLocationInfo(entity.Location);
+
         return new PartAcceptanceDto
         {
             Id = entity.Id,
@@ -23,6 +25,9 @@ public static class PartAcceptanceMapper
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             AreaId = entity.Area?.Id,
             AreaName = entity.Area?.Name,
+            LocationId = entity.Location?.Id ?? entity.LocationId,
+            LocationName = fullLocation,
+        
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
             Timelines = entity.PartBatch?.PartHistories?.OrderByDescending(h => h.CreatedAt).Select(h => new PartHistoryDto
@@ -36,6 +41,54 @@ public static class PartAcceptanceMapper
                 UpdatedAt = h.UpdatedAt
             }).ToList()
         };
+    }
+
+    public static string FormatLocationName(Location? location)
+    {
+        var (_, _, _, fullLocation) = GetLocationInfo(location);
+        return fullLocation ?? "UNASSIGNED";
+    }
+
+    public static (string? Rack, string? Shelf, string? Bin, string? FullLocation) GetLocationInfo(Location? location)
+    {
+        if (location == null) return (null, null, null, null);
+
+        string? rack = null, shelf = null, bin = null, position = null;
+
+        if (location.Level == "BIN")
+        {
+            bin = location.Name;
+            shelf = location.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.Name;
+        }
+        else if (location.Level == "SHELF")
+        {
+            shelf = location.Name;
+            rack = location.ParentLocation?.Name;
+        }
+        else if (location.Level == "RACK")
+        {
+            rack = location.Name;
+        }
+        else if (location.Level == "FRONT" || location.Level == "BACK")
+        {
+            position = location.Level;
+            bin = location.ParentLocation?.Name;
+            shelf = location.ParentLocation?.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.ParentLocation?.Name;
+        }
+        else
+        {
+            bin = location.Name;
+            shelf = location.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.Name;
+        }
+
+        var parts = new[] { rack, shelf, bin, position }.Where(p => !string.IsNullOrWhiteSpace(p));
+        var full = string.Join(" / ", parts);
+        if (string.IsNullOrWhiteSpace(full)) full = location.Name;
+
+        return (rack, shelf, bin, full);
     }
 
     public static List<PartAcceptanceDto> ToPartAcceptanceDtoList(IEnumerable<PartAcceptance> entities)

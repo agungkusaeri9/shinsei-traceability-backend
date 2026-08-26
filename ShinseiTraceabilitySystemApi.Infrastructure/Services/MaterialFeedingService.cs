@@ -53,6 +53,17 @@ public class MaterialFeedingService : IMaterialFeedingService
             filter.Page,
             filter.Limit,
             filter: x =>
+                (string.IsNullOrWhiteSpace(filter.Search) ||
+                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.PONumber.Contains(filter.Search))) ||
+                    (x.Worker != null && x.Worker.Username.Contains(filter.Search)) ||
+                    x.MaterialFeedingItems.Any(mfi =>
+                        mfi.PartBatch != null && (
+                            mfi.PartBatch.StkNumber.Contains(filter.Search) ||
+                            (mfi.PartBatch.Part != null && (
+                                mfi.PartBatch.Part.Code.Contains(filter.Search) ||
+                                (mfi.PartBatch.Part.Name != null && mfi.PartBatch.Part.Name.Contains(filter.Search))
+                            ))
+                        ))) &&
                 (startDate == null || x.ProcessedDate >= startDate.Value) &&
                 (endDate == null || x.ProcessedDate <= endDate.Value) &&
                 (!filter.PartBatchId.HasValue ||
@@ -80,13 +91,24 @@ public class MaterialFeedingService : IMaterialFeedingService
         DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
 
         var data = await _repository.GetAllAsync(
-            filter: x => (startDate == null || x.ProcessedDate >= startDate.Value)
-                &&
+            filter: x =>
+                (string.IsNullOrWhiteSpace(filter.Search) ||
+                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.PONumber.Contains(filter.Search))) ||
+                    (x.Worker != null && x.Worker.Username.Contains(filter.Search)) ||
+                    x.MaterialFeedingItems.Any(mfi =>
+                        mfi.PartBatch != null && (
+                            mfi.PartBatch.StkNumber.Contains(filter.Search) ||
+                            (mfi.PartBatch.Part != null && (
+                                mfi.PartBatch.Part.Code.Contains(filter.Search) ||
+                                (mfi.PartBatch.Part.Name != null && mfi.PartBatch.Part.Name.Contains(filter.Search))
+                            ))
+                        ))) &&
+                (startDate == null || x.ProcessedDate >= startDate.Value) &&
                 (endDate == null || x.ProcessedDate <= endDate.Value) &&
                 (!filter.PartBatchId.HasValue ||
-                 x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
+                    x.MaterialFeedingItems.Any(mfi => mfi.PartBatchId == filter.PartBatchId)) &&
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
-                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId) ,
+                (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
             includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
         );

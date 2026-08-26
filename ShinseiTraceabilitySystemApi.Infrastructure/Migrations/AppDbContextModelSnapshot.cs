@@ -614,6 +614,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("int");
+
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
 
@@ -629,6 +632,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AreaId");
+
+                    b.HasIndex("LocationId");
 
                     b.HasIndex("PartBatchId")
                         .IsUnique();
@@ -1457,6 +1462,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("AreaId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
                         .WithOne("PartAcceptance")
                         .HasForeignKey("ShinseiTraceabilitySystemApi.Domain.Entites.PartAcceptance", "PartBatchId")
@@ -1470,6 +1480,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Area");
+
+                    b.Navigation("Location");
 
                     b.Navigation("PartBatch");
 
