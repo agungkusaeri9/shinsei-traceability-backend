@@ -53,6 +53,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IWhStockInService, WhStockInService>();
             services.AddScoped<IPhotoService, PhotoService>();
             services.AddScoped<ISmtService, SmtService>();
+            services.AddScoped<IWarehouseDashboardService, WarehouseDashboardService>();
 
 
 

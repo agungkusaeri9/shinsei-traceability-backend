@@ -43,7 +43,13 @@ public static class PartAcceptanceMapper
         };
     }
 
-    private static (string? Rack, string? Shelf, string? Bin, string? FullLocation) GetLocationInfo(Location? location)
+    public static string FormatLocationName(Location? location)
+    {
+        var (_, _, _, fullLocation) = GetLocationInfo(location);
+        return fullLocation ?? "UNASSIGNED";
+    }
+
+    public static (string? Rack, string? Shelf, string? Bin, string? FullLocation) GetLocationInfo(Location? location)
     {
         if (location == null) return (null, null, null, null);
 
