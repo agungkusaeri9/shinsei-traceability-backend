@@ -2,6 +2,11 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos;
 
 public class PrintDto
 {
+    public required string IP {get; set;}
+}
+
+public class PrintPartAcceptance : PrintDto
+{
     public required string Pddm {get; set;}
     public required string PartNo {get; set;}
     public required string Qty {get; set;}

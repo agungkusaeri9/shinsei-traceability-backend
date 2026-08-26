@@ -53,6 +53,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IWhStockInService, WhStockInService>();
             services.AddScoped<IPhotoService, PhotoService>();
             services.AddScoped<ISmtService, SmtService>();
+            services.AddScoped<IPrinterConfigService, PrinterConfigService>();
             services.AddScoped<IWarehouseDashboardService, WarehouseDashboardService>();
 
 
@@ -91,7 +92,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IWhStockInRepository, WhStockInRepository>();
             services.AddScoped<ISmtRepository, SmtRepository>();
             services.AddScoped<IPartAreaRepository, PartAreaRepository>();
-            
+            services.AddScoped<IPrinterConfigRepository, PrinterConfigRepository>();
+
             return services;
         }
     }
