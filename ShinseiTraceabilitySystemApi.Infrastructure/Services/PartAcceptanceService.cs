@@ -28,6 +28,7 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     private readonly IUserRepository _workerRepository;
     private readonly IAreaRepository _areaRepository;
+    private readonly ILocationRepository _locationRepository;
 
     private readonly ILogger<PartAcceptanceService> _logger;
     private readonly ICurrentUserService _currentUserService;
@@ -35,7 +36,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     private readonly IPrinterService _printerService;
     private readonly IPartHistoryService _partHistoryService;
 
-    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, IAreaRepository areaRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService, IPartHistoryService partHistoryService)     
+    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, IAreaRepository areaRepository, ILocationRepository locationRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService, IPartHistoryService partHistoryService)     
     {
         _context = context;
         _partBatchRepository = partBatchRepository;
@@ -45,6 +46,7 @@ public class PartAcceptanceService : IPartAcceptanceService
         _supplierRepository = supplierRepository;
         _workerRepository = workerRepository;
         _areaRepository = areaRepository;
+        _locationRepository = locationRepository;
         _logger = logger;
         _currentUserService = currentUserService;
         _partService = partService;
@@ -71,7 +73,7 @@ public class PartAcceptanceService : IPartAcceptanceService
                 &&
                 (filter.AreaId == null || x.AreaId == filter.AreaId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
         var dtoList = PartAcceptanceMapper.ToPartAcceptanceDtoList(data.Items);
 
@@ -89,7 +91,7 @@ public class PartAcceptanceService : IPartAcceptanceService
         var data = await _partAcceptanceRepository.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
         return PartAcceptanceMapper.ToPartAcceptanceDtoList(data);
     }
@@ -98,7 +100,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)
@@ -112,7 +114,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.PartBatch.StkNumber == stkNumber,
-            includeProperties: "Worker,Area,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)
@@ -139,6 +141,14 @@ public class PartAcceptanceService : IPartAcceptanceService
             var area = await _areaRepository.GetByIdAsync(dto.AreaId.Value);
             if (area == null) throw new KeyNotFoundException($"Area with ID {dto.AreaId.Value} not found.");
         }
+
+        if (!dto.LocationId.HasValue || dto.LocationId.Value <= 0)
+        {
+            throw new ArgumentException("Location wajib dipilih.");
+        }
+
+        var location = await _locationRepository.GetByIdAsync(dto.LocationId.Value);
+        if (location == null) throw new KeyNotFoundException($"Location with ID {dto.LocationId.Value} not found.");
 
         var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == newStkNumber && x.Part.Code == dto.InventoryCode);
         if (partBatch != null) throw new InvalidOperationException($"PartBatch with STKNumber {newStkNumber} already exists.");
@@ -172,6 +182,7 @@ public class PartAcceptanceService : IPartAcceptanceService
             entityPartAcceptance.ReceivedDate = DateTime.UtcNow;
             entityPartAcceptance.WorkerId = workerId;
             entityPartAcceptance.AreaId = dto.AreaId;
+            entityPartAcceptance.LocationId = dto.LocationId;
             
             var savedEntityPartAcceptance = await _partAcceptanceRepository.AddAsync(entityPartAcceptance);
 
@@ -220,9 +231,22 @@ public class PartAcceptanceService : IPartAcceptanceService
             
             
 
+            if (dto.AreaId.HasValue)
+            {
+                var area = await _areaRepository.GetByIdAsync(dto.AreaId.Value);
+                if (area == null) throw new KeyNotFoundException($"Area with ID {dto.AreaId.Value} not found.");
+            }
+
+            if (dto.LocationId.HasValue)
+            {
+                var location = await _locationRepository.GetByIdAsync(dto.LocationId.Value);
+                if (location == null) throw new KeyNotFoundException($"Location with ID {dto.LocationId.Value} not found.");
+            }
+
             // Update PartAcceptance properties
             dto.Adapt(existing);
             existing.AreaId = dto.AreaId;
+            existing.LocationId = dto.LocationId;
             existing.UpdatedAt = DateTime.UtcNow;
             var updatedAcceptance = await _partAcceptanceRepository.UpdateAsync(existing);
 

@@ -23,6 +23,8 @@ public static class PartAcceptanceMapper
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             AreaId = entity.Area?.Id,
             AreaName = entity.Area?.Name,
+            LocationId = entity.Location?.Id ?? entity.LocationId,
+            LocationName = entity.Location?.Name,
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
             Timelines = entity.PartBatch?.PartHistories?.OrderByDescending(h => h.CreatedAt).Select(h => new PartHistoryDto

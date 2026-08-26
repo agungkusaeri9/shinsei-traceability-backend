@@ -20,6 +20,8 @@ public class PartAcceptanceDto
     //public UserDto Worker { get; set; } = null!;
     public int? AreaId { get; set; }  
     public string? AreaName { get; set; }
+    public int? LocationId { get; set; }
+    public string? LocationName { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
@@ -53,6 +55,9 @@ public class PartAcceptanceCreateDto
     public int? CustomerId { get; set; }
     public int? AreaId { get; set; }
 
+    [Required(ErrorMessage = "Location wajib dipilih.")]
+    public int? LocationId { get; set; }
+
     public DateTime? ExpiredDate { get; set; }
 }
 
@@ -72,6 +77,7 @@ public class PartAcceptanceUpdateDto
     public int? WorkerId { get; set; }
 
     public int? AreaId { get; set; }
+    public int? LocationId { get; set; }
 
     public DateTime? ExpiredDate { get; set; }
 }

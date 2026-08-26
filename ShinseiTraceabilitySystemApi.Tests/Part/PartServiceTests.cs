@@ -21,6 +21,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             Mock<IProductPartRepository>? productPartRepoMock = null,
             Mock<IOrderItemRepository>? orderItemRepoMock = null,
             Mock<ILocationRepository>? locationRepoMock = null,
+            Mock<IAreaRepository>? areaRepoMock = null,
             Mock<ISTKNumberSequenceRepository>? stkRepoMock = null,
             AppDbContext? dbContext = null)
         {
@@ -39,6 +40,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
                 productPartRepoMock?.Object ?? new Mock<IProductPartRepository>().Object,
                 orderItemRepoMock?.Object ?? new Mock<IOrderItemRepository>().Object,
                 locationRepoMock?.Object ?? new Mock<ILocationRepository>().Object,
+                areaRepoMock?.Object ?? new Mock<IAreaRepository>().Object,
                 stkRepoMock?.Object ?? new Mock<ISTKNumberSequenceRepository>().Object,
                 new Mock<ISupplierRepository>().Object,
                 new Mock<ICustomerService>().Object,
@@ -118,7 +120,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartCreateDto { Name = "NewPart", Code = "C500", LocationId = 1 };
+            var dto = new PartCreateDto { Name = "NewPart", Code = "C500", Locations = new List<PartDynamicLocationDto> { new() { Rack = "R1", Shelf = "S1", Bin = "B1" } } };
             var location = new Location { Id = 1, Name = "Loc1" };
 
             partRepositoryMock
@@ -239,7 +241,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var locationRepoMock = new Mock<ILocationRepository>(MockBehavior.Strict);
             var sut = CreateSut(partRepositoryMock, locationRepoMock: locationRepoMock);
 
-            var dto = new PartUpdateDto { Name = "NewName", Code = "C900", LocationId = 1 };
+            var dto = new PartUpdateDto { Name = "NewName", Code = "C900", Locations = new List<PartDynamicLocationDto> { new() { Rack = "R1", Shelf = "S1", Bin = "B1" } } };
             var existing = new Part { Id = 10, Name = "OldName", Code = "C100", UpdatedAt = DateTime.UtcNow.AddHours(-1) };
             existing.PartLocations.Add(new PartLocation { LocationId = 1 });
             var location = new Location { Id = 1, Name = "Loc1" };
