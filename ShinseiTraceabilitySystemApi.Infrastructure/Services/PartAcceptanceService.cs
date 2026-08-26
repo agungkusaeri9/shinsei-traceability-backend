@@ -65,15 +65,21 @@ public class PartAcceptanceService : IPartAcceptanceService
             filter: x =>
                 (string.IsNullOrWhiteSpace(filter.Search)
                     || x.PartBatch.StkNumber.Contains(filter.Search)
-                    || x.PartBatch.Part.Code.Contains(filter.Search))
+                    || x.PartBatch.Part.Code.Contains(filter.Search)
+                    || (x.PartBatch.Part.Name != null && x.PartBatch.Part.Name.Contains(filter.Search))
+                    || (x.PartBatch.Part.Desc != null && x.PartBatch.Part.Desc.Contains(filter.Search))
+                    || (x.PartBatch.Part.Customer != null && x.PartBatch.Part.Customer.Name.Contains(filter.Search))
+                    || (x.PartBatch.Part.Supplier != null && x.PartBatch.Part.Supplier.Name.Contains(filter.Search)))
                 &&
                 (startDate == null || x.ReceivedDate >= startDate.Value)
                 &&
                 (endDate == null || x.ReceivedDate <= endDate.Value)
                 &&
-                (filter.AreaId == null || x.AreaId == filter.AreaId),
+                (filter.AreaId == null || x.AreaId == filter.AreaId)
+                &&
+                (filter.CustomerId == null || x.PartBatch.Part.CustomerId == filter.CustomerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location.ParentLocation.ParentLocation.ParentLocation,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
         var dtoList = PartAcceptanceMapper.ToPartAcceptanceDtoList(data.Items);
 
@@ -88,10 +94,28 @@ public class PartAcceptanceService : IPartAcceptanceService
 
     public async Task<List<PartAcceptanceDto>> GetAllWithoutPagination(PartAcceptanceFilter filter)
     {
+        DateTime? startDate = filter.StartDate?.ToDateTime(TimeOnly.MinValue);
+        DateTime? endDate = filter.EndDate?.ToDateTime(TimeOnly.MaxValue);
+
         var data = await _partAcceptanceRepository.GetAllAsync(
-            filter: x => string.IsNullOrEmpty(filter.Search),
+            filter: x =>
+                (string.IsNullOrWhiteSpace(filter.Search)
+                    || x.PartBatch.StkNumber.Contains(filter.Search)
+                    || x.PartBatch.Part.Code.Contains(filter.Search)
+                    || (x.PartBatch.Part.Name != null && x.PartBatch.Part.Name.Contains(filter.Search))
+                    || (x.PartBatch.Part.Desc != null && x.PartBatch.Part.Desc.Contains(filter.Search))
+                    || (x.PartBatch.Part.Customer != null && x.PartBatch.Part.Customer.Name.Contains(filter.Search))
+                    || (x.PartBatch.Part.Supplier != null && x.PartBatch.Part.Supplier.Name.Contains(filter.Search)))
+                &&
+                (startDate == null || x.ReceivedDate >= startDate.Value)
+                &&
+                (endDate == null || x.ReceivedDate <= endDate.Value)
+                &&
+                (filter.AreaId == null || x.AreaId == filter.AreaId)
+                &&
+                (filter.CustomerId == null || x.PartBatch.Part.CustomerId == filter.CustomerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location.ParentLocation.ParentLocation.ParentLocation,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
         return PartAcceptanceMapper.ToPartAcceptanceDtoList(data);
     }
@@ -100,7 +124,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location.ParentLocation.ParentLocation.ParentLocation,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)
@@ -114,7 +138,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
         var entity = await _partAcceptanceRepository.GetByAsync(
             x => x.PartBatch.StkNumber == stkNumber,
-            includeProperties: "Worker,Area,Location,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
+            includeProperties: "Worker,Area,Location.ParentLocation.ParentLocation.ParentLocation,PartBatch,PartBatch.Part,PartBatch.Part.Supplier,PartBatch.Part.Customer,PartBatch.PartHistories,PartBatch.PartHistories.Area"
         );
 
         if (entity == null)

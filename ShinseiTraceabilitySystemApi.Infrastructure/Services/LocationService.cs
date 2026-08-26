@@ -15,10 +15,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 public class LocationService : ILocationService
 {
     private readonly ILocationRepository _locationRepo;
+    private readonly IPartBatchRepository _partBatchRepo;
 
-    public LocationService(ILocationRepository locationRepo)
+    public LocationService(ILocationRepository locationRepo, IPartBatchRepository partBatchRepo)
     {
         _locationRepo = locationRepo;
+        _partBatchRepo = partBatchRepo;
     }
 
     public async Task<PaginatedList<LocationDto>> GetAllAsync(BaseFilter filter)
@@ -234,5 +236,137 @@ public class LocationService : ILocationService
         .GeneratePdf(ms);
 
         return ms.ToArray();
+    }
+
+    public async Task<LocationCheckStkResultDto> CheckLocationByStkAsync(string stk, string? shelf = null, string? bin = null, string? rack = null)
+    {
+        if (string.IsNullOrWhiteSpace(stk))
+        {
+            throw new ArgumentException("Parameter STK tidak boleh kosong.");
+        }
+
+        var trimmedStk = stk.Trim();
+        var partBatch = await _partBatchRepo.GetByAsync(
+            x => x.StkNumber == trimmedStk,
+            includeProperties: "PartAcceptance.Location.ParentLocation.ParentLocation.ParentLocation"
+        );
+
+        if (partBatch == null)
+        {
+            throw new KeyNotFoundException($"Part Batch dengan nomor STK '{trimmedStk}' tidak ditemukan.");
+        }
+
+        var partAcceptance = partBatch.PartAcceptance;
+        var location = partAcceptance?.Location;
+        var (expectedRack, expectedShelf, expectedBin) = GetLocationHierarchy(location);
+
+        var data = new LocationCheckStkDto
+        {
+            StkNumber = partBatch.StkNumber,
+            Rack = expectedRack,
+            Shelf = expectedShelf,
+            Bin = expectedBin
+        };
+
+        if (partAcceptance == null)
+        {
+            return new LocationCheckStkResultDto
+            {
+                IsValid = false,
+                Message = "Part Acceptance belum dibuat untuk STK ini.",
+                Data = data
+            };
+        }
+
+        if (location == null)
+        {
+            return new LocationCheckStkResultDto
+            {
+                IsValid = false,
+                Message = "Lokasi belum ditentukan pada Part Acceptance untuk STK ini.",
+                Data = data
+            };
+        }
+
+        bool hasInputLocation = !string.IsNullOrWhiteSpace(bin) || !string.IsNullOrWhiteSpace(shelf) || !string.IsNullOrWhiteSpace(rack);
+
+        if (!hasInputLocation)
+        {
+            return new LocationCheckStkResultDto
+            {
+                IsValid = true,
+                Message = "Lokasi ditemukan.",
+                Data = data
+            };
+        }
+
+        // Validate Bin
+        bool binMatch = string.IsNullOrWhiteSpace(bin) ||
+                        string.Equals(expectedBin?.Trim(), bin.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // Validate Shelf
+        bool shelfMatch = string.IsNullOrWhiteSpace(shelf) ||
+                          string.Equals(expectedShelf?.Trim(), shelf.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // Validate Rack
+        bool rackMatch = string.IsNullOrWhiteSpace(rack) ||
+                         string.Equals(expectedRack?.Trim(), rack.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        if (binMatch && shelfMatch && rackMatch)
+        {
+            return new LocationCheckStkResultDto
+            {
+                IsValid = true,
+                Message = "Lokasi valid dan cocok.",
+                Data = data
+            };
+        }
+        else
+        {
+            var expectedLocationFormatted = string.Join(" / ", new[] { expectedRack, expectedShelf, expectedBin }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            return new LocationCheckStkResultDto
+            {
+                IsValid = false,
+                Message = $"Lokasi tidak cocok. Lokasi yang benar adalah '{expectedLocationFormatted}'.",
+                Data = data
+            };
+        }
+    }
+
+    private static (string? Rack, string? Shelf, string? Bin) GetLocationHierarchy(Location? location)
+    {
+        if (location == null) return (null, null, null);
+
+        string? rack = null, shelf = null, bin = null;
+
+        if (location.Level == "BIN")
+        {
+            bin = location.Name;
+            shelf = location.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.Name;
+        }
+        else if (location.Level == "SHELF")
+        {
+            shelf = location.Name;
+            rack = location.ParentLocation?.Name;
+        }
+        else if (location.Level == "RACK")
+        {
+            rack = location.Name;
+        }
+        else if (location.Level == "FRONT" || location.Level == "BACK")
+        {
+            bin = location.ParentLocation?.Name;
+            shelf = location.ParentLocation?.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.ParentLocation?.Name;
+        }
+        else
+        {
+            bin = location.Name;
+            shelf = location.ParentLocation?.Name;
+            rack = location.ParentLocation?.ParentLocation?.Name;
+        }
+
+        return (rack, shelf, bin);
     }
 }
