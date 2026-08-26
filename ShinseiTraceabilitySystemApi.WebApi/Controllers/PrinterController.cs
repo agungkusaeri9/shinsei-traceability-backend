@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
@@ -13,15 +14,57 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers;
 public class PrinterController: ControllerBase
 {
     private readonly IPrinterService _service;
+    private readonly IPrinterConfigService _configService;
 
-    public PrinterController(IPrinterService service)
+    public PrinterController(IPrinterService service, IPrinterConfigService configService)
     {
         _service = service;
+        _configService = configService;
+    }
+
+    [HttpGet("config")]
+    public async Task<IActionResult> GetAllConfig([FromQuery] PrinterConfigFilter filter)
+    {
+        if (filter.Paginate == false)
+        {
+            var data = await _configService.GetAllWithoutPagination(filter);
+            return ResponseFormatter.Success(data, "Retrieved successfully");
+        }
+        var result = await _configService.GetAllAsync(filter);
+        return ResponseFormatter.SuccessWithPagination(result, "Retrieved successfully");
+    }
+
+    [HttpGet("config/{id}")]
+    public async Task<IActionResult> GetConfigById(int id)
+    {
+        var result = await _configService.GetByIdAsync(id);
+        return ResponseFormatter.Success(result, "Retrieved successfully");
+    }
+
+    [HttpPost("config")]
+    public async Task<IActionResult> CreateConfig([FromBody] PrinterConfigCreateDto dto)
+    {
+        var result = await _configService.CreateAsync(dto);
+        return ResponseFormatter.Success(result, "Created successfully");
+    }
+
+    [HttpPut("config/{id}")]
+    public async Task<IActionResult> UpdateConfig(int id, [FromBody] PrinterConfigUpdateDto dto)
+    {
+        var result = await _configService.UpdateAsync(id, dto);
+        return ResponseFormatter.Success(result, "Updated successfully");
+    }
+
+    [HttpDelete("config/{id}")]
+    public async Task<IActionResult> DeleteConfig(int id)
+    {
+        await _configService.DeleteAsync(id);
+        return ResponseFormatter.Success(null, "Deleted successfully");
     }
 
     [HttpGet]
     public async Task<IActionResult> Print()
-    {
+    {   
         string text = "STK0000042";
         string pddm = "PDDM000012";
         string part = "TSDOX-SIXMKM";
@@ -63,7 +106,7 @@ public class PrinterController: ControllerBase
 
     [HttpPost("PartAcceptance")]
     public async Task<IActionResult> PrintPartAcceptance(PrintPartAcceptance dto)
-    {
+    {   
         int qrX = 20;      // 2.0mm from left
         int qrY = 5;      // 2.0mm from top
         int cellWidth = 4; // dots per QR cell — bigger = larger QR
