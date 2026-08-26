@@ -63,3 +63,26 @@ public class LocationUpdateDto
     public string? Position { get; set; }
     public int? ParentLocationId { get; set; }
 }
+
+public class LocationCheckStkRequestDto
+{
+    public string Stk { get; set; } = string.Empty;
+    public string? Rack { get; set; }
+    public string? Shelf { get; set; }
+    public string? Bin { get; set; }
+}
+
+public class LocationCheckStkDto
+{
+    public string StkNumber { get; set; } = string.Empty;
+    public string? Rack { get; set; }
+    public string? Shelf { get; set; }
+    public string? Bin { get; set; }
+}
+
+public class LocationCheckStkResultDto
+{
+    public bool IsValid { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public LocationCheckStkDto Data { get; set; } = new();
+}

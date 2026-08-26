@@ -18,6 +18,10 @@ public class PartAcceptanceCreateValidator : AbstractValidator<PartAcceptanceCre
             .NotNull().WithMessage("Area wajib dipilih.")
             .GreaterThan(0).WithMessage("Area ID tidak valid.");
 
+        RuleFor(x => x.LocationId)
+            .NotNull().WithMessage("Location wajib dipilih.")
+            .GreaterThan(0).WithMessage("Location ID tidak valid.");
+
         RuleFor(x => x.SupplierId)
             .GreaterThan(0).When(x => x.SupplierId.HasValue)
             .WithMessage("Supplier ID tidak valid.");
@@ -50,5 +54,9 @@ public class PartAcceptanceUpdateValidator : AbstractValidator<PartAcceptanceUpd
         RuleFor(x => x.AreaId)
             .GreaterThan(0).When(x => x.AreaId.HasValue)
             .WithMessage("Area ID tidak valid.");
+
+        RuleFor(x => x.LocationId)
+            .GreaterThan(0).When(x => x.LocationId.HasValue)
+            .WithMessage("Location ID tidak valid.");
     }
 }
