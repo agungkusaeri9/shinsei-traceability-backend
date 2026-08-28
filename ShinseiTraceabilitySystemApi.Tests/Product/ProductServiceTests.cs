@@ -17,6 +17,7 @@ public class ProductServiceTests
         partRepositoryMock ??= new Mock<IPartRepository>();
         var productPartRepoMock = new Mock<IProductPartRepository>();
         var partBatchRepoMock = new Mock<IPartBatchRepository>();
+        var areaServiceMock = new Mock<ShinseiTraceabilitySystemApi.Application.Interfaces.Services.IAreaService>();
         var loggerMock = new Mock<ILogger<ProductService>>();
         
         return new ProductService(
@@ -24,6 +25,7 @@ public class ProductServiceTests
             partRepositoryMock.Object, 
             productPartRepoMock.Object, 
             partBatchRepoMock.Object, 
+            areaServiceMock.Object,
             loggerMock.Object
         );
     }

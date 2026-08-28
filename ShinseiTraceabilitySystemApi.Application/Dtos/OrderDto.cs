@@ -29,7 +29,6 @@ public class OrderCreateDto
     public string PONumber { get; set; } = null!;
     [Required]
     public int? CustomerId { get; set; }
-    [Required]
     public int? PCBModelId { get; set; }
     [Required]
     public char PCBModelFace { get; set; }
@@ -73,7 +72,6 @@ public class OrderUpdateDto
     public string PONumber { get; set; } = null!;
     [Required]
     public int? CustomerId { get; set; }
-    [Required]
     public int? PCBModelId { get; set; }
     [Required]
     public char PCBModelFace { get; set; }

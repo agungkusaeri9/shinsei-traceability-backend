@@ -158,6 +158,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 var entity = dto.Adapt<Order>();
                 entity.OrderType = "PART";
+                entity.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
+                entity.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
 
                 var partMap = validPartBatches.ToDictionary(x => x.Id);
 
@@ -226,8 +228,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 }
 
                 existingOrder.PONumber = dto.PONumber;
-                existingOrder.CustomerId = dto.CustomerId;
-                existingOrder.PCBModelId = dto.PCBModelId;
+                existingOrder.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
+                existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
                 existingOrder.LotNumber = dto.LotNumber ?? existingOrder.LotNumber;
@@ -387,8 +389,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var order = new Order
                 {
                     PONumber = dto.PONumber,
-                    CustomerId = dto.CustomerId,
-                    PCBModelId = dto.PCBModelId,
+                    CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
+                    PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
                     PCBModelFace = dto.PCBModelFace,
                     OrderNumber = dto.OrderNumber,
                     LotNumber = dto.LotNumber ?? string.Empty,
@@ -399,7 +401,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     OrderItems = new List<OrderItem>()
                 };
 
-                var stkLineMachineMap = dto.OrderItems
+                var stkLineMachineMap = (dto.OrderItems ?? new List<OrderItemCreateByStkDto>())
                     .Where(x => !string.IsNullOrWhiteSpace(x.StkNumber))
                     .GroupBy(x => x.StkNumber)
                     .ToDictionary(g => g.Key, g => (LineId: g.First().LineId, MachineId: g.First().MachineId));
@@ -410,8 +412,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     order.OrderItems.Add(new OrderItem
                     {
                         PartBatchId = batch.Id,
-                        LineId = lineMachine.LineId,
-                        MachineId = lineMachine.MachineId
+                        LineId = (lineMachine.LineId.HasValue && lineMachine.LineId.Value > 0) ? lineMachine.LineId.Value : null,
+                        MachineId = (lineMachine.MachineId.HasValue && lineMachine.MachineId.Value > 0) ? lineMachine.MachineId.Value : null
                     });
                 }
 
@@ -558,8 +560,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     );
 
                 existingOrder.PONumber = dto.PONumber;
-                existingOrder.CustomerId = dto.CustomerId;
-                existingOrder.PCBModelId = dto.PCBModelId;
+                existingOrder.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId;
+                existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
                 existingOrder.LotNumber = dto.LotNumber ?? existingOrder.LotNumber;
@@ -571,7 +573,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 existingOrder.OrderItems.Clear();
 
-                var stkLineMachineMap = dto.OrderItems
+                var stkLineMachineMap = (dto.OrderItems ?? new List<OrderItemCreateByStkDto>())
                     .Where(x => !string.IsNullOrWhiteSpace(x.StkNumber))
                     .GroupBy(x => x.StkNumber)
                     .ToDictionary(g => g.Key, g => (LineId: g.First().LineId, MachineId: g.First().MachineId));
@@ -582,8 +584,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     existingOrder.OrderItems.Add(new OrderItem
                     {
                         PartBatchId = batch.Id,
-                        LineId = lineMachine.LineId,
-                        MachineId = lineMachine.MachineId
+                        LineId = (lineMachine.LineId.HasValue && lineMachine.LineId.Value > 0) ? lineMachine.LineId.Value : null,
+                        MachineId = (lineMachine.MachineId.HasValue && lineMachine.MachineId.Value > 0) ? lineMachine.MachineId.Value : null
                     });
                 }
 

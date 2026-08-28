@@ -16,15 +16,22 @@ public class ProductService : IProductService
     private readonly IPartRepository _partRepo;
     private readonly IProductPartRepository _productPartRepo;
     private readonly IPartBatchRepository _partBatchRepo;
-
+    private readonly IAreaService _areaService;
     private readonly ILogger<ProductService> _logger;
 
-    public ProductService(IProductRepository productRepo, IPartRepository partRepo, IProductPartRepository productPartRepository, IPartBatchRepository partBatchRepo, ILogger<ProductService> logger)
+    public ProductService(
+        IProductRepository productRepo,
+        IPartRepository partRepo,
+        IProductPartRepository productPartRepository,
+        IPartBatchRepository partBatchRepo,
+        IAreaService areaService,
+        ILogger<ProductService> logger)
     {
         _productRepo = productRepo;
         _partRepo = partRepo;
         _productPartRepo = productPartRepository;
         _partBatchRepo = partBatchRepo;
+        _areaService = areaService;
         _logger = logger;
     }
 
@@ -153,16 +160,22 @@ public class ProductService : IProductService
             orderBy: q => q.OrderBy(x => x.StkNumber),
             includeProperties: "PartHistories.Area"
         );
-        
-        var validBatches = partBatches.Where(pb => {
+
+        var validBatches = new List<PartBatch>();
+        foreach (var pb in partBatches)
+        {
             var latestHistory = pb.PartHistories
                 .OrderByDescending(h => h.CreatedAt)
                 .FirstOrDefault();
-            return latestHistory != null 
+
+            if (latestHistory != null 
                 && latestHistory.Area != null 
-                && latestHistory.Area.Name.ToUpper() == "WAREHOUSE"
-                && latestHistory.Action == ShinseiTraceabilitySystemApi.Domain.Enums.PartBatchHistoryAction.StockIn;
-        }).ToList();
+                && latestHistory.Action == ShinseiTraceabilitySystemApi.Domain.Enums.PartBatchHistoryAction.StockIn
+                && await _areaService.IsWarehouseAreaAsync(latestHistory.Area.Name))
+            {
+                validBatches.Add(pb);
+            }
+        }
         
         var stkMap = validBatches
             .GroupBy(x => x.PartId)

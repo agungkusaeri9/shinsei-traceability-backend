@@ -354,392 +354,441 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (await _productPartRepository.ExistsAsync(x => x.PartId == id))
                 throw new InvalidOperationException("Part cannot be deleted because it is associated with one or more Products.");
 
-
             await _partRepository.DeleteAsync(existing);
             return true;
         }
 
-        public async Task ImportExcelAsync(IFormFile file)
+        public async Task<PartImportResultDto> ImportPartsFromCsvAsync(IFormFile file)
         {
-            ValidateExcelFile(file);
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("File CSV/TXT tidak boleh kosong.");
 
-            using var stream = new MemoryStream();
-            await file.CopyToAsync(stream);
-            stream.Position = 0;
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (ext != ".csv" && ext != ".txt")
+                throw new ArgumentException("Format file tidak valid. Harap unggah file dengan format .csv atau .txt.");
 
-            using var workbook = OpenWorkbook(stream);
+            _logger.LogInformation("[ImportPartsFromCsv] START — FileName={FileName}, Size={Size} bytes", file.FileName, file.Length);
 
-            var worksheet = workbook.Worksheet(1);
-
-            var rows = worksheet.RowsUsed().Skip(1).ToList();
-            var totalRows = rows.Count;
-
-            var partDataList = new List<(
-                string PartNumber,
-                string PartName,
-                string Description,
-                string SupplierName,
-                string CustomerName,
-                string RackName,
-                string ShelfNo,
-                string BinNo,
-                string Slot,
-                string QtyRaw)>();
-
-            _logger.LogInformation(
-                "[ImportPartsExcel] START — FileName={FileName}, Size={SizeBytes} bytes, Sheet1={Sheet}, DataRows={Rows}",
-                file.FileName, file.Length, worksheet.Name, totalRows);
-
-            int skippedEmptyPartNumber = 0;
-
-            foreach (var row in rows)
+            var lines = new List<string>();
+            using (var reader = new StreamReader(file.OpenReadStream(), System.Text.Encoding.UTF8))
             {
-                var partNumber = row.Cell(2).GetString().Trim();
-                var partName = row.Cell(3).GetString().Trim();
-                var partDescription = row.Cell(4).GetString().Trim();
-                var customerName = row.Cell(5).GetString().Trim();
-                var supplierName = row.Cell(6).GetString().Trim();
-
-                var rackName = row.Cell(7).GetString().Trim();
-                var shelfNo = row.Cell(8).GetString().Trim();
-                var binNo = row.Cell(9).GetString().Trim();
-                var slot = row.Cell(10).GetString().Trim();
-                var qtyRaw = row.Cell(11).GetString().Trim();
-
-                if (string.IsNullOrWhiteSpace(partNumber))
+                string? line;
+                while ((line = await reader.ReadLineAsync()) != null)
                 {
-                    skippedEmptyPartNumber++;
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        lines.Add(line.Trim());
+                    }
+                }
+            }
+
+            if (lines.Count == 0)
+                throw new ArgumentException("File tidak memiliki baris data.");
+
+            var result = new PartImportResultDto { TotalRows = lines.Count };
+
+            // Determine delimiter from first line (, ; or \t)
+            var firstLine = lines[0];
+            char delimiter = ',';
+            if (firstLine.Count(c => c == '\t') > firstLine.Count(c => c == ',') && firstLine.Count(c => c == '\t') > firstLine.Count(c => c == ';'))
+                delimiter = '\t';
+            else if (firstLine.Count(c => c == ';') > firstLine.Count(c => c == ','))
+                delimiter = ';';
+
+            // Cache suppliers and customers for quick ID resolution (both by Name and Code)
+            var allSuppliers = await _dbContext.Suppliers.ToListAsync();
+            var suppliersMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in allSuppliers)
+            {
+                if (!string.IsNullOrWhiteSpace(s.Name)) suppliersMap[s.Name.Trim()] = s.Id;
+                if (!string.IsNullOrWhiteSpace(s.Code)) suppliersMap[s.Code.Trim()] = s.Id;
+            }
+
+            var allCustomers = await _dbContext.Customers.ToListAsync();
+            var customersMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in allCustomers)
+            {
+                if (!string.IsNullOrWhiteSpace(c.Name)) customersMap[c.Name.Trim()] = c.Id;
+                if (!string.IsNullOrWhiteSpace(c.Code)) customersMap[c.Code.Trim()] = c.Id;
+            }
+
+            // Cache areas for quick ID resolution
+            var allAreas = await _dbContext.Areas.ToListAsync();
+            var areasMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var a in allAreas)
+            {
+                if (!string.IsNullOrWhiteSpace(a.Name)) areasMap[a.Name.Trim()] = a.Id;
+            }
+
+            // Cache locations
+            var locationCache = new Dictionary<(string Level, string Name, int? ParentId), int>();
+            var locationReverseCache = new Dictionary<int, (string Level, string Name, int? ParentId)>();
+
+            // Cache existing parts by Code
+            var existingParts = await _dbContext.Parts.ToListAsync();
+            var partsByCode = existingParts
+                .Where(p => !string.IsNullOrWhiteSpace(p.Code))
+                .GroupBy(p => p.Code.Trim().ToLowerInvariant())
+                .ToDictionary(g => g.Key, g => g.First());
+
+            // Header mapping resolution
+            // Supported: InventoryCode,part_no,qty,part_name,customer,supplier,model,rack_name,shelf,bin,side,type,warehouse
+            var headerParts = ParseCsvRow(firstLine, delimiter);
+            bool hasHeader = false;
+            int colCode = -1, colName = -1, colQty = -1, colPartName = -1, colCustomer = -1, colSupplier = -1;
+            int colModel = -1, colRackName = -1, colShelf = -1, colBin = -1, colSide = -1, colType = -1, colWarehouse = -1;
+
+            for (int i = 0; i < headerParts.Count; i++)
+            {
+                var h = headerParts[i].Trim().ToLowerInvariant().Replace(" ", "").Replace("_", "").Replace("-", "");
+                if (h == "inventorycode" || h == "code" || h == "partcode" || h == "inventoryid" || h == "itemcode") { colCode = i; hasHeader = true; }
+                else if (h == "partno" || h == "partnumber" || h == "partmodelname" || h == "name") { colName = i; hasHeader = true; }
+                else if (h == "qty" || h == "quantity" || h == "unit" || h == "pcs") { colQty = i; hasHeader = true; }
+                else if (h == "partname") { colPartName = i; hasHeader = true; }
+                else if (h == "customer" || h == "customercode" || h == "customername") { colCustomer = i; hasHeader = true; }
+                else if (h == "supplier" || h == "suppliercode" || h == "suppliername") { colSupplier = i; hasHeader = true; }
+                else if (h == "model" || h == "desc" || h == "description" || h == "reserve") { colModel = i; hasHeader = true; }
+                else if (h == "rackname" || h == "rack" || h == "rackno") { colRackName = i; hasHeader = true; }
+                else if (h == "shelf" || h == "shelfno" || h == "shelfname") { colShelf = i; hasHeader = true; }
+                else if (h == "bin" || h == "binno" || h == "binname") { colBin = i; hasHeader = true; }
+                else if (h == "side" || h == "position" || h == "slot") { colSide = i; hasHeader = true; }
+                else if (h == "type" || h == "kind" || h == "group") { colType = i; hasHeader = true; }
+                else if (h == "warehouse" || h == "wh" || h == "area" || h == "dept") { colWarehouse = i; hasHeader = true; }
+            }
+
+            int startRow = 0;
+            if (hasHeader)
+            {
+                startRow = 1; // skip header line
+            }
+            else
+            {
+                // Positional fallback for M_Parts.txt
+                colCode = 0;
+                colName = 1;
+                colSupplier = 3;
+                colModel = 7;
+            }
+
+            if (colCode == -1) colCode = 0;
+            if (colName == -1) colName = 1;
+
+            var pendingPartLocations = new List<(Part PartEntity, int BinId, string Position)>();
+            var pendingPartAreas = new List<(Part PartEntity, int AreaId)>();
+
+            for (int rowIdx = startRow; rowIdx < lines.Count; rowIdx++)
+            {
+                var rowLine = lines[rowIdx];
+                var cols = ParseCsvRow(rowLine, delimiter);
+                if (cols.Count == 0) continue;
+
+                var rawCode      = colCode >= 0 && colCode < cols.Count ? cols[colCode].Trim() : "";
+                var rawName      = colName >= 0 && colName < cols.Count ? cols[colName].Trim() : "";
+                var rawQty       = colQty >= 0 && colQty < cols.Count ? cols[colQty].Trim() : null;
+                var rawPartName  = colPartName >= 0 && colPartName < cols.Count ? cols[colPartName].Trim() : null;
+                var rawCustomer  = colCustomer >= 0 && colCustomer < cols.Count ? cols[colCustomer].Trim() : null;
+                var rawSupplier  = colSupplier >= 0 && colSupplier < cols.Count ? cols[colSupplier].Trim() : null;
+                var rawModel     = colModel >= 0 && colModel < cols.Count ? cols[colModel].Trim() : null;
+                var rawRackName  = colRackName >= 0 && colRackName < cols.Count ? cols[colRackName].Trim() : null;
+                var rawShelf     = colShelf >= 0 && colShelf < cols.Count ? cols[colShelf].Trim() : null;
+                var rawBin       = colBin >= 0 && colBin < cols.Count ? cols[colBin].Trim() : null;
+                var rawSide      = colSide >= 0 && colSide < cols.Count ? cols[colSide].Trim() : null;
+                var rawType      = colType >= 0 && colType < cols.Count ? cols[colType].Trim() : null;
+                var rawWarehouse = colWarehouse >= 0 && colWarehouse < cols.Count ? cols[colWarehouse].Trim() : null;
+
+                // Validate code and name
+                if (string.IsNullOrWhiteSpace(rawCode) && string.IsNullOrWhiteSpace(rawName))
+                {
+                    result.SkippedCount++;
                     continue;
                 }
 
-                partDataList.Add((partNumber, partName, partDescription, customerName, supplierName,
-                    rackName, shelfNo, binNo, slot, qtyRaw));
-            }
-
-            var suppliers = partDataList.Select(x => x.SupplierName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
-            var customers = partDataList.Select(x => x.CustomerName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
-
-            var supplierDict = new Dictionary<string, int>();
-            foreach (var name in suppliers)
-            {
-                var supplier = await _supplierService.GetOrCreateAsync(name);
-                supplierDict[name] = supplier.Id;
-            }
-
-            var customerDict = new Dictionary<string, int>();
-            foreach (var name in customers)
-            {
-                var customer = await _customerService.GetOrCreateAsync(name);
-                customerDict[name] = customer.Id;
-            }
-
-            var locationCache = new Dictionary<(string Level, string Name, int? ParentId), int>();
-            var locationReverseCache = new Dictionary<int, (string Level, string Name, int? ParentId)>();
-            int locationCreatedCount = 0;
-            int partsAdded = 0;
-            int partsUpdated = 0;
-            int locationAssignedCount = 0;
-            int locationSkippedMissingColumns = 0;
-
-            var partsToAdd = new List<Part>();
-            var partsToUpdate = new List<Part>();
-
-            foreach (var data in partDataList)
-            {
-                var existingPart = await _partRepository.GetByAsync(x =>
-                    x.Code == data.PartNumber &&
-                    x.Name == data.PartName);
-
-                int? assignedLocationId = null;
-                string assignedPosition = "";
-                string? assignedLocationPath = null;
-
-                bool hasAnyLocationField = !string.IsNullOrWhiteSpace(data.RackName) ||
-                                           !string.IsNullOrWhiteSpace(data.ShelfNo) ||
-                                           !string.IsNullOrWhiteSpace(data.BinNo) ||
-                                           !string.IsNullOrWhiteSpace(data.Slot);
-                bool hasAllLocationFields = !string.IsNullOrWhiteSpace(data.RackName) &&
-                                            !string.IsNullOrWhiteSpace(data.ShelfNo);
-
-                if (hasAnyLocationField && !hasAllLocationFields)
+                if (string.IsNullOrWhiteSpace(rawCode))
                 {
-                    _logger.LogWarning(
-                        "[ImportPartsExcel] PartCode='{Code}', PartName='{Name}' — location incomplete: " +
-                        "Rack='{Rack}', Shelf='{Shelf}', Bin='{Bin}', Slot='{Slot}'. " +
-                        "Minimal Rack + Shelf harus diisi. Assignment location di-skip.",
-                        data.PartNumber, data.PartName, data.RackName, data.ShelfNo, data.BinNo, data.Slot);
-                    locationSkippedMissingColumns++;
+                    rawCode = rawName;
                 }
-                else if (hasAllLocationFields)
+                if (string.IsNullOrWhiteSpace(rawName))
                 {
-                    int rackId = await GetOrCreateLocationAsync(
-                        locationCache, locationReverseCache, "RACK", data.RackName, null,
-                        (_, created) => { if (created) locationCreatedCount++; });
-
-                    string normalizedShelf = NormalizeShelfNo(data.ShelfNo, data.RackName);
-                    if (!string.IsNullOrWhiteSpace(normalizedShelf) && normalizedShelf != data.ShelfNo)
-                    {
-                        _logger.LogDebug("[ImportPartsExcel] PartCode='{Code}', PartName='{Name}' — ShelfNo Normalized: '{Raw}' → '{Norm}'",
-                            data.PartNumber, data.PartName, data.ShelfNo, normalizedShelf);
-                    }
-
-                    int shelfId = await GetOrCreateLocationAsync(
-                        locationCache, locationReverseCache, "SHELF", normalizedShelf, rackId,
-                        (_, created) => { if (created) locationCreatedCount++; });
-
-                    string binNumber = NormalizeBinNumber(data.BinNo, "1");
-                    int binId = await GetOrCreateLocationAsync(
-                        locationCache, locationReverseCache, "BIN", binNumber, shelfId,
-                        (_, created) => { if (created) locationCreatedCount++; });
-
-                    assignedLocationId = binId;
-                    assignedPosition = string.IsNullOrWhiteSpace(data.Slot) ? "" : NormalizeSlotLevel(data.Slot);
-
-                    assignedLocationPath = BuildLocationPath(locationReverseCache, assignedLocationId.Value);
-                    locationAssignedCount++;
+                    rawName = rawCode;
                 }
 
-                int? qtyParsed = null;
-                if (int.TryParse(data.QtyRaw, out var qtyT) && qtyT > 0) qtyParsed = qtyT;
+                // Truncate per entity schema
+                var code = rawCode.Length > 30 ? rawCode.Substring(0, 30) : rawCode;
+                var name = rawName.Length > 100 ? rawName.Substring(0, 100) : rawName;
+                
+                // Model is mapped to Desc, with fallback to PartName if model is empty
+                var desc = !string.IsNullOrWhiteSpace(rawModel) ? rawModel : (!string.IsNullOrWhiteSpace(rawPartName) ? rawPartName : null);
+                var type = string.IsNullOrWhiteSpace(rawType) ? null : rawType;
 
-                if (existingPart == null)
+                int? qty = null;
+                if (!string.IsNullOrWhiteSpace(rawQty) && int.TryParse(rawQty, out var parsedQty))
                 {
-                    var newPart = new Part
-                    {
-                        Code = data.PartNumber,
-                        Name = data.PartName,
-                        Desc = data.Description,
-                        SupplierId = !string.IsNullOrWhiteSpace(data.SupplierName) && supplierDict.TryGetValue(data.SupplierName, out var sId) ? sId : null,
-                        CustomerId = !string.IsNullOrWhiteSpace(data.CustomerName) && customerDict.TryGetValue(data.CustomerName, out var cId) ? cId : null,
-                        Qty = qtyParsed
-                    };
+                    qty = parsedQty;
+                }
 
-                    if (assignedLocationId.HasValue)
+                // 1. Get or Create Customer
+                int? customerId = null;
+                if (!string.IsNullOrWhiteSpace(rawCustomer))
+                {
+                    var cClean = rawCustomer.Trim();
+                    if (!customersMap.TryGetValue(cClean, out var cId))
                     {
-                        newPart.PartLocations.Add(new PartLocation
+                        var newCustomer = new Customer
                         {
-                            LocationId = assignedLocationId.Value,
-                            Position = assignedPosition,
-                            Qty = qtyParsed
-                        });
+                            Code = cClean.Length > 50 ? cClean.Substring(0, 50) : cClean,
+                            Name = cClean.Length > 50 ? cClean.Substring(0, 50) : cClean,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+                        await _dbContext.Customers.AddAsync(newCustomer);
+                        await _dbContext.SaveChangesAsync();
+                        cId = newCustomer.Id;
+                        customersMap[cClean] = cId;
+                        customersMap[newCustomer.Code] = cId;
+                        _logger.LogInformation("[ImportPartsFromCsv] Auto-created Customer: Name='{Name}', Id={Id}", cClean, cId);
                     }
+                    customerId = cId;
+                }
 
-                    partsToAdd.Add(newPart);
-                    partsAdded++;
-                    _logger.LogInformation(
-                        "[ImportPartsExcel] NEW Part — Code='{Code}', Name='{Name}', Supplier='{Sup}', Customer='{Cus}', " +
-                        "Location='{LocPath}' (Id={LocId}), Qty={Qty}",
-                        data.PartNumber, data.PartName,
-                        data.SupplierName, data.CustomerName,
-                        assignedLocationPath ?? "<NULL - no location set>", assignedLocationId, newPart.Qty);
+                // 2. Get or Create Supplier
+                int? supplierId = null;
+                if (!string.IsNullOrWhiteSpace(rawSupplier))
+                {
+                    var sClean = rawSupplier.Trim();
+                    if (!suppliersMap.TryGetValue(sClean, out var sId))
+                    {
+                        var newSupplier = new Supplier
+                        {
+                            Code = sClean.Length > 50 ? sClean.Substring(0, 50) : sClean,
+                            Name = sClean.Length > 50 ? sClean.Substring(0, 50) : sClean,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+                        await _dbContext.Suppliers.AddAsync(newSupplier);
+                        await _dbContext.SaveChangesAsync();
+                        sId = newSupplier.Id;
+                        suppliersMap[sClean] = sId;
+                        suppliersMap[newSupplier.Code] = sId;
+                        _logger.LogInformation("[ImportPartsFromCsv] Auto-created Supplier: Name='{Name}', Id={Id}", sClean, sId);
+                    }
+                    supplierId = sId;
+                }
+
+                // 3. Upsert Part (Qty only stored in parts table)
+                Part partEntity;
+                var codeKey = code.ToLowerInvariant();
+                if (partsByCode.TryGetValue(codeKey, out var existingPart))
+                {
+                    partEntity = existingPart;
+                    bool isChanged = false;
+                    if (existingPart.Name != name) { existingPart.Name = name; isChanged = true; }
+                    if (desc != null && existingPart.Desc != desc) { existingPart.Desc = desc; isChanged = true; }
+                    if (type != null && existingPart.Type != type) { existingPart.Type = type; isChanged = true; }
+                    if (supplierId.HasValue && existingPart.SupplierId != supplierId) { existingPart.SupplierId = supplierId; isChanged = true; }
+                    if (customerId.HasValue && existingPart.CustomerId != customerId) { existingPart.CustomerId = customerId; isChanged = true; }
+                    if (qty.HasValue && existingPart.Qty != qty) { existingPart.Qty = qty; isChanged = true; }
+
+                    if (isChanged)
+                    {
+                        existingPart.UpdatedAt = DateTime.UtcNow;
+                        _dbContext.Parts.Update(existingPart);
+                        result.UpdatedCount++;
+                    }
+                    else
+                    {
+                        result.SkippedCount++;
+                    }
                 }
                 else
                 {
-                    bool needUpdate = false;
-
-                    if (!string.IsNullOrWhiteSpace(existingPart.Code) &&
-                        existingPart.Code.StartsWith("PAR", StringComparison.OrdinalIgnoreCase) &&
-                        existingPart.Code != data.PartNumber)
+                    partEntity = new Part
                     {
-                        existingPart.Code = data.PartNumber;
-                        needUpdate = true;
-                    }
-
-                    bool locationAssignmentChanged = false;
-                    if (assignedLocationId.HasValue)
-                    {
-                        var existingLink = await _dbContext.PartLocations
-                            .FirstOrDefaultAsync(pl => pl.PartId == existingPart.Id && pl.LocationId == assignedLocationId.Value && pl.Position == assignedPosition);
-
-                        if (existingLink == null)
-                        {
-                            _dbContext.PartLocations.Add(new PartLocation
-                            {
-                                PartId = existingPart.Id,
-                                LocationId = assignedLocationId.Value,
-                                Position = assignedPosition,
-                                Qty = qtyParsed
-                            });
-                            locationAssignmentChanged = true;
-                        }
-                        else if (qtyParsed.HasValue && existingLink.Qty != qtyParsed.Value)
-                        {
-                            existingLink.Qty = qtyParsed.Value;
-                            existingLink.UpdatedAt = DateTime.UtcNow;
-                            locationAssignmentChanged = true;
-                        }
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(data.Description) && existingPart.Desc != data.Description)
-                    {
-                        existingPart.Desc = data.Description;
-                        needUpdate = true;
-                    }
-
-                    if (qtyParsed.HasValue && existingPart.Qty != qtyParsed.Value)
-                    {
-                        existingPart.Qty = qtyParsed.Value;
-                        needUpdate = true;
-                    }
-
-                    if (needUpdate || locationAssignmentChanged)
-                    {
-                        existingPart.UpdatedAt = DateTime.UtcNow;
-                        if (needUpdate) partsToUpdate.Add(existingPart);
-                        partsUpdated++;
-
-                        var firstExisting = await _dbContext.PartLocations
-                            .Where(pl => pl.PartId == existingPart.Id)
-                            .OrderBy(pl => pl.Id)
-                            .FirstOrDefaultAsync();
-
-                        string? oldLocPath = firstExisting != null
-                            ? BuildLocationPath(locationReverseCache, firstExisting.LocationId)
-                            : null;
-                        int? oldLocId = firstExisting?.LocationId;
-
-                        string? newLocPathFinal = assignedLocationPath;
-                        if (string.IsNullOrWhiteSpace(newLocPathFinal) && assignedLocationId.HasValue)
-                            newLocPathFinal = BuildLocationPath(locationReverseCache, assignedLocationId.Value);
-                        if (string.IsNullOrWhiteSpace(newLocPathFinal))
-                            newLocPathFinal = "<NULL>";
-
-                        _logger.LogInformation(
-                            "[ImportPartsExcel] UPDATE Part — Id={Id}, Code='{Code}', Name='{Name}', " +
-                            "Location: '{OldPath}'(Id={OldId}) -> '{NewPath}'(Id={NewId}), Qty={Qty}, LocMode={LocMode}",
-                            existingPart.Id, data.PartNumber, data.PartName,
-                            oldLocPath ?? "<NULL>", oldLocId as int?,
-                            newLocPathFinal, assignedLocationId,
-                            existingPart.Qty,
-                            locationAssignmentChanged ? "ADDED/UPDATED PartLocation" : "UNCHANGED");
-                    }
-                }
-            }
-
-            if (partsToAdd.Any())
-            {
-                await _partRepository.AddRangeAsync(partsToAdd);
-            }
-
-            if (partsToUpdate.Any())
-            {
-                foreach (var part in partsToUpdate)
-                {
-                    await _partRepository.UpdateAsync(part);
-                }
-            }
-
-            _logger.LogInformation(
-                "[ImportPartsExcel] DONE — ParsedRows={Parsed}, SkippedEmptyPartNo={SkipEmptyPN}, " +
-                "PartsAdded={Add}, PartsUpdated={Upd}, " +
-                "LocationsCreated={LocCreated}, LocationAssigned={LocAssigned}, LocationSkippedIncomplete={LocSkipIncomplete}",
-                partDataList.Count, skippedEmptyPartNumber,
-                partsAdded, partsUpdated,
-                locationCreatedCount, locationAssignedCount, locationSkippedMissingColumns);
-        }
-
-        public async Task ImportMasterPartAsync(IFormFile file)
-        {
-            ValidateExcelFile(file);
-
-            using var stream = new MemoryStream();
-            await file.CopyToAsync(stream);
-            stream.Position = 0;
-
-            using var workbook = OpenWorkbook(stream);
-            var worksheet = workbook.Worksheets.First();
-
-            int partsAdded = 0;
-            int partsUpdated = 0;
-            int skippedEmpty = 0;
-
-            _logger.LogInformation(
-                "[ImportMasterPart] START — FileName={FileName}, Size={SizeBytes} bytes",
-                file.FileName, file.Length);
-
-            // Data starts at row 3 (row 1 = header label row, row 2 = column name row)
-            // Columns: A=NO, B=INVENTORY ID (Code), C=KIND (skip), D=PART NO (Name),
-            //          E=PART NAME (Desc), F=SUPPLIER/CUSTOMER (skip), G=GROUP (Type)
-            var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? 2;
-
-            for (int rowNum = 3; rowNum <= lastRow; rowNum++)
-            {
-                var row = worksheet.Row(rowNum);
-
-                var inventoryId = row.Cell("B").GetString().Trim();
-                var partNo      = row.Cell("D").GetString().Trim();
-                var partName    = row.Cell("E").GetString().Trim();
-                var group       = row.Cell("G").GetString().Trim();
-
-                // Skip completely empty rows
-                if (string.IsNullOrWhiteSpace(inventoryId) && string.IsNullOrWhiteSpace(partNo))
-                {
-                    skippedEmpty++;
-                    continue;
-                }
-
-                // Code is mandatory (Inventory ID)
-                if (string.IsNullOrWhiteSpace(inventoryId))
-                {
-                    _logger.LogWarning("[ImportMasterPart] Row {Row} — skipped, INVENTORY ID is empty", rowNum);
-                    skippedEmpty++;
-                    continue;
-                }
-
-                // Name (Part No) is mandatory
-                if (string.IsNullOrWhiteSpace(partNo))
-                {
-                    _logger.LogWarning("[ImportMasterPart] Row {Row} — skipped, PART NO is empty", rowNum);
-                    skippedEmpty++;
-                    continue;
-                }
-
-                var existing = await _partRepository.GetByAsync(x => x.Code == inventoryId);
-                if (existing == null)
-                {
-                    var newPart = new Part
-                    {
-                        Code = inventoryId,
-                        Name = partNo,
-                        Desc = string.IsNullOrWhiteSpace(partName) ? null : partName,
-                        Type = string.IsNullOrWhiteSpace(group) ? null : group,
+                        Code = code,
+                        Name = name,
+                        Desc = desc,
+                        Type = type,
+                        SupplierId = supplierId,
+                        CustomerId = customerId,
+                        Qty = qty,
                         CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow
                     };
 
-                    await _partRepository.AddAsync(newPart);
-                    partsAdded++;
+                    await _dbContext.Parts.AddAsync(partEntity);
+                    await _dbContext.SaveChangesAsync(); // Save immediately to get partEntity.Id
+                    partsByCode[codeKey] = partEntity;
+                    result.AddedCount++;
 
-                    _logger.LogInformation(
-                        "[ImportMasterPart] ADD Row={Row} — Code='{Code}', Name='{Name}', Desc='{Desc}', Type='{Type}'",
-                        rowNum, inventoryId, partNo, partName, group);
-                }
-                else
-                {
-                    bool changed = false;
-
-                    if (existing.Name != partNo) { existing.Name = partNo; changed = true; }
-                    if (existing.Desc != (string.IsNullOrWhiteSpace(partName) ? null : partName))
-                    { existing.Desc = string.IsNullOrWhiteSpace(partName) ? null : partName; changed = true; }
-                    if (existing.Type != (string.IsNullOrWhiteSpace(group) ? null : group))
-                    { existing.Type = string.IsNullOrWhiteSpace(group) ? null : group; changed = true; }
-
-                    if (changed)
+                    if (result.LogSample.Count < 5)
                     {
-                        existing.UpdatedAt = DateTime.UtcNow;
-                        await _partRepository.UpdateAsync(existing);
-                        partsUpdated++;
+                        result.LogSample.Add($"Added: Code='{code}', Name='{name}', Model='{desc}', Cust='{rawCustomer}', Sup='{rawSupplier}', Qty={qty}");
+                    }
+                }
 
-                        _logger.LogInformation(
-                            "[ImportMasterPart] UPDATE Row={Row} — Code='{Code}', Name='{Name}', Desc='{Desc}', Type='{Type}'",
-                            rowNum, inventoryId, partNo, partName, group);
+                // 4. Location Mastering (RACK -> SHELF -> BIN -> Position SIDE)
+                if (!string.IsNullOrWhiteSpace(rawRackName))
+                {
+                    string rackNameClean = rawRackName.Trim();
+                    int rackId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "RACK", rackNameClean, null);
+
+                    string shelfNameClean = !string.IsNullOrWhiteSpace(rawShelf) ? rawShelf.Trim() : $"{rackNameClean}1";
+                    int shelfId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "SHELF", shelfNameClean, rackId);
+
+                    string binNameClean = !string.IsNullOrWhiteSpace(rawBin) ? NormalizeBinNumber(rawBin.Trim(), "1") : "1";
+                    int binId = await GetOrCreateLocationAsync(locationCache, locationReverseCache, "BIN", binNameClean, shelfId);
+
+                    string position = NormalizeSide(rawSide);
+
+                    pendingPartLocations.Add((partEntity, binId, position));
+                }
+
+                // 5. Warehouse / PartArea Relation
+                if (!string.IsNullOrWhiteSpace(rawWarehouse))
+                {
+                    int areaId = await GetOrCreateAreaAsync(areasMap, rawWarehouse);
+                    if (areaId > 0)
+                    {
+                        pendingPartAreas.Add((partEntity, areaId));
                     }
                 }
             }
 
+            await _dbContext.SaveChangesAsync();
+
+            // Process PartLocations (linking Part to Bin and Position without storing Qty in part_locations)
+            foreach (var item in pendingPartLocations)
+            {
+                var existingLoc = await _dbContext.PartLocations
+                    .FirstOrDefaultAsync(pl => pl.PartId == item.PartEntity.Id && pl.LocationId == item.BinId && pl.Position == item.Position);
+
+                if (existingLoc == null)
+                {
+                    _dbContext.PartLocations.Add(new PartLocation
+                    {
+                        PartId = item.PartEntity.Id,
+                        LocationId = item.BinId,
+                        Position = item.Position
+                    });
+                }
+            }
+
+            // Process PartAreas
+            foreach (var item in pendingPartAreas)
+            {
+                var existingArea = await _dbContext.PartAreas
+                    .FirstOrDefaultAsync(pa => pa.PartId == item.PartEntity.Id && pa.AreaId == item.AreaId);
+
+                if (existingArea == null)
+                {
+                    _dbContext.PartAreas.Add(new PartArea
+                    {
+                        PartId = item.PartEntity.Id,
+                        AreaId = item.AreaId
+                    });
+                }
+            }
+
+            await _dbContext.SaveChangesAsync();
+
             _logger.LogInformation(
-                "[ImportMasterPart] DONE — Added={Added}, Updated={Updated}, Skipped={Skipped}",
-                partsAdded, partsUpdated, skippedEmpty);
+                "[ImportPartsFromCsv] DONE — TotalRows={Total}, Added={Added}, Updated={Updated}, Skipped={Skipped}, LocationsLinked={Locs}, AreasLinked={Areas}",
+                result.TotalRows, result.AddedCount, result.UpdatedCount, result.SkippedCount, pendingPartLocations.Count, pendingPartAreas.Count);
+
+            return result;
+        }
+
+        private async Task<int> GetOrCreateAreaAsync(Dictionary<string, int> areasMap, string warehouseRaw)
+        {
+            if (string.IsNullOrWhiteSpace(warehouseRaw)) return 0;
+            var raw = warehouseRaw.Trim();
+            var key = raw.ToLowerInvariant();
+
+            string canonicalName = raw;
+            if (raw.Equals("1", StringComparison.OrdinalIgnoreCase) || key.Contains("wh1") || key.Contains("warehouse 1") || key.Contains("warehouse1") || key.Contains("plant 1"))
+            {
+                canonicalName = "Warehouse 1";
+            }
+            else if (raw.Equals("2", StringComparison.OrdinalIgnoreCase) || key.Contains("wh2") || key.Contains("warehouse 2") || key.Contains("warehouse2") || key.Contains("plant 2"))
+            {
+                canonicalName = "Warehouse 2";
+            }
+
+            if (areasMap.TryGetValue(canonicalName, out var existingId))
+            {
+                return existingId;
+            }
+            if (areasMap.TryGetValue(raw, out var rawId))
+            {
+                return rawId;
+            }
+
+            var existingInDb = await _dbContext.Areas.FirstOrDefaultAsync(a => a.Name.ToLower() == canonicalName.ToLower() || a.Name.ToLower() == key);
+            if (existingInDb != null)
+            {
+                areasMap[canonicalName] = existingInDb.Id;
+                areasMap[raw] = existingInDb.Id;
+                return existingInDb.Id;
+            }
+
+            var newArea = new Area
+            {
+                Name = canonicalName,
+                Description = $"{canonicalName} (Auto-created during Part CSV Import)",
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            await _dbContext.Areas.AddAsync(newArea);
+            await _dbContext.SaveChangesAsync();
+
+            areasMap[canonicalName] = newArea.Id;
+            areasMap[raw] = newArea.Id;
+            return newArea.Id;
+        }
+
+        private static string NormalizeSide(string? side)
+        {
+            if (string.IsNullOrWhiteSpace(side)) return "";
+            var s = side.Trim().ToUpperInvariant();
+            if (s == "BACK" || s == "B" || s == "BELAKANG" || s == "BK") return "BACK";
+            if (s == "FRONT" || s == "F" || s == "DEPAN" || s == "FR") return "FRONT";
+            return "";
+        }
+
+        private static List<string> ParseCsvRow(string line, char delimiter)
+        {
+            var result = new List<string>();
+            var currentField = new System.Text.StringBuilder();
+            var inQuotes = false;
+
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '"')
+                {
+                    inQuotes = !inQuotes;
+                }
+                else if (c == delimiter && !inQuotes)
+                {
+                    result.Add(CleanCsvField(currentField.ToString()));
+                    currentField.Clear();
+                }
+                else
+                {
+                    currentField.Append(c);
+                }
+            }
+            result.Add(CleanCsvField(currentField.ToString()));
+            return result;
+        }
+
+        private static string CleanCsvField(string field)
+        {
+            var trimmed = field.Trim();
+            if (trimmed.StartsWith("\"") && trimmed.EndsWith("\"") && trimmed.Length >= 2)
+            {
+                return trimmed.Substring(1, trimmed.Length - 2).Replace("\"\"", "\"");
+            }
+            return trimmed;
         }
 
         public async Task<object> ImportPartSupplierCustomerWh1Async(IFormFile file)

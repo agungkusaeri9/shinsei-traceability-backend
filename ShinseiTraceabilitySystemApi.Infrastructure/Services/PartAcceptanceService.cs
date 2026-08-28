@@ -36,7 +36,21 @@ public class PartAcceptanceService : IPartAcceptanceService
     private readonly IPrinterService _printerService;
     private readonly IPartHistoryService _partHistoryService;
 
-    public PartAcceptanceService(AppDbContext context, IPartBatchRepository partBatchRepository, IPartRepository partRepository, IPartAcceptanceRepository partAcceptanceRepository, IMakerRepository makerRepository, ISupplierRepository supplierRepository, IUserRepository workerRepository, IAreaRepository areaRepository, ILocationRepository locationRepository, ILogger<PartAcceptanceService> logger, ICurrentUserService currentUserService, IPartService partService, IPrinterService printerService, IPartHistoryService partHistoryService)     
+    public PartAcceptanceService(
+        AppDbContext context,
+        IPartBatchRepository partBatchRepository,
+        IPartRepository partRepository,
+        IPartAcceptanceRepository partAcceptanceRepository,
+        IMakerRepository makerRepository,
+        ISupplierRepository supplierRepository,
+        IUserRepository workerRepository,
+        IAreaRepository areaRepository,
+        ILocationRepository locationRepository,
+        ILogger<PartAcceptanceService> logger,
+        ICurrentUserService currentUserService,
+        IPartService partService,
+        IPrinterService printerService,
+        IPartHistoryService partHistoryService)     
     {
         _context = context;
         _partBatchRepository = partBatchRepository;
@@ -152,10 +166,13 @@ public class PartAcceptanceService : IPartAcceptanceService
     {
 
         int workerId = _currentUserService.UserId;
+        if (workerId < 1)
+        {
+            var defaultWorker = await _workerRepository.GetByAsync(u => u.Id > 0);
+            workerId = defaultWorker?.Id ?? 1;
+        }
+
         string newStkNumber = await _partService.GenerateSTKAsync(dto.InventoryCode);
-
-        if (workerId < 1) throw new KeyNotFoundException($"Worker with ID {workerId} not found.");
-
 
         var part = await _partRepository.GetByAsync(x => x.Code == dto.InventoryCode);
         if (part == null) throw new KeyNotFoundException($"Part with Number {dto.InventoryCode} not found.");

@@ -300,19 +300,24 @@ public class LocationService : ILocationService
             };
         }
 
-        // Validate Bin
-        bool binMatch = string.IsNullOrWhiteSpace(bin) ||
-                        string.Equals(expectedBin?.Trim(), bin.Trim(), StringComparison.OrdinalIgnoreCase);
+        // Support combined scanned QR code string (e.g. "RAK N-N 10-24", "RAK N / N10 / 24", "RAK N-N10-24")
+        var (parsedRack, parsedShelf, parsedBin) = ParseCombinedLocationInput(rack, shelf, bin);
+        var inputRack = parsedRack ?? rack;
+        var inputShelf = parsedShelf ?? shelf;
+        var inputBin = parsedBin ?? bin;
 
-        // Validate Shelf
-        bool shelfMatch = string.IsNullOrWhiteSpace(shelf) ||
-                          string.Equals(expectedShelf?.Trim(), shelf.Trim(), StringComparison.OrdinalIgnoreCase);
+        // Check full combined equivalence first (e.g. "RAKN1024" vs "RAKN1024")
+        var expectedFull = NormalizeLocationToken($"{expectedRack}{expectedShelf}{expectedBin}");
+        var actualFull = NormalizeLocationToken($"{inputRack}{inputShelf}{inputBin}");
+        
+        bool isFullMatch = !string.IsNullOrWhiteSpace(actualFull) && expectedFull == actualFull;
 
-        // Validate Rack
-        bool rackMatch = string.IsNullOrWhiteSpace(rack) ||
-                         string.Equals(expectedRack?.Trim(), rack.Trim(), StringComparison.OrdinalIgnoreCase);
+        // Validate Individual Components with whitespace & delimiter insensitivity
+        bool binMatch = IsLocationTokenMatch(expectedBin, inputBin);
+        bool shelfMatch = IsLocationTokenMatch(expectedShelf, inputShelf);
+        bool rackMatch = IsLocationTokenMatch(expectedRack, inputRack);
 
-        if (binMatch && shelfMatch && rackMatch)
+        if (isFullMatch || (binMatch && shelfMatch && rackMatch))
         {
             return new LocationCheckStkResultDto
             {
@@ -331,6 +336,62 @@ public class LocationService : ILocationService
                 Data = data
             };
         }
+    }
+
+    private static (string? Rack, string? Shelf, string? Bin) ParseCombinedLocationInput(string? rack, string? shelf, string? bin)
+    {
+        // Check if one of the parameters contains a full combined string with delimiters like '-' or '/'
+        string? rawCandidate = null;
+        if (!string.IsNullOrWhiteSpace(rack) && (rack.Contains('-') || rack.Contains('/')))
+            rawCandidate = rack;
+        else if (!string.IsNullOrWhiteSpace(shelf) && (shelf.Contains('-') || shelf.Contains('/')))
+            rawCandidate = shelf;
+        else if (!string.IsNullOrWhiteSpace(bin) && (bin.Contains('-') || bin.Contains('/')))
+            rawCandidate = bin;
+
+        if (string.IsNullOrWhiteSpace(rawCandidate))
+            return (null, null, null);
+
+        var segments = rawCandidate.Split(new[] { '-', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                                   .Select(s => s.Trim())
+                                   .ToList();
+
+        if (segments.Count >= 3)
+        {
+            return (segments[0], segments[1], segments[2]);
+        }
+        else if (segments.Count == 2)
+        {
+            return (segments[0], segments[1], null);
+        }
+
+        return (null, null, null);
+    }
+
+    private static bool IsLocationTokenMatch(string? expected, string? actual)
+    {
+        if (string.IsNullOrWhiteSpace(actual)) return true; // Not provided -> skip checking this component
+        if (string.IsNullOrWhiteSpace(expected)) return false;
+
+        var expClean = NormalizeLocationToken(expected);
+        var actClean = NormalizeLocationToken(actual);
+
+        if (expClean == actClean) return true;
+
+        // Check if one ends with or contains the other (e.g. "RAKN" vs "N", or "BIN24" vs "24")
+        if (expClean.EndsWith(actClean) || actClean.EndsWith(expClean)) return true;
+
+        // Numeric equivalence (e.g. "01" == "1" or "024" == "24")
+        if (int.TryParse(expClean, out var expNum) && int.TryParse(actClean, out var actNum) && expNum == actNum)
+            return true;
+
+        return false;
+    }
+
+    private static string NormalizeLocationToken(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return string.Empty;
+        return System.Text.RegularExpressions.Regex.Replace(token.Trim().ToUpperInvariant(), @"[\s\-_/]+", "");
     }
 
     private static (string? Rack, string? Shelf, string? Bin) GetLocationHierarchy(Location? location)
@@ -370,3 +431,4 @@ public class LocationService : ILocationService
         return (rack, shelf, bin);
     }
 }
+

@@ -16,12 +16,11 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services
         Task<string> GenerateSTKAsync(string partCode);
 
         Task<PartNewDto?> GetByCodeAsync(string code);
-        Task ImportExcelAsync(IFormFile file);
+        Task<PartImportResultDto> ImportPartsFromCsvAsync(IFormFile file);
         Task ImportLocationMasterAsync(IFormFile file, List<string>? sheetNames);
         Task<object> ImportExcelPartLocationAsync(IFormFile file);
         Task<object> ImportExcelPartLocationWh1ResinAsync(IFormFile file);
         Task<object> ImportExcelPartLocationWh1CoilAsync(IFormFile file);
-        Task ImportMasterPartAsync(IFormFile file);
         Task<object> ImportPartSupplierCustomerAsync(IFormFile file, int? areaId = null);
         Task<object> ImportPartSupplierCustomerWh1Async(IFormFile file);
         Task<object> ImportPartSupplierCustomerWh2Async(IFormFile file);
