@@ -6,8 +6,11 @@ public class LocationDto
     public string Name { get; set; } = null!;
     public string? Description { get; set; }
     public string Level { get; set; } = null!;
+    public string? Type { get; set; }
     public string? Position { get; set; }
     public int? ParentLocationId { get; set; }
+    public int? AreaId { get; set; }
+    public AreaDto? Area { get; set; }
     
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
@@ -29,6 +32,7 @@ public class LocationFlatDto
 {
     public int BinId { get; set; }
     public string Rack { get; set; } = string.Empty;
+    public string? Type { get; set; }
     public string Shelf { get; set; } = string.Empty;
     public string Bin { get; set; } = string.Empty;
     
@@ -50,6 +54,7 @@ public class LocationCreateDto
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string Level { get; set; } = "BIN";
+    public string? Type { get; set; }
     public string? Position { get; set; }
     public int? ParentLocationId { get; set; }
 }
@@ -60,6 +65,7 @@ public class LocationUpdateDto
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string? Level { get; set; }
+    public string? Type { get; set; }
     public string? Position { get; set; }
     public int? ParentLocationId { get; set; }
 }

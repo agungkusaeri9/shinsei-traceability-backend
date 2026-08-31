@@ -30,10 +30,12 @@ public static class PartMappingConfig
             .Map(dest => dest.InventoryCode, src => src.Code)
             .Map(dest => dest.PartNumber, src => src.Name)
             .Map(dest => dest.PartName, src => src.Desc)
+            .Map(dest => dest.Type, src => src.Type)
             .Map(dest => dest.Locations, src => src.PartLocations.Adapt<List<PartLocationDto>>());
 
         TypeAdapterConfig<Part, PartDto>
             .NewConfig()
+            .Map(dest => dest.Type, src => src.Type)
             .Map(dest => dest.Locations, src => src.PartLocations.Adapt<List<PartLocationDto>>());
     }
 

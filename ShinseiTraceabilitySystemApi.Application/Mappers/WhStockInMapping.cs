@@ -17,6 +17,8 @@ public static class WhStockInMapper
             PartName = entity.PartBatch?.Part?.Desc,
             Quantity = entity.PartBatch?.Quantity ?? 0,
             AreaName = entity.PartBatch?.PartAcceptance?.Area?.Name,
+            LocationId = entity.LocationId,
+            LocationName = entity.Location != null ? PartAcceptanceMapper.FormatLocationName(entity.Location) : null,
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             EvidencePhoto = entity.EvidencePhoto,
             CreatedAt = entity.CreatedAt

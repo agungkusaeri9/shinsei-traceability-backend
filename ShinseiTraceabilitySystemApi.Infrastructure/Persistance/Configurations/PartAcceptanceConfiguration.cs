@@ -26,13 +26,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey(pa => pa.AreaId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
-
-            // Relationship: PartAcceptance (*) -> Location (1, optional)
-            builder.HasOne(pa => pa.Location)
-                .WithMany()
-                .HasForeignKey(pa => pa.LocationId)
-                .IsRequired(false)
-                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -18,6 +18,10 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [MaxLength(255)]
         public string? EvidencePhoto { get; set; }
 
+        public int? LocationId { get; set; }
+
+        [ForeignKey(nameof(LocationId))]
+        public Location? Location { get; set; }
 
         [ForeignKey(nameof(PartBatchId))]
         public PartBatch PartBatch { get; set; } = null!;

@@ -21,6 +21,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     {
         private readonly IPartBatchRepository _partBatchRepository;
         private readonly IWhStockInRepository _whStockInRepository;
+        private readonly ILocationRepository _locationRepository;
         private readonly IPhotoService _photoService;
         private readonly IPartHistoryService _partHistoryService;
         private readonly IAreaService _areaService;
@@ -28,12 +29,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public WhStockInService(
             IPartBatchRepository partBatchRepository,
             IWhStockInRepository whStockInRepository,
+            ILocationRepository locationRepository,
             IPhotoService photoService,
             IPartHistoryService partHistoryService,
             IAreaService areaService)
         {
             _partBatchRepository = partBatchRepository;
             _whStockInRepository = whStockInRepository;
+            _locationRepository = locationRepository;
             _photoService = photoService;
             _partHistoryService = partHistoryService;
             _areaService = areaService;
@@ -49,7 +52,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     &&
                     (filter.AreaId == null || (x.PartBatch.PartAcceptance != null && x.PartBatch.PartAcceptance.AreaId == filter.AreaId)),
                 orderBy: q => q.OrderByDescending(x => x.Id),
-                includeProperties: "PartBatch,PartBatch.Part,PartBatch.PartAcceptance,PartBatch.PartAcceptance.Area"
+                includeProperties: "PartBatch,PartBatch.Part,PartBatch.PartAcceptance,PartBatch.PartAcceptance.Area,Location,Location.ParentLocation.ParentLocation.ParentLocation"
             );
 
             var dtoList = WhStockInMapper.ToWhStockInDtoList(data.Items);
@@ -88,7 +91,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var entity = new WhStockIn
                 {
                     PartBatchId = partBatch.Id,
-                    EvidencePhoto = photoPath
+                    EvidencePhoto = photoPath,
+                    LocationId = dto.LocationId
                 };
 
                 await _whStockInRepository.AddAsync(entity);
@@ -99,6 +103,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     Id = entity.Id,
                     PartBatchId = entity.PartBatchId,
                     StkNumber = partBatch.StkNumber,
+                    LocationId = entity.LocationId,
                     EvidencePhoto = !string.IsNullOrEmpty(entity.EvidencePhoto) ? _photoService.GetFileUrl(entity.EvidencePhoto) : null,
                     CreatedAt = entity.CreatedAt
                 };
@@ -111,10 +116,100 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         private async Task<PartBatch> ValidateCreateAsync(WhStockInCreateDto dto)
         {
-            var partBatch = await _partBatchRepository.GetByAsync(x => x.StkNumber == dto.StkNumber, includeProperties: "PartAcceptance");
+            if (string.IsNullOrWhiteSpace(dto.StkNumber))
+                throw new ArgumentException("STK Number wajib diisi.");
+
+            if (!dto.LocationId.HasValue || dto.LocationId.Value <= 0)
+                throw new ArgumentException("Location wajib dipilih.");
+
+            var partBatch = await _partBatchRepository.GetByAsync(
+                x => x.StkNumber == dto.StkNumber,
+                includeProperties: "PartAcceptance,Part,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation"
+            );
 
             if (partBatch is null)
                 throw new KeyNotFoundException("STK Number not found.");
+
+            var targetLocation = await _locationRepository.GetByAsync(
+                x => x.Id == dto.LocationId.Value,
+                includeProperties: "ParentLocation.ParentLocation.ParentLocation"
+            );
+
+            if (targetLocation is null)
+                throw new KeyNotFoundException($"Location dengan ID {dto.LocationId.Value} tidak ditemukan.");
+
+            // Validasi kesesuaian lokasi terhadap master part locations
+            var partLocations = partBatch.Part?.PartLocations;
+            if (partLocations == null || !partLocations.Any())
+            {
+                throw new InvalidOperationException($"Part '{partBatch.Part?.Code}' belum memiliki master lokasi yang ditentukan.");
+            }
+
+            var (targetRack, targetShelf, targetBin, _) = PartAcceptanceMapper.GetLocationInfo(targetLocation);
+
+            bool isPcb = string.Equals(partBatch.Part?.Type?.Trim(), "PCB", StringComparison.OrdinalIgnoreCase);
+
+            if (isPcb)
+            {
+                // Jika type PCB: pengecekan terhadap part locations sampai level rack
+                bool rackMatched = partLocations.Any(pl =>
+                {
+                    var (configuredRack, _, _, _) = PartAcceptanceMapper.GetLocationInfo(pl.Location);
+                    return !string.IsNullOrWhiteSpace(configuredRack) &&
+                           !string.IsNullOrWhiteSpace(targetRack) &&
+                           string.Equals(configuredRack.Trim(), targetRack.Trim(), StringComparison.OrdinalIgnoreCase);
+                });
+
+                if (!rackMatched)
+                {
+                    var expectedRacks = partLocations
+                        .Select(pl => PartAcceptanceMapper.GetLocationInfo(pl.Location).Rack)
+                        .Where(r => !string.IsNullOrWhiteSpace(r))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    var expectedStr = expectedRacks.Count > 0 ? string.Join(", ", expectedRacks) : "belum ditentukan";
+
+                    throw new InvalidOperationException($"Lokasi rak '{targetRack ?? targetLocation.Name}' tidak sesuai dengan master lokasi PCB '{partBatch.Part?.Code}'. Lokasi yang sesuai: '{expectedStr}'.");
+                }
+            }
+            else
+            {
+                // Selain PCB: pengecekan sampai level bin
+                bool binMatched = partLocations.Any(pl =>
+                {
+                    var (configuredRack, configuredShelf, configuredBin, _) = PartAcceptanceMapper.GetLocationInfo(pl.Location);
+                    
+                    bool rackOk = string.Equals(configuredRack?.Trim(), targetRack?.Trim(), StringComparison.OrdinalIgnoreCase);
+                    bool shelfOk = string.IsNullOrWhiteSpace(configuredShelf) || string.Equals(configuredShelf?.Trim(), targetShelf?.Trim(), StringComparison.OrdinalIgnoreCase);
+                    bool binOk = string.Equals(configuredBin?.Trim(), targetBin?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+                    return rackOk && shelfOk && binOk;
+                });
+
+                if (!binMatched)
+                {
+                    var locPath = string.Join(" / ", new[] { targetRack, targetShelf, targetBin }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                    if (string.IsNullOrWhiteSpace(locPath)) locPath = targetLocation.Name;
+
+                    var expectedLocations = partLocations
+                        .Select(pl =>
+                        {
+                            var (_, _, _, fullLoc) = PartAcceptanceMapper.GetLocationInfo(pl.Location);
+                            var formatted = fullLoc ?? pl.Location?.Name ?? string.Empty;
+                            if (!string.IsNullOrWhiteSpace(pl.Position) && !formatted.Contains(pl.Position, StringComparison.OrdinalIgnoreCase))
+                            {
+                                formatted = $"{formatted} {pl.Position}";
+                            }
+                            return formatted;
+                        })
+                        .Where(l => !string.IsNullOrWhiteSpace(l))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    var expectedStr = expectedLocations.Count > 0 ? string.Join(", ", expectedLocations) : "belum ditentukan";
+
+                    throw new InvalidOperationException($"Lokasi '{locPath}' tidak sesuai dengan master lokasi Part '{partBatch.Part?.Code}'. Lokasi yang sesuai: '{expectedStr}'.");
+                }
+            }
 
             var lastHistory = await _partHistoryService.GetLatestByStkNumberAsync(dto.StkNumber);
             var isWarehouseArea = lastHistory != null && await _areaService.IsWarehouseAreaAsync(lastHistory.AreaName);

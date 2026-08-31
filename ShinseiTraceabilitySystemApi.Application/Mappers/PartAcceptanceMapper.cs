@@ -8,8 +8,6 @@ public static class PartAcceptanceMapper
 {
     public static PartAcceptanceDto ToPartAcceptanceDto(PartAcceptance entity)
     {
-        var (rack, shelf, bin, fullLocation) = GetLocationInfo(entity.Location);
-
         return new PartAcceptanceDto
         {
             Id = entity.Id,
@@ -25,8 +23,6 @@ public static class PartAcceptanceMapper
             ExpiredDate = entity.PartBatch?.ExpiredDate,
             AreaId = entity.Area?.Id,
             AreaName = entity.Area?.Name,
-            LocationId = entity.Location?.Id ?? entity.LocationId,
-            LocationName = fullLocation,
         
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,

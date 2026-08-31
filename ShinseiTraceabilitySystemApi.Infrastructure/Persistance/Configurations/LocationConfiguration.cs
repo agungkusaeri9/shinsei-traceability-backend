@@ -11,6 +11,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
             builder
                 .Property(l => l.Position)
                 .HasMaxLength(10);
+
+            builder
+                .Property(l => l.Type)
+                .HasMaxLength(50);
         }
     }
 }

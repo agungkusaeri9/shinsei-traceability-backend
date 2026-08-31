@@ -18,6 +18,9 @@ public class Location : BaseEntity<int>
     [MaxLength(20)]
     public string? Level { get; set; }
 
+    [MaxLength(50)]
+    public string? Type { get; set; }
+
     [MaxLength(10)]
     public string? Position { get; set; }
 

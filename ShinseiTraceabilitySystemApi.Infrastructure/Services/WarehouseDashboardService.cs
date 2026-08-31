@@ -142,25 +142,30 @@ public class WarehouseDashboardService : IWarehouseDashboardService
                 .ThenInclude(pb => pb.Part)
                     .ThenInclude(p => p.Supplier)
             .Include(pa => pa.PartBatch)
+                .ThenInclude(pb => pb.Part)
+                    .ThenInclude(p => p.PartLocations)
+                        .ThenInclude(pl => pl.Location)
+            .Include(pa => pa.PartBatch)
                 .ThenInclude(pb => pb.Supplier)
-            .Include(pa => pa.Location)
-                .ThenInclude(l => l.ParentLocation)
-                    .ThenInclude(p => p.ParentLocation)
             .OrderByDescending(pa => pa.Id)
             .Take(10)
             .ToListAsync();
 
-        var recentAcceptances = recentAcceptancesEntities.Select(pa => new RecentAcceptanceLogDto
+        var recentAcceptances = recentAcceptancesEntities.Select(pa =>
         {
-            Id = pa.Id,
-            StkNumber = pa.PartBatch != null ? pa.PartBatch.StkNumber : string.Empty,
-            SupplierName = pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name,
-            PartCode = pa.PartBatch?.Part?.Code ?? string.Empty,
-            PartName = pa.PartBatch?.Part?.Name ?? string.Empty,
-            Quantity = pa.PartBatch?.Quantity ?? 0,
-            RackLocation = pa.Location != null ? PartAcceptanceMapper.FormatLocationName(pa.Location) : "UNASSIGNED",
-            ReceivedDate = pa.ReceivedDate,
-            Status = "Ready"
+            var firstLoc = pa.PartBatch?.Part?.PartLocations?.FirstOrDefault()?.Location;
+            return new RecentAcceptanceLogDto
+            {
+                Id = pa.Id,
+                StkNumber = pa.PartBatch != null ? pa.PartBatch.StkNumber : string.Empty,
+                SupplierName = pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name,
+                PartCode = pa.PartBatch?.Part?.Code ?? string.Empty,
+                PartName = pa.PartBatch?.Part?.Name ?? string.Empty,
+                Quantity = pa.PartBatch?.Quantity ?? 0,
+                RackLocation = firstLoc != null ? PartAcceptanceMapper.FormatLocationName(firstLoc) : "UNASSIGNED",
+                ReceivedDate = pa.ReceivedDate,
+                Status = "Ready"
+            };
         }).ToList();
 
         // Inbound Trend (Data trend harian, mingguan, bulanan pada tahun berjalan berdasarkan Customer & Supplier)
@@ -235,10 +240,11 @@ public class WarehouseDashboardService : IWarehouseDashboardService
                 .ThenInclude(pb => pb.Part)
                     .ThenInclude(p => p.Supplier)
             .Include(pa => pa.PartBatch)
+                .ThenInclude(pb => pb.Part)
+                    .ThenInclude(p => p.PartLocations)
+                        .ThenInclude(pl => pl.Location)
+            .Include(pa => pa.PartBatch)
                 .ThenInclude(pb => pb.Supplier)
-            .Include(pa => pa.Location)
-                .ThenInclude(l => l.ParentLocation)
-                    .ThenInclude(p => p.ParentLocation)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -263,17 +269,21 @@ public class WarehouseDashboardService : IWarehouseDashboardService
             .Take(limit)
             .ToListAsync();
 
-        var items = entities.Select(pa => new RecentAcceptanceLogDto
+        var items = entities.Select(pa =>
         {
-            Id = pa.Id,
-            StkNumber = pa.PartBatch != null ? pa.PartBatch.StkNumber : string.Empty,
-            SupplierName = pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name,
-            PartCode = pa.PartBatch?.Part?.Code ?? string.Empty,
-            PartName = pa.PartBatch?.Part?.Name ?? string.Empty,
-            Quantity = pa.PartBatch?.Quantity ?? 0,
-            RackLocation = pa.Location != null ? PartAcceptanceMapper.FormatLocationName(pa.Location) : "UNASSIGNED",
-            ReceivedDate = pa.ReceivedDate,
-            Status = "Ready"
+            var firstLoc = pa.PartBatch?.Part?.PartLocations?.FirstOrDefault()?.Location;
+            return new RecentAcceptanceLogDto
+            {
+                Id = pa.Id,
+                StkNumber = pa.PartBatch != null ? pa.PartBatch.StkNumber : string.Empty,
+                SupplierName = pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name,
+                PartCode = pa.PartBatch?.Part?.Code ?? string.Empty,
+                PartName = pa.PartBatch?.Part?.Name ?? string.Empty,
+                Quantity = pa.PartBatch?.Quantity ?? 0,
+                RackLocation = firstLoc != null ? PartAcceptanceMapper.FormatLocationName(firstLoc) : "UNASSIGNED",
+                ReceivedDate = pa.ReceivedDate,
+                Status = "Ready"
+            };
         }).ToList();
 
         return new PaginatedList<RecentAcceptanceLogDto>(items, page, limit, totalPages, total);

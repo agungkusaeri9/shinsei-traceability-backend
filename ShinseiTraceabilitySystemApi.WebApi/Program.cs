@@ -26,6 +26,7 @@ Log.Logger = new LoggerConfiguration()
 
     // Framework logs
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .MinimumLevel.Override(
         "Microsoft.EntityFrameworkCore.Database.Command",

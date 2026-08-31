@@ -136,7 +136,7 @@ public class LocationService : ILocationService
         
         var bins = await _locationRepo.GetAllAsync(
             filter: queryFilter,
-            includeProperties: "ParentLocation.ParentLocation"
+            includeProperties: "ParentLocation.ParentLocation,PartLocations,PartLocations.Part"
         );
 
         var rackList = new List<string>();
@@ -176,14 +176,39 @@ public class LocationService : ILocationService
             .ThenBy(x => x.Name)
             .ToList();
 
-        var qrDataList = new List<string>();
+        var cardItems = new List<(bool IsPcb, string RackName, string ShelfName, string BinName, string PartCode, string PartNumber, string QrText)>();
         foreach (var bin in bins)
         {
-            var rackName = bin.ParentLocation?.ParentLocation?.Name ?? "UNKNOWN";
+            var rack = bin.ParentLocation?.ParentLocation;
+            var rackName = rack?.Name ?? "UNKNOWN";
             var shelfName = bin.ParentLocation?.Name ?? "UNKNOWN";
             var binName = bin.Name;
             var qrText = $"{rackName}-{shelfName}-{binName}";
-            qrDataList.Add(qrText);
+
+            bool isPcb = string.Equals(rack?.Type?.Trim(), "PCB", StringComparison.OrdinalIgnoreCase);
+
+            if (isPcb)
+            {
+                cardItems.Add((true, rackName, shelfName, binName, string.Empty, string.Empty, qrText));
+            }
+            else
+            {
+                var nonPcbParts = bin.PartLocations
+                    .Where(pl => pl.Part != null && !string.Equals(pl.Part.Type?.Trim(), "PCB", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (nonPcbParts.Any())
+                {
+                    foreach (var pl in nonPcbParts)
+                    {
+                        cardItems.Add((false, rackName, shelfName, binName, pl.Part!.Code, pl.Part.Name, qrText));
+                    }
+                }
+                else
+                {
+                    cardItems.Add((false, rackName, shelfName, binName, $"{rackName} - {shelfName}", binName, qrText));
+                }
+            }
         }
 
         using var ms = new System.IO.MemoryStream();
@@ -192,9 +217,9 @@ public class LocationService : ILocationService
             container.Page(page =>
             {
                 page.Size(PageSizes.A4);
-                page.Margin(1, Unit.Centimetre);
+                page.Margin(0.5f, Unit.Centimetre);
                 page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontSize(10));
+                page.DefaultTextStyle(x => x.FontSize(8));
 
                 page.Content().Table(table =>
                 {
@@ -204,30 +229,70 @@ public class LocationService : ILocationService
                         columns.RelativeColumn();
                         columns.RelativeColumn();
                         columns.RelativeColumn();
-                        columns.RelativeColumn();
                     });
 
-                    foreach (var qrText in qrDataList)
+                    foreach (var item in cardItems)
                     {
-                        table.Cell()
-                             .Padding(4)
-                             .ShowEntire()
-                             .Border(1)
-                             .BorderColor(Colors.Grey.Medium)
-                             .CornerRadius(4)
-                             .Padding(6)
-                             .Column(col =>
-                             {
-                                 using var qrGenerator = new QRCoder.QRCodeGenerator();
-                                 using var qrCodeData = qrGenerator.CreateQrCode(qrText, QRCoder.QRCodeGenerator.ECCLevel.Q);
-                                 using var qrCode = new QRCoder.PngByteQRCode(qrCodeData);
-                                 var qrCodeImage = qrCode.GetGraphic(20);
+                        using var qrGenerator = new QRCoder.QRCodeGenerator();
+                        using var qrCodeData = qrGenerator.CreateQrCode(item.QrText, QRCoder.QRCodeGenerator.ECCLevel.M);
+                        using var qrCode = new QRCoder.PngByteQRCode(qrCodeData);
+                        var qrCodeImage = qrCode.GetGraphic(20);
 
-                                 col.Item().AlignCenter()
-                                           .Width(2.8f, QuestPDF.Infrastructure.Unit.Centimetre)
-                                           .Height(2.8f, QuestPDF.Infrastructure.Unit.Centimetre)
-                                           .Image(qrCodeImage);
-                                 col.Item().PaddingTop(4).PaddingBottom(4).Text(qrText).FontSize(8).SemiBold().AlignCenter();
+                        table.Cell()
+                             .PaddingHorizontal(1.5f)
+                             .PaddingVertical(1.0f)
+                             .ShowEntire()
+                             .Height(2.0f, Unit.Centimetre)
+                             .Border(0.5f)
+                             .BorderColor(Colors.Grey.Medium)
+                             .CornerRadius(2)
+                             .PaddingHorizontal(2.5f)
+                             .PaddingVertical(1.5f)
+                             .Row(row =>
+                             {
+                                 if (item.IsPcb)
+                                 {
+                                     // Kolom 1 (Kiri): Rack diatas, Shelf ditengah, Bin dibawah
+                                     row.RelativeItem()
+                                        .AlignMiddle()
+                                        .Column(col =>
+                                        {
+                                            col.Item().Text(item.RackName).FontSize(7.5f).Bold().FontColor(Colors.Black);
+                                            col.Item().PaddingTop(0.5f).Text(item.ShelfName).FontSize(6.5f).FontColor(Colors.Grey.Darken3);
+                                            col.Item().PaddingTop(0.5f).Text(item.BinName).FontSize(6.0f).FontColor(Colors.Grey.Darken2);
+                                        });
+
+                                     // Kolom 2 (Kanan): QR Code saja tanpa label
+                                     row.ConstantItem(1.4f, Unit.Centimetre)
+                                        .AlignMiddle()
+                                        .AlignCenter()
+                                        .Width(1.2f, Unit.Centimetre)
+                                        .Height(1.2f, Unit.Centimetre)
+                                        .Image(qrCodeImage);
+                                 }
+                                 else
+                                 {
+                                     // Kolom 1 (Kiri): Part Code diatas, Part Number dibawah
+                                     row.RelativeItem()
+                                        .AlignMiddle()
+                                        .Column(col =>
+                                        {
+                                            col.Item().Text(item.PartCode).FontSize(7.5f).Bold().FontColor(Colors.Black);
+                                            col.Item().PaddingTop(0.5f).Text(item.PartNumber).FontSize(6.5f).FontColor(Colors.Grey.Darken3);
+                                        });
+
+                                     // Kolom 2 (Kanan): QR Code + Label Rak/Lokasi dibawahnya
+                                     row.ConstantItem(1.4f, Unit.Centimetre)
+                                        .AlignMiddle()
+                                        .Column(qrCol =>
+                                        {
+                                            qrCol.Item().AlignCenter()
+                                                  .Width(0.9f, Unit.Centimetre)
+                                                  .Height(0.9f, Unit.Centimetre)
+                                                  .Image(qrCodeImage);
+                                            qrCol.Item().PaddingTop(0.5f).Text(item.QrText).FontSize(5.0f).Bold().AlignCenter();
+                                        });
+                                 }
                              });
                     }
                 });
@@ -248,7 +313,7 @@ public class LocationService : ILocationService
         var trimmedStk = stk.Trim();
         var partBatch = await _partBatchRepo.GetByAsync(
             x => x.StkNumber == trimmedStk,
-            includeProperties: "PartAcceptance.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: "Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation"
         );
 
         if (partBatch == null)
@@ -256,8 +321,7 @@ public class LocationService : ILocationService
             throw new KeyNotFoundException($"Part Batch dengan nomor STK '{trimmedStk}' tidak ditemukan.");
         }
 
-        var partAcceptance = partBatch.PartAcceptance;
-        var location = partAcceptance?.Location;
+        var location = partBatch.Part?.PartLocations?.FirstOrDefault()?.Location;
         var (expectedRack, expectedShelf, expectedBin) = GetLocationHierarchy(location);
 
         var data = new LocationCheckStkDto
@@ -268,22 +332,12 @@ public class LocationService : ILocationService
             Bin = expectedBin
         };
 
-        if (partAcceptance == null)
-        {
-            return new LocationCheckStkResultDto
-            {
-                IsValid = false,
-                Message = "Part Acceptance belum dibuat untuk STK ini.",
-                Data = data
-            };
-        }
-
         if (location == null)
         {
             return new LocationCheckStkResultDto
             {
                 IsValid = false,
-                Message = "Lokasi belum ditentukan pada Part Acceptance untuk STK ini.",
+                Message = "Lokasi belum ditentukan untuk Part ini.",
                 Data = data
             };
         }

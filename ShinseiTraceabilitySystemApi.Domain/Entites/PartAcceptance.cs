@@ -27,10 +27,4 @@ public class PartAcceptance : BaseEntity<int>
 
     [ForeignKey("AreaId")]
     public Area? Area { get; set; }
-
-    public int? LocationId { get; set; }
-
-    [ForeignKey("LocationId")]
-    public Location? Location { get; set; }
-
 }

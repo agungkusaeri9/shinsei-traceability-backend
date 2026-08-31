@@ -70,13 +70,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x =>
                             (string.IsNullOrEmpty(filter.Search) ||
                             x.Name.Contains(filter.Search) ||
-                            x.Code.Contains(filter.Search))
+                            x.Code.Contains(filter.Search) ||
+                            (x.Type != null && x.Type.Contains(filter.Search)))
                             &&
                             (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
                             &&
                             (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
                             &&
-                            (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value)),
+                            (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
+                            &&
+                            (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
@@ -92,13 +95,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x =>
                     (string.IsNullOrEmpty(filter.Search) ||
                     x.Name.Contains(filter.Search) ||
-                    x.Code.Contains(filter.Search))
+                    x.Code.Contains(filter.Search) ||
+                    (x.Type != null && x.Type.Contains(filter.Search)))
                     &&
                     (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
                     &&
                     (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
                     &&
-                    (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value)),
+                    (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
+                    &&
+                    (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type),
                 orderBy: q => q.OrderBy(x => x.Name),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
@@ -235,19 +241,21 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     if (!string.IsNullOrWhiteSpace(dyn.Rack))
                         rackId = await GetOrCreateLocationDbAsync("RACK", dyn.Rack.Trim(), null);
 
-                    int? shelfId = rackId;
+                    int? shelfId = null;
                     if (!string.IsNullOrWhiteSpace(dyn.Shelf))
                         shelfId = await GetOrCreateLocationDbAsync("SHELF", dyn.Shelf.Trim(), rackId);
 
                     int? binId = null;
                     if (!string.IsNullOrWhiteSpace(dyn.Bin))
                     {
-                        binId = await GetOrCreateLocationDbAsync("BIN", dyn.Bin.Trim(), shelfId);
+                        binId = await GetOrCreateLocationDbAsync("BIN", dyn.Bin.Trim(), shelfId ?? rackId);
                     }
 
-                    if (binId.HasValue)
+                    int? targetLocationId = binId ?? shelfId ?? rackId;
+
+                    if (targetLocationId.HasValue)
                     {
-                        locationDetails.Add((binId.Value, dyn.Position));
+                        locationDetails.Add((targetLocationId.Value, dyn.Position));
                     }
                 }
             }
@@ -258,8 +266,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 .Select(g => g.First())
                 .ToList();
 
-
-
             foreach (var detail in locationDetails)
             {
                 var lid = detail.LocationId;
@@ -267,17 +273,21 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 if (loc == null)
                     throw new KeyNotFoundException($"Location with ID {lid} not found.");
 
-                if (loc.Level != "BIN")
-                    throw new InvalidOperationException($"Location ID {lid} ('{loc.Name}' Level={loc.Level}) must be a BIN location (not RACK/SHELF/FRONT/BACK).");
+                if (loc.Level != "BIN" && loc.Level != "SHELF" && loc.Level != "RACK")
+                    throw new InvalidOperationException($"Location ID {lid} ('{loc.Name}' Level={loc.Level}) must be a valid location.");
             }
 
             foreach (var detail in locationDetails)
             {
                 var lid = detail.LocationId;
-                var locationAlreadyUsed = await _dbContext.PartLocations
-                    .AnyAsync(pl => pl.LocationId == lid && pl.PartId != partId);
-                if (locationAlreadyUsed)
-                    throw new InvalidOperationException($"Location BIN with ID {lid} is already assigned to another Part.");
+                var loc = await _locationRepository.GetByIdAsync(lid);
+                if (loc?.Level == "BIN")
+                {
+                    var locationAlreadyUsed = await _dbContext.PartLocations
+                        .AnyAsync(pl => pl.LocationId == lid && pl.PartId != partId);
+                    if (locationAlreadyUsed)
+                        throw new InvalidOperationException($"Location BIN '{loc.Name}' is already assigned to another Part.");
+                }
             }
 
             var existingPartLocationIds = existingPart.PartLocations?.Select(pl => pl.LocationId).ToHashSet() ?? new HashSet<int>();

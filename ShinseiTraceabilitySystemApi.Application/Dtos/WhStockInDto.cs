@@ -26,6 +26,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
 
         public string? AreaName { get; set; }
 
+        public int? LocationId { get; set; }
+
+        public string? LocationName { get; set; }
+
         public DateTime? ExpiredDate { get; set; }
 
         public string? EvidencePhoto { get; set; }
@@ -37,6 +41,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
     {
         [Required]
         public string StkNumber { get; set; } = null!;
+
+        public int? LocationId { get; set; }
 
         public IFormFile? EvidencePhoto { get; set; }
     }

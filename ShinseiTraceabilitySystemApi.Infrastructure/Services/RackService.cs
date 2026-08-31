@@ -26,6 +26,7 @@ public class RackService : IRackService
             filter: x => (string.IsNullOrEmpty(filter.Search) ||
                          x.Name!.Contains(filter.Search)) &&
                          (!filter.AreaId.HasValue || x.AreaId == filter.AreaId.Value) &&
+                         (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type) &&
                          x.Level == "RACK",
             orderBy: q => q.OrderBy(x => x.Id),
             includeProperties: "ChildLocations,Area"
@@ -106,6 +107,7 @@ public class RackService : IRackService
         var racks = await _locationRepo.GetAllAsync(
             filter: x => (string.IsNullOrEmpty(filter.Search) || x.Name!.Contains(filter.Search)) &&
                          (!filter.AreaId.HasValue || x.AreaId == filter.AreaId.Value) &&
+                         (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type) &&
                          x.Level == "RACK",
             orderBy: q => q.OrderBy(x => x.Name),
             includeProperties: "ChildLocations,Area"
