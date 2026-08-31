@@ -17,6 +17,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
         private readonly PartBatchService _service;
         private readonly Mock<IPartHistoryService> _mockHistoryService;
         private readonly Mock<IAreaRepository> _mockAreaRepository;
+        private readonly Mock<IAreaService> _mockAreaService;
         
         public PartBatchServiceTests()
         {
@@ -26,6 +27,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
             _mockProductRepo = new Mock<IProductRepository>();
             _mockHistoryService = new Mock<IPartHistoryService>();
             _mockAreaRepository = new Mock<IAreaRepository>();
+            _mockAreaService = new Mock<IAreaService>();
+            _mockAreaService.Setup(x => x.IsWarehouseAreaAsync(It.IsAny<string?>())).ReturnsAsync(true);
 
             _service = new PartBatchService(
                 _mockRepo.Object,
@@ -33,7 +36,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
                 _mockProductPartRepo.Object,
                 _mockProductRepo.Object,
                 _mockHistoryService.Object,
-                _mockAreaRepository.Object
+                _mockAreaRepository.Object,
+                _mockAreaService.Object
             );
         }
 

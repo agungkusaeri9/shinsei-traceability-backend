@@ -75,7 +75,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             WhStockInCreateDto dto,
             CancellationToken cancellationToken = default)
         {
-            var partBatch = await ValidateCreateAsync(dto);
+            var (partBatch, targetLocation) = await ValidateCreateAsync(dto);
 
             try
             {
@@ -92,7 +92,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 {
                     PartBatchId = partBatch.Id,
                     EvidencePhoto = photoPath,
-                    LocationId = dto.LocationId
+                    LocationId = targetLocation.Id
                 };
 
                 await _whStockInRepository.AddAsync(entity);
@@ -114,13 +114,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
-        private async Task<PartBatch> ValidateCreateAsync(WhStockInCreateDto dto)
+        private async Task<(PartBatch PartBatch, Location TargetLocation)> ValidateCreateAsync(WhStockInCreateDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.StkNumber))
                 throw new ArgumentException("STK Number wajib diisi.");
 
-            if (!dto.LocationId.HasValue || dto.LocationId.Value <= 0)
-                throw new ArgumentException("Location wajib dipilih.");
+            if (string.IsNullOrWhiteSpace(dto.Rack))
+                throw new ArgumentException("Rack wajib diisi/di-scan.");
 
             var partBatch = await _partBatchRepository.GetByAsync(
                 x => x.StkNumber == dto.StkNumber,
@@ -130,13 +130,51 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (partBatch is null)
                 throw new KeyNotFoundException("STK Number not found.");
 
-            var targetLocation = await _locationRepository.GetByAsync(
-                x => x.Id == dto.LocationId.Value,
-                includeProperties: "ParentLocation.ParentLocation.ParentLocation"
-            );
+            Location? targetLocation = null;
+            var rackClean = dto.Rack.Trim();
+            var shelfClean = dto.Shelf?.Trim();
+            var binClean = dto.Bin?.Trim();
+
+            // 1. Jika ada Bin, cari Bin yang spesifik di bawah Rack dan Shelf tersebut
+            if (!string.IsNullOrWhiteSpace(binClean))
+            {
+                var candidateBins = await _locationRepository.GetAllAsync(
+                    filter: x => x.Name.ToLower() == binClean.ToLower(),
+                    includeProperties: "ParentLocation.ParentLocation.ParentLocation"
+                );
+
+                targetLocation = candidateBins.FirstOrDefault(b =>
+                {
+                    var (r, s, _, _) = PartAcceptanceMapper.GetLocationInfo(b);
+                    bool rackOk = string.Equals(r?.Trim(), rackClean, StringComparison.OrdinalIgnoreCase);
+                    bool shelfOk = string.IsNullOrWhiteSpace(shelfClean) ||
+                                   string.Equals(s?.Trim(), shelfClean, StringComparison.OrdinalIgnoreCase);
+                    return rackOk && shelfOk;
+                });
+            }
+
+            // 2. Jika tidak ditemukan atau part bertipe PCB (level Rack saja)
+            if (targetLocation == null)
+            {
+                targetLocation = await _locationRepository.GetByAsync(
+                    x => x.Level == "RACK" && x.Name.ToLower() == rackClean.ToLower(),
+                    includeProperties: "ParentLocation.ParentLocation.ParentLocation"
+                );
+
+                if (targetLocation == null)
+                {
+                    targetLocation = await _locationRepository.GetByAsync(
+                        x => x.Name.ToLower() == rackClean.ToLower(),
+                        includeProperties: "ParentLocation.ParentLocation.ParentLocation"
+                    );
+                }
+            }
 
             if (targetLocation is null)
-                throw new KeyNotFoundException($"Location dengan ID {dto.LocationId.Value} tidak ditemukan.");
+            {
+                var locInfo = $"Rack: '{dto.Rack}', Shelf: '{dto.Shelf}', Bin: '{dto.Bin}'";
+                throw new KeyNotFoundException($"Lokasi ({locInfo}) tidak ditemukan di master lokasi.");
+            }
 
             // Validasi kesesuaian lokasi terhadap master part locations
             var partLocations = partBatch.Part?.PartLocations;
@@ -233,7 +271,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var existingStockIn = await _whStockInRepository.GetByAsync(x => x.PartBatchId == partBatch.Id);
             if (existingStockIn is not null) throw new InvalidOperationException("Stock In already exists for this STK Number.");
 
-            return partBatch;
+            return (partBatch, targetLocation);
         }
 
     }

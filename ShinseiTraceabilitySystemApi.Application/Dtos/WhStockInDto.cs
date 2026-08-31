@@ -42,7 +42,12 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         public string StkNumber { get; set; } = null!;
 
-        public int? LocationId { get; set; }
+        [Required]
+        public string Rack { get; set; } = null!;
+
+        public string? Shelf { get; set; }
+
+        public string? Bin { get; set; }
 
         public IFormFile? EvidencePhoto { get; set; }
     }

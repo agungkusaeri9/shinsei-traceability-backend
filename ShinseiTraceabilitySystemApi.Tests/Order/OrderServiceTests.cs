@@ -8,6 +8,7 @@ using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
+using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -26,6 +27,7 @@ public class OrderServiceTests
         Mock<IProductPartRepository>? productPartRepositoryMock = null,
         Mock<IPCBModelRepository>? pcbModelRepositoryMock = null,
         Mock<IPartBatchRepository>? partBatchRepositoryMock = null,
+        Mock<IAreaService>? areaServiceMock = null,
         AppDbContext? dbContext = null)
     {
         lineRepositoryMock ??= new Mock<ILineRepository>();
@@ -36,6 +38,8 @@ public class OrderServiceTests
         productPartRepositoryMock ??= new Mock<IProductPartRepository>();
         pcbModelRepositoryMock ??= new Mock<IPCBModelRepository>();
         partBatchRepositoryMock ??= new Mock<IPartBatchRepository>();
+        areaServiceMock ??= new Mock<IAreaService>();
+        areaServiceMock.Setup(x => x.IsWarehouseAreaAsync(It.IsAny<string?>())).ReturnsAsync(true);
 
         if (dbContext == null)
         {
@@ -60,6 +64,7 @@ public class OrderServiceTests
             productPartRepositoryMock.Object,
             pcbModelRepositoryMock.Object,
             partBatchRepositoryMock.Object,
+            areaServiceMock.Object,
             loggerMock.Object,
             dbContext
         );

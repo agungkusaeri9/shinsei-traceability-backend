@@ -1,4 +1,5 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
+using Mapster;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Application.Mappers;
@@ -7,17 +8,40 @@ public static class MaterialFeedingMapper
 {
     public static MaterialFeedingDto ToMaterialFeedingDto(MaterialFeeding entity)
     {
+        OrderDto? orderDto = null;
+        if (entity.Order != null)
+        {
+            orderDto = new OrderDto
+            {
+                Id = entity.Order.Id,
+                PONumber = entity.Order.PONumber,
+                Customer = entity.Order.Customer?.Adapt<CustomerDto>(),
+                PCBModel = entity.Order.PCBModel?.Adapt<PCBModelDto>(),
+                PCBModelFace = entity.Order.PCBModelFace,
+                OrderNumber = entity.Order.OrderNumber,
+                LotNumber = entity.Order.LotNumber,
+                LotQuantity = entity.Order.LotQuantity ?? 0,
+                Product = entity.Order.Product?.Adapt<ProductDto>(),
+                Date = entity.Order.Date,
+                OrderType = entity.Order.OrderType,
+                Status = entity.Order.Status.ToString(),
+                CreatedAt = entity.Order.CreatedAt,
+                UpdatedAt = entity.Order.UpdatedAt
+            };
+        }
+
         return new MaterialFeedingDto
         {
             Id = entity.Id,
             OrderId = entity.OrderId,
+            Order = orderDto,
             WorkerName = entity.Worker?.Name,
             ProcessedDate = entity.ProcessedDate,
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
-            MaterialFeedingItems = entity.MaterialFeedingItems
+            MaterialFeedingItems = entity.MaterialFeedingItems?
                 .Select(ToMaterialFeedingItemDto)
-                .ToList()
+                .ToList() ?? new List<MaterialFeedingItemDto>()
         };
     }
 
@@ -35,11 +59,11 @@ public static class MaterialFeedingMapper
             PartBatchId = entity.PartBatchId,
             StkNumber = entity.PartBatch?.StkNumber ?? string.Empty,
             InventoryCode = entity.PartBatch?.Part?.Code,
-            PartNumber = entity.PartBatch?.Part?.Name,
-            PartName = entity.PartBatch?.Part?.Desc,
+            PartNumber = entity.PartBatch?.Part?.Code,
+            PartName = entity.PartBatch?.Part?.Name,
             Quantity = entity.PartBatch?.Quantity ?? 0,
             ExpiredDate = entity.PartBatch?.ExpiredDate,
-            SupplierName = entity.PartBatch?.Part?.Supplier?.Name,
+            SupplierName = entity.PartBatch?.Supplier?.Name ?? entity.PartBatch?.Part?.Supplier?.Name,
             CustomerName = entity.PartBatch?.Part?.Customer?.Name,
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt

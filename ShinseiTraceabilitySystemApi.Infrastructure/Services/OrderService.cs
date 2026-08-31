@@ -1,4 +1,5 @@
 using Mapster;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -7,6 +8,7 @@ using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
@@ -22,6 +24,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IProductPartRepository _productPartRepository;
         private readonly IPCBModelRepository _pcbModelRepository;
         private readonly IPartBatchRepository _partBatchRepository;
+        private readonly IAreaService _areaService;
         private readonly ILogger<OrderService> _logger;
         private readonly AppDbContext _dbContext;
 
@@ -36,6 +39,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IProductPartRepository productPartRepository,
             IPCBModelRepository pcbModelRepository,
             IPartBatchRepository partBatchRepository,
+            IAreaService areaService,
             ILogger<OrderService> logger,
             AppDbContext dbContext)   
         {
@@ -48,8 +52,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _productPartRepository = productPartRepository;
             _pcbModelRepository = pcbModelRepository;
             _partBatchRepository = partBatchRepository;
+            _areaService = areaService;
             _logger = logger;
             _dbContext = dbContext;
+        }
+
+        private async Task<bool> IsBatchInWarehouseAsync(PartBatch batch)
+        {
+            var latestHistory = await _dbContext.PartHistories
+                .Include(ph => ph.Area)
+                .Where(ph => ph.PartBatchId == batch.Id)
+                .OrderByDescending(ph => ph.Id)
+                .FirstOrDefaultAsync();
+
+            return latestHistory != null &&
+                   latestHistory.Action == PartBatchHistoryAction.StockIn &&
+                   await _areaService.IsWarehouseAreaAsync(latestHistory.Area?.Name);
         }
 
         public async Task<PaginatedList<OrderDto>> GetAllAsync(OrderFilter filter)
@@ -60,6 +78,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
+                             (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
                              (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
                              (!filter.LineId.HasValue || x.OrderItems.Any(oi => oi.LineId == filter.LineId)) &&
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
@@ -78,9 +97,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var data = await _orderRepository.GetAllAsync(
                 filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
-                             (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
+                             (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
                              (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
                              (!filter.LineId.HasValue || x.OrderItems.Any(oi => oi.LineId == filter.LineId)) &&
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
@@ -137,10 +156,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 // Lock the part batches to prevent race conditions
                 var existingPartBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
                 
-                // Filter availability in memory after locking
-                var validPartBatches = existingPartBatches
-                    .Where(x => x.Status == "AVAILABLE" && x.ExpiredDate >= DateTime.UtcNow)
-                    .ToList();
+                // Filter availability in memory after locking (AVAILABLE, not expired, and in warehouse)
+                var validPartBatches = new List<PartBatch>();
+                foreach (var b in existingPartBatches)
+                {
+                    if ((b.Status == "AVAILABLE" || b.Status == "Available") && (b.ExpiredDate == null || b.ExpiredDate >= DateTime.UtcNow))
+                    {
+                        if (await IsBatchInWarehouseAsync(b))
+                        {
+                            validPartBatches.Add(b);
+                        }
+                    }
+                }
 
                 var validPartBatchIds = validPartBatches.Select(x => x.Id).ToHashSet();
 
@@ -158,6 +185,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 var entity = dto.Adapt<Order>();
                 entity.OrderType = "PART";
+                entity.Status = OrderStatus.Created;
                 entity.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 entity.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
 
@@ -233,9 +261,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 var existingPartBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
 
-                var validPartBatches = existingPartBatches
-                    .Where(x => x.Status == "AVAILABLE" && x.ExpiredDate >= DateTime.UtcNow)
-                    .ToList();
+                var validPartBatches = new List<PartBatch>();
+                foreach (var b in existingPartBatches)
+                {
+                    if ((b.Status == "AVAILABLE" || b.Status == "Available") && (b.ExpiredDate == null || b.ExpiredDate >= DateTime.UtcNow))
+                    {
+                        if (await IsBatchInWarehouseAsync(b))
+                        {
+                            validPartBatches.Add(b);
+                        }
+                    }
+                }
 
                 var validPartBatchIds = validPartBatches.Select(x => x.Id).ToHashSet();
 
@@ -369,10 +405,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 // 4. Lock batch (Pessimistic Lock)
                 var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(candidateIds);
 
-                // 5. Re-filter setelah lock (untuk memastikan status masih AVAILABLE)
-                var partBatches = lockedBatches
-                    .Where(x => x.Status == "AVAILABLE")
-                    .ToList();
+                // 5. Re-filter setelah lock (untuk memastikan status masih AVAILABLE dan berada di warehouse)
+                var partBatches = new List<PartBatch>();
+                foreach (var b in lockedBatches)
+                {
+                    if ((b.Status == "AVAILABLE" || b.Status == "Available") && (b.ExpiredDate == null || b.ExpiredDate >= DateTime.UtcNow))
+                    {
+                        if (await IsBatchInWarehouseAsync(b))
+                        {
+                            partBatches.Add(b);
+                        }
+                    }
+                }
 
                 var validLockedStks = partBatches.Select(x => x.StkNumber).ToHashSet();
                 var missingLockedStks = stkNumbers.Where(stk => !validLockedStks.Contains(stk)).ToList();
@@ -428,6 +472,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     Date = dto.Date,
                     ProductId = product.Id,
                     OrderType = "PRODUCT",
+                    Status = OrderStatus.Created,
                     OrderItems = new List<OrderItem>()
                 };
 
@@ -547,9 +592,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(candidateIds);
 
-                var partBatches = lockedBatches
-                    .Where(x => x.Status == "AVAILABLE")
-                    .ToList();
+                var partBatches = new List<PartBatch>();
+                foreach (var b in lockedBatches)
+                {
+                    if ((b.Status == "AVAILABLE" || b.Status == "Available") && (b.ExpiredDate == null || b.ExpiredDate >= DateTime.UtcNow))
+                    {
+                        if (await IsBatchInWarehouseAsync(b))
+                        {
+                            partBatches.Add(b);
+                        }
+                    }
+                }
 
                 var validLockedStks = partBatches.Select(x => x.StkNumber).ToHashSet();
                 var missingLockedStks = stkNumbers.Where(stk => !validLockedStks.Contains(stk)).ToList();

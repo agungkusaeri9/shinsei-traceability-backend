@@ -25,6 +25,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPartRepository _partRepository;
         private readonly IProductPartRepository _productPartRepository;
         private readonly IOrderItemRepository _orderItemRepository;
+        private readonly IPartAreaRepository _partAreaRepository;
 
         private readonly ILocationRepository _locationRepository;
         private readonly IAreaRepository _areaRepository;
@@ -40,6 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPartRepository partRepository,
             IProductPartRepository productPartRepository,
             IOrderItemRepository orderItemRepository,
+            IPartAreaRepository partAreaRepository,
             ILocationRepository locationRepository,
             IAreaRepository areaRepository,
             ISTKNumberSequenceRepository stkNumberSequenceRepository,
@@ -53,6 +55,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _partRepository = partRepository;
             _productPartRepository = productPartRepository;
             _orderItemRepository = orderItemRepository;
+            _partAreaRepository = partAreaRepository;
             _locationRepository = locationRepository;
             _areaRepository = areaRepository;
             _stkNumberSequenceRepository = stkNumberSequenceRepository;
@@ -137,10 +140,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var entity = dto.Adapt<Part>();
             var result = await _partRepository.AddAsync(entity);
 
-            await AssignLocationsAsync(result.Id, new PartAssignLocationRequestDto 
-            { 
-                Locations = dto.Locations
-            });
+            var areaIdsToAssign = dto.AreaId.HasValue
+                ? new List<int> { dto.AreaId.Value }
+                : dto.AreaIds?.Distinct().ToList();
+
+            if (areaIdsToAssign != null && areaIdsToAssign.Any())
+            {
+                await _partAreaRepository.AssignAreasAsync(result.Id, areaIdsToAssign);
+            }
+
+            if (dto.Locations != null)
+            {
+                await AssignLocationsAsync(result.Id, new PartAssignLocationRequestDto 
+                { 
+                    Locations = dto.Locations
+                });
+            }
 
             var saved = await _partRepository.GetByAsync(
                 x => x.Id == result.Id,
@@ -212,14 +227,26 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             await _partRepository.UpdateAsync(existing);
 
-            await AssignLocationsAsync(id, new PartAssignLocationRequestDto 
-            { 
-                Locations = dto.Locations
-            });
+            var areaIdsToAssign = dto.AreaId.HasValue
+                ? new List<int> { dto.AreaId.Value }
+                : dto.AreaIds?.Distinct().ToList();
+
+            if (areaIdsToAssign != null)
+            {
+                await _partAreaRepository.AssignAreasAsync(id, areaIdsToAssign);
+            }
+
+            if (dto.Locations != null)
+            {
+                await AssignLocationsAsync(id, new PartAssignLocationRequestDto 
+                { 
+                    Locations = dto.Locations
+                });
+            }
 
             var saved = await _partRepository.GetByAsync(
                 x => x.Id == id,
-                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer");
+                includeProperties: "PartLocations.Location.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area");
 
             return PartMapper.ToPartDto(saved!);
         }

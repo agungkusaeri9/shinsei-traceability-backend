@@ -16,6 +16,7 @@ public class OrderDto
     public ProductDto? Product { get; set; }
     public DateTime Date { get; set; }
     public string OrderType { get; set; } = null!;
+    public string Status { get; set; } = "CREATED";
     public List<OrderItemDto> OrderItems { get; set; } = new();
     public List<MaterialFeedingDto> MaterialFeedings { get; set; } = new();
     public DateTime CreatedAt { get; set; }

@@ -6,6 +6,8 @@ public class MaterialFeedingDto
 
     public int OrderId { get; set; }
 
+    public OrderDto? Order { get; set; }
+
     public string? WorkerName { get; set; }
 
     public DateTime ProcessedDate { get; set; }

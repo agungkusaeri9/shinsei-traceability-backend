@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
@@ -62,6 +63,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 OrderId = order.Id,
                 SmtPartFinishId = result.Id
             });
+
+            order.Status = OrderStatus.SmtCompleted;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
 
             //TODO: call print service
 

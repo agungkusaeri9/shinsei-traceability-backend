@@ -21,10 +21,11 @@ public class PartBatchService : IPartBatchService
     private readonly IProductRepository _productRepository;
     private readonly IPartHistoryService _historyService;
     private readonly IAreaRepository _areaRepository;
+    private readonly IAreaService _areaService;
 
 
 
-    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository, IPartHistoryService historyService, IAreaRepository areaRepository)
+    public PartBatchService(IPartBatchRepository repository, IPartRepository partRepository, IProductPartRepository productPartRepository, IProductRepository productRepository, IPartHistoryService historyService, IAreaRepository areaRepository, IAreaService areaService)
     {
         _repository = repository;
         _partRepository = partRepository;
@@ -32,6 +33,7 @@ public class PartBatchService : IPartBatchService
         _productRepository = productRepository;
         _historyService = historyService;
         _areaRepository = areaRepository;
+        _areaService = areaService;
     }
 
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
@@ -59,42 +61,39 @@ public class PartBatchService : IPartBatchService
     public async Task<List<PartBatchDto>> GetAllWithoutPagination(PartBatchFilter filter)
     {
         var data = await _repository.GetAllAsync(
-            filter: x => string.IsNullOrEmpty(filter.Search) || x.StkNumber.Contains(filter.Search),
-            orderBy: q => q.OrderByDescending(x => x.Id)
+            filter: x => string.IsNullOrEmpty(filter.Search) ||
+                         x.StkNumber.Contains(filter.Search),
+            orderBy: q => q.OrderByDescending(x => x.Id),
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
         );
-        return data.Adapt<List<PartBatchDto>>();
+        return PartBatchMapper.ToPartBatchDtoList(data);
     }
 
     public async Task<PartBatchDto> GetByIdAsync(int id)
     {
-        var entity = await _repository.GetByIdAsync(id);
-        if (entity == null) throw new KeyNotFoundException("PartBatch not found.");
-        return entity.Adapt<PartBatchDto>();
+        var entity = await _repository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories"
+        );
+
+        if (entity == null)
+            throw new KeyNotFoundException("PartBatch not found.");
+
+        return PartBatchMapper.ToPartBatchDto(entity);
     }
 
     public async Task<PartBatchDto> CreateAsync(PartBatchCreateDto dto)
     {
-        var part = await _partRepository.GetByIdAsync(dto.PartId);
-        if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
-
         var entity = dto.Adapt<PartBatch>();
-        var check = await _repository.GetByAsync(x => x.StkNumber == entity.StkNumber);
-        if (check != null) throw new InvalidCastException("PartBatch with this STKNumber already exists.");
-
-        var saved = await _repository.AddAsync(entity);
-        return saved.Adapt<PartBatchDto>();
+        entity.Status = "AVAILABLE";
+        var result = await _repository.AddAsync(entity);
+        return result.Adapt<PartBatchDto>();
     }
 
     public async Task<PartBatchDto?> UpdateAsync(int id, PartBatchUpdateDto dto)
     {
         var existing = await _repository.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("PartBatch not found.");
-
-        var part = await _partRepository.GetByIdAsync(dto.PartId);
-        if (part == null) throw new KeyNotFoundException($"Part with ID {dto.PartId} not found.");
-
-        var duplicate = await _repository.GetByAsync(x => x.StkNumber == dto.StkNumber && x.Id != id);
-        if (duplicate != null) throw new InvalidOperationException("PartBatch with this STKNumber already exists.");
 
         dto.Adapt(existing);
         existing.UpdatedAt = DateTime.UtcNow;
@@ -141,20 +140,33 @@ public class PartBatchService : IPartBatchService
         var partIds = requiredMap.Keys.ToList();
 
         // 3. Ambil batch part yang available
-        var partBatches = await _repository.GetAllAsync(
+        var rawBatches = await _repository.GetAllAsync(
             filter: x =>
                 partIds.Contains(x.PartId) &&
-                x.Status == "AVAILABLE" &&
-                x.ExpiredDate >= DateTime.UtcNow,
+                (x.Status == "AVAILABLE" || x.Status == "Available") &&
+                (x.ExpiredDate == null || x.ExpiredDate >= DateTime.UtcNow),
             orderBy: q => q
                 .OrderBy(x => x.ExpiredDate)
-                .ThenBy(x => x.StkNumber)
+                .ThenBy(x => x.StkNumber),
+            includeProperties: "PartHistories,PartHistories.Area"
         );
 
+        // Filter batch yang history terakhirnya StockIn di Warehouse
+        var partBatches = new List<PartBatch>();
+        foreach (var batch in rawBatches)
+        {
+            var latestHistory = batch.PartHistories.OrderByDescending(x => x.Id).FirstOrDefault();
+            if (latestHistory != null &&
+                latestHistory.Action == PartBatchHistoryAction.StockIn &&
+                await _areaService.IsWarehouseAreaAsync(latestHistory.Area?.Name))
+            {
+                partBatches.Add(batch);
+            }
+        }
 
         if (!partBatches.Any())
             throw new InvalidOperationException(
-                $"Product with ID {productId} does not have any available part batches."
+                $"Product with ID {productId} does not have any available part batches in warehouse."
             );
 
         // 4. Siapkan penampung hasil
@@ -215,14 +227,27 @@ public class PartBatchService : IPartBatchService
         if (part == null)
             throw new KeyNotFoundException($"Part with ID {partId} not found.");
 
-        var partBatches = await _repository.GetAllAsync(
+        var rawBatches = await _repository.GetAllAsync(
             filter: x => x.PartId == partId
                          && (x.Status == "AVAILABLE" || x.Status == "Available")
                          && (x.ExpiredDate == null || x.ExpiredDate >= DateTime.UtcNow),
-            orderBy: q => q.OrderBy(x => x.CreatedAt).ThenBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber)
+            orderBy: q => q.OrderBy(x => x.CreatedAt).ThenBy(x => x.ExpiredDate).ThenBy(x => x.StkNumber),
+            includeProperties: "PartHistories,PartHistories.Area"
         );
 
-        return partBatches.Select(batch => new SelectedPartBatchDto
+        var availableBatches = new List<PartBatch>();
+        foreach (var batch in rawBatches)
+        {
+            var latestHistory = batch.PartHistories.OrderByDescending(x => x.Id).FirstOrDefault();
+            if (latestHistory != null &&
+                latestHistory.Action == PartBatchHistoryAction.StockIn &&
+                await _areaService.IsWarehouseAreaAsync(latestHistory.Area?.Name))
+            {
+                availableBatches.Add(batch);
+            }
+        }
+
+        return availableBatches.Select(batch => new SelectedPartBatchDto
         {
             Id = batch.Id,
             ProductName = "-",

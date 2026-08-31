@@ -13,4 +13,5 @@ public class OrderFilter : BaseFilter
     public string? PONumber { get; set; }
     public string? OrderNumber { get; set; }
     public string? OrderType { get; set; }
+    public string? Status { get; set; }
 }

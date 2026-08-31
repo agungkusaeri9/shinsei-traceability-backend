@@ -71,7 +71,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.PartLocations"
+            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
 
         var dtoList = MaterialFeedingMapper.ToMaterialFeedingDtoList(data.Items);
@@ -110,7 +110,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part"
+            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
         return data.Adapt<List<MaterialFeedingDto>>();
     }
@@ -119,7 +119,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     {
         var entity = await _repository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Order,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Part.PartLocations"
+            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
 
         if (entity == null)
@@ -190,6 +190,14 @@ public class MaterialFeedingService : IMaterialFeedingService
 
                 partBatch.Status = "Used";
                 await _partBatchRepository.UpdateAsync(partBatch);
+            }
+
+            var order = await _orderRepository.GetByIdAsync(dto.OrderId);
+            if (order != null)
+            {
+                order.Status = OrderStatus.MaterialFeeding;
+                order.UpdatedAt = DateTime.UtcNow;
+                await _orderRepository.UpdateAsync(order);
             }
 
             await transaction.CommitAsync();

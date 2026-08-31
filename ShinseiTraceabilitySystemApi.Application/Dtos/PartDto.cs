@@ -66,6 +66,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public int? SupplierId { get; set; }
 
         public int? CustomerId { get; set; }
+
+        public int? AreaId { get; set; }
+
+        public List<int>? AreaIds { get; set; }
     }
 
     public class PartUpdateDto
@@ -89,6 +93,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public int? SupplierId { get; set; }
 
         public int? CustomerId { get; set; }
+
+        public int? AreaId { get; set; }
+
+        public List<int>? AreaIds { get; set; }
     }
 
     public class PartDynamicLocationDto
