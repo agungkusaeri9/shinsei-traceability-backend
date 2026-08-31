@@ -161,12 +161,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 entity.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 entity.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
 
-                var partMap = validPartBatches.ToDictionary(x => x.Id);
+                 var partMap = validPartBatches.ToDictionary(x => x.Id);
 
                 foreach (var item in entity.OrderItems)
                 {
                     if (!partMap.TryGetValue(item.PartBatchId, out var part))
                         throw new InvalidOperationException($"Part not found: {item.PartBatchId}");
+                }
+
+                foreach (var batch in validPartBatches)
+                {
+                    batch.Status = "RESERVED";
+                    batch.UpdatedAt = DateTime.UtcNow;
                 }
 
                 var result = await _orderRepository.AddAsync(entity);
@@ -207,6 +213,24 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             await using var transaction = await _dbContext.Database.BeginTransactionAsync();
             try
             {
+                var previousBatchIds = existingOrder.OrderItems
+                    .Select(x => x.PartBatchId)
+                    .Distinct()
+                    .ToList();
+
+                if (previousBatchIds.Any())
+                {
+                    var previousBatches = await _partBatchRepository.GetByIdsWithLockAsync(previousBatchIds);
+                    foreach (var batch in previousBatches)
+                    {
+                        if (batch.Status == "RESERVED")
+                        {
+                            batch.Status = "AVAILABLE";
+                            batch.UpdatedAt = DateTime.UtcNow;
+                        }
+                    }
+                }
+
                 var existingPartBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
 
                 var validPartBatches = existingPartBatches
@@ -256,6 +280,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     };
 
                     existingOrder.OrderItems.Add(orderItem);
+                }
+
+                foreach (var batch in validPartBatches)
+                {
+                    batch.Status = "RESERVED";
+                    batch.UpdatedAt = DateTime.UtcNow;
                 }
 
                 var updated = await _orderRepository.UpdateAsync(existingOrder);
@@ -604,22 +634,43 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<OrderDto> GetByIdAsync(int id)
         {
-            var entity = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings");
+            var entity = await _orderRepository.GetByAsync(
+                x => x.Id == id,
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"
+            );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
         }
 
         public async Task<OrderDto> GetByOrderNumberAsync(string orderNumber)
         {
-            var entity = await _orderRepository.GetByAsync(x => x.OrderNumber == orderNumber, includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings");
+            var entity = await _orderRepository.GetByAsync(
+                x => x.OrderNumber == orderNumber,
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"
+            );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return entity.Adapt<OrderDto>();
         }
 
         public async Task<bool> DeleteAsync(int id)
         {
-            var existing = await _orderRepository.GetByIdAsync(id);
+            var existing = await _orderRepository.GetByAsync(x => x.Id == id, includeProperties: "OrderItems");
             if (existing == null) throw new KeyNotFoundException("Order not found.");
+
+            var batchIds = existing.OrderItems.Select(x => x.PartBatchId).Distinct().ToList();
+            if (batchIds.Any())
+            {
+                var batches = await _partBatchRepository.GetByIdsWithLockAsync(batchIds);
+                foreach (var batch in batches)
+                {
+                    if (batch.Status == "RESERVED")
+                    {
+                        batch.Status = "AVAILABLE";
+                        batch.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+            }
+
             await _orderRepository.DeleteAsync(existing);
             return true;
         }
