@@ -32,6 +32,23 @@ public class StksController : Controller
     }
 
 
+    [HttpGet("timelines")]
+    [HttpGet("stk-timelines")]
+    public async Task<IActionResult> GetStkTimelinesAsync([FromQuery] StkTrackingTableFilter filter)
+    {
+        var paginated = await _partBatchService.GetStkTimelinesPaginatedAsync(filter);
+        return ResponseFormatter.SuccessWithPagination(paginated, "STK timelines retrieved successfully");
+    }
+
+    [HttpGet("timelines/{stkNumber}")]
+    public async Task<IActionResult> GetStkTimelineByStkNumberAsync(string stkNumber)
+    {
+        var data = await _partBatchService.GetStkTimelineByStkNumberAsync(stkNumber);
+        if (data == null)
+            return ResponseFormatter.Error($"STK timeline for '{stkNumber}' not found.");
+        return ResponseFormatter.Success(data, "STK timeline retrieved successfully");
+    }
+
     [HttpGet("{stkNumber}")]
     public async Task<IActionResult> GetByStkNumberAsync(string stkNumber)
     {

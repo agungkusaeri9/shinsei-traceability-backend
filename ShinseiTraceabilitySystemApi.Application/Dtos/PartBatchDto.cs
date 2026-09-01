@@ -14,10 +14,19 @@ public class PartBatchDto
     public MakerDto? Maker { get; set; }
     // public SupplierDto? Supplier { get; set; }
     public string? LatestHistory { get; set; }
+    public StockInLocationDto? StockInLocation { get; set; }
     public DateTime? ExpiredDate { get; set; }
     public DateTime ReceivedDate { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+public class StockInLocationDto
+{
+    public string? Rack { get; set; }
+    public string? Shelf { get; set; }
+    public string? Bin { get; set; }
+    public string? Position { get; set; }
 }
 
 public class PartBatchCreateDto

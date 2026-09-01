@@ -122,6 +122,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(dto.Rack))
                 throw new ArgumentException("Rack wajib diisi/di-scan.");
 
+            if (string.IsNullOrWhiteSpace(dto.Shelf))
+                throw new ArgumentException("Shelf wajib diisi/di-scan.");
+
+            if (string.IsNullOrWhiteSpace(dto.Bin))
+                throw new ArgumentException("Bin wajib diisi/di-scan.");
+
             var partBatch = await _partBatchRepository.GetByAsync(
                 x => x.StkNumber == dto.StkNumber,
                 includeProperties: "PartAcceptance,Part,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation"
@@ -130,45 +136,23 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (partBatch is null)
                 throw new KeyNotFoundException("STK Number not found.");
 
-            Location? targetLocation = null;
             var rackClean = dto.Rack.Trim();
-            var shelfClean = dto.Shelf?.Trim();
-            var binClean = dto.Bin?.Trim();
+            var shelfClean = dto.Shelf.Trim();
+            var binClean = dto.Bin.Trim();
 
-            // 1. Jika ada Bin, cari Bin yang spesifik di bawah Rack dan Shelf tersebut
-            if (!string.IsNullOrWhiteSpace(binClean))
+            // Cari lokasi spesifik level BIN yang berada di bawah Rack dan Shelf tersebut
+            var candidateBins = await _locationRepository.GetAllAsync(
+                filter: x => x.Name.ToLower() == binClean.ToLower(),
+                includeProperties: "ParentLocation.ParentLocation.ParentLocation"
+            );
+
+            var targetLocation = candidateBins.FirstOrDefault(b =>
             {
-                var candidateBins = await _locationRepository.GetAllAsync(
-                    filter: x => x.Name.ToLower() == binClean.ToLower(),
-                    includeProperties: "ParentLocation.ParentLocation.ParentLocation"
-                );
-
-                targetLocation = candidateBins.FirstOrDefault(b =>
-                {
-                    var (r, s, _, _) = PartAcceptanceMapper.GetLocationInfo(b);
-                    bool rackOk = string.Equals(r?.Trim(), rackClean, StringComparison.OrdinalIgnoreCase);
-                    bool shelfOk = string.IsNullOrWhiteSpace(shelfClean) ||
-                                   string.Equals(s?.Trim(), shelfClean, StringComparison.OrdinalIgnoreCase);
-                    return rackOk && shelfOk;
-                });
-            }
-
-            // 2. Jika tidak ditemukan atau part bertipe PCB (level Rack saja)
-            if (targetLocation == null)
-            {
-                targetLocation = await _locationRepository.GetByAsync(
-                    x => x.Level == "RACK" && x.Name.ToLower() == rackClean.ToLower(),
-                    includeProperties: "ParentLocation.ParentLocation.ParentLocation"
-                );
-
-                if (targetLocation == null)
-                {
-                    targetLocation = await _locationRepository.GetByAsync(
-                        x => x.Name.ToLower() == rackClean.ToLower(),
-                        includeProperties: "ParentLocation.ParentLocation.ParentLocation"
-                    );
-                }
-            }
+                var (r, s, _, _) = PartAcceptanceMapper.GetLocationInfo(b);
+                bool rackOk = string.Equals(r?.Trim(), rackClean, StringComparison.OrdinalIgnoreCase);
+                bool shelfOk = string.Equals(s?.Trim(), shelfClean, StringComparison.OrdinalIgnoreCase);
+                return rackOk && shelfOk;
+            });
 
             if (targetLocation is null)
             {
@@ -189,7 +173,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             if (isPcb)
             {
-                // Jika type PCB: pengecekan terhadap part locations sampai level rack
+                // Validasi PCB hanya sampai level RACK
                 bool rackMatched = partLocations.Any(pl =>
                 {
                     var (configuredRack, _, _, _) = PartAcceptanceMapper.GetLocationInfo(pl.Location);
@@ -212,7 +196,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
             else
             {
-                // Selain PCB: pengecekan sampai level bin
+                // Selain PCB: validasi sampai level BIN
                 bool binMatched = partLocations.Any(pl =>
                 {
                     var (configuredRack, configuredShelf, configuredBin, _) = PartAcceptanceMapper.GetLocationInfo(pl.Location);

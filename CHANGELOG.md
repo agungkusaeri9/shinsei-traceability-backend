@@ -21,11 +21,22 @@ Format penulisan mengacu pada standar [Keep a Changelog](https://keepachangelog.
 * **Pencatatan Riwayat Transaksi Material Feeding (`MaterialFeedingService.cs`)**:
   * Menambahkan pencatatan riwayat `PartHistory` aksi `StockOut` saat material feeding dilakukan.
   * Sanitasi validasi status case-insensitive dan mengatasi serialisasi circular Mapster.
+* **Informasi Lokasi Stock In pada STK (`PartBatchDto.cs`, `PartBatchMapper.cs`, `WhStockInConfiguration.cs`)**:
+  * Menambahkan properti `StockInLocation` (`rack`, `shelf`, `bin`, `position`) pada `PartBatchDto` yang dipetakan dari transaksi `WhStockIn` terakhir.
+  * Memperbaiki konfigurasi relasi Entity Framework Core di `WhStockInConfiguration.cs` dengan menyematkan navigation property `WithMany(pb => pb.WhStockIns)`.
+* **Endpoint STK Timelines Tracking (`StksController.cs`, `PartBatchService.cs`, `IPartBatchService.cs`)**:
+  * Menambahkan endpoint `GET /api/stks/timelines` (server-side pagination, search, filter stage) dan `GET /api/stks/timelines/{stkNumber}` untuk pelacakan alur tahapan STK.
+* **Penyempurnaan Validasi WH Stock In (`WhStockInService.cs`, `WhStockInDto.cs`)**:
+  * Mewajibkan input `Shelf` dan `Bin` saat Stock In dan me-resolve target lokasi sampai level `BIN`.
+  * Memvalidasi part bertipe PCB berdasarkan kecocokan Rak dan part lainnya berdasarkan kombinasi Rak, Shelf, dan Bin.
+* **Penyempurnaan Seeder & Endpoint Reset STK (`ConfigurationsController.cs`)**:
+  * Memberikan jeda selisih waktu 2 menit antara timestamp `Part Acceptance` dan `Stock In` pada seeder `seed-warehouse-stk`.
+  * Memperluas cakupan penghapusan data pada `POST /api/Configurations/reset-stk` hingga tabel `orders`, `order_items`, `order_and_smt_lots`, dan `material_feedings`.
 * **Fitur Hapus Order Item dan Pengembalian STK (`OrderService.cs`)**:
   * Menambahkan method `DeleteOrderItemAsync` untuk menghapus item dari order (berlaku saat order berstatus `CREATED` dan memiliki lebih dari 1 item).
   * Otomatis mengembalikan status `PartBatch` menjadi `AVAILABLE` dan mencatat riwayat transaksi `PartHistory` bertipe `StockIn` agar STK dapat digunakan kembali.
 * **Endpoint Seeder Part Acceptance & Stock In (`ConfigurationsController.cs`)**:
-  * Menambahkan seeder data `POST /api/Configurations/seed-part-acceptance` untuk membuat data `PartAcceptance`, `WhStockIn`, dan dua riwayat `PartHistory` (`Acceptance` dan `StockIn`) untuk Warehouse 1 dan Warehouse 2.
+  * Menambahkan seeder data `POST /api/Configurations/seed-warehouse-stk` untuk membuat data `PartAcceptance`, `WhStockIn`, dan dua riwayat `PartHistory` (`Acceptance` dan `StockIn`) untuk Warehouse 1 dan Warehouse 2.
 
 ---
 

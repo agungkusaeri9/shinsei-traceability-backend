@@ -88,7 +88,7 @@ public static class PartMapper
         return dto;
     }
 
-    private static PartLocationDto MapLocationCore(Location location)
+    public static PartLocationDto MapLocationCore(Location location)
     {
         var dto = new PartLocationDto
         {

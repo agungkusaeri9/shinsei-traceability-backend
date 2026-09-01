@@ -45,9 +45,11 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         [Required]
         public string Rack { get; set; } = null!;
 
-        public string? Shelf { get; set; }
+        [Required]
+        public string Shelf { get; set; } = null!;
 
-        public string? Bin { get; set; }
+        [Required]
+        public string Bin { get; set; } = null!;
 
         public IFormFile? EvidencePhoto { get; set; }
     }
