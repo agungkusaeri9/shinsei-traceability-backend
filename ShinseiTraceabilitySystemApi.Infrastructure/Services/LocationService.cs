@@ -183,7 +183,7 @@ public class LocationService : ILocationService
             var rackName = rack?.Name ?? "UNKNOWN";
             var shelfName = bin.ParentLocation?.Name ?? "UNKNOWN";
             var binName = bin.Name;
-            var qrText = $"{rackName}-{shelfName}-{binName}";
+            var qrText = $"{rackName}/{shelfName}/{binName}";
 
             bool isPcb = string.Equals(rack?.Type?.Trim(), "PCB", StringComparison.OrdinalIgnoreCase);
 
@@ -206,7 +206,7 @@ public class LocationService : ILocationService
                 }
                 else
                 {
-                    cardItems.Add((false, rackName, shelfName, binName, $"{rackName} - {shelfName}", binName, qrText));
+                    cardItems.Add((false, rackName, shelfName, binName, $"{rackName} / {shelfName}", binName, qrText));
                 }
             }
         }

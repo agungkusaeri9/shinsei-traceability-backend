@@ -19,6 +19,8 @@ public class OrderDto
     public string Status { get; set; } = "CREATED";
     public List<OrderItemDto> OrderItems { get; set; } = new();
     public List<MaterialFeedingDto> MaterialFeedings { get; set; } = new();
+    public int? UpdatedBy { get; set; }
+    public UserDto? UpdatedByUser { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -114,4 +116,10 @@ public class OrderDtoForSmt
     public ProductDto? Product { get; set; }
     public DateTime Date { get; set; }
     public string OrderType { get; set; } = null!;
+}
+
+public class DeleteOrderItemDto
+{
+    [Required(ErrorMessage = "Reason is required when deleting an order item.")]
+    public string Reason { get; set; } = null!;
 }

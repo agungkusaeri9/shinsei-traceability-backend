@@ -10,6 +10,8 @@ public class OrderItemDto
     public PartBatchDto? PartBatch { get; set; }
     public LineDto? Line { get; set; }
     public MachineDto? Machine { get; set; }
+    public bool IsActive { get; set; } = true;
+    public string? Reason { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

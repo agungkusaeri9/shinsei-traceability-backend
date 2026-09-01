@@ -82,6 +82,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success("Deleted order successfully");
         }
 
+        [HttpDelete("{id}/items/{orderItemId}")]
+        public async Task<IActionResult> DeleteOrderItem(int id, int orderItemId, [FromBody] DeleteOrderItemDto dto)
+        {
+            await _orderService.DeleteOrderItemAsync(id, orderItemId, dto.Reason);
+            return ResponseFormatter.Success("Order item removed / adjusted successfully");
+        }
+
         [HttpGet("lot/{lot_number}")]
         public async Task<IActionResult> GetByLot(string lot_number)
         {

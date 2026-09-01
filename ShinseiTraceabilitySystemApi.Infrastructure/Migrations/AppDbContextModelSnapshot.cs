@@ -456,6 +456,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
@@ -463,6 +466,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("PCBModelId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("UpdatedBy");
 
                     b.ToTable("orders");
                 });
@@ -507,6 +512,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int?>("LineId")
                         .HasColumnType("int");
 
@@ -518,6 +526,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
@@ -1421,11 +1433,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.User", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy");
+
                     b.Navigation("Customer");
 
                     b.Navigation("PCBModel");
 
                     b.Navigation("Product");
+
+                    b.Navigation("UpdatedByUser");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderAndSmtLot", b =>

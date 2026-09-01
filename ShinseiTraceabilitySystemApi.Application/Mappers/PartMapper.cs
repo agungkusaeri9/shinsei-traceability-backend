@@ -25,15 +25,16 @@ public static class PartMapper
         };
     }
 
-    public static PartNewDto ToPartNewDto(Part part)
+    public static PartNewDto? ToPartNewDto(Part? part)
     {
+        if (part == null) return null;
         var mappedLocations = MapPartLocations(part.PartLocations);
         return new PartNewDto
         {
             Id = part.Id,
             InventoryCode = part.Code,
             PartNumber = part.Name,
-            PartName = part!.Desc!,
+            PartName = part.Desc ?? string.Empty,
             Type = part.Type,
             Qty = part.Qty,
             Locations = mappedLocations,

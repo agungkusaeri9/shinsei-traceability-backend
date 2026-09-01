@@ -13,8 +13,12 @@ public class CurrentUserService : ICurrentUserService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public int UserId =>
-        int.Parse(_httpContextAccessor.HttpContext?
-            .User?
-            .FindFirstValue(ClaimTypes.NameIdentifier)!);
+    public int UserId
+    {
+        get
+        {
+            var val = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(val, out var id) && id > 0 ? id : 1;
+        }
+    }
 }
