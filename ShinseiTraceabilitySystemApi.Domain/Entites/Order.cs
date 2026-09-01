@@ -52,6 +52,10 @@ public class Order : BaseEntity<int>
     [MaxLength(50)]
     public string Status { get; set; } = "CREATED";
 
+    public int? UpdatedBy { get; set; }
+    [ForeignKey("UpdatedBy")]
+    public User? UpdatedByUser { get; set; }
+
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     public ICollection<MaterialFeeding> MaterialFeedings { get; set; } = new List<MaterialFeeding>();
     public ICollection<OrderAndSmtLot> OrderAndSmtLots { get; set; } = new List<OrderAndSmtLot>();

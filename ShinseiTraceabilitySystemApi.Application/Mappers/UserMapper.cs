@@ -1,8 +1,21 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 public static class UserMapper
 {
+    public static UserDto ToUserDto(this User user)
+    {
+        return new UserDto
+        {
+            Id = user.Id,
+            Name = user.Name,
+            Code = user.Code,
+            Username = user.Username,
+            Role = user.Role ?? new Role(),
+            CreatedAt = user.CreatedAt
+        };
+    }
+
     public static UserPinSimpleDto ToUserPinSimpleDto(this User user)
     {
         return new UserPinSimpleDto

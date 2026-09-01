@@ -27,7 +27,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IAreaService _areaService;
         private readonly ILogger<OrderService> _logger;
         private readonly AppDbContext _dbContext;
-
+        private readonly ICurrentUserService _currentUserService;
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -41,7 +41,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPartBatchRepository partBatchRepository,
             IAreaService areaService,
             ILogger<OrderService> logger,
-            AppDbContext dbContext)   
+            AppDbContext dbContext,
+            ICurrentUserService currentUserService)   
         {
             _orderRepository = orderRepository;
             _lineRepository = lineRepository;
@@ -55,6 +56,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _areaService = areaService;
             _logger = logger;
             _dbContext = dbContext;
+            _currentUserService = currentUserService;
         }
 
         private async Task<bool> IsBatchInWarehouseAsync(PartBatch batch)
@@ -87,9 +89,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel"
             );
-            var dtoList = data.Items.Adapt<List<OrderDto>>();
+            var dtoList = OrderMapper.ToOrderDtoList(data.Items);
             return new PaginatedList<OrderDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
         }
 
@@ -108,9 +110,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.Line,OrderItems.Machine,PCBModel"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel"
             );
-            return data.Adapt<List<OrderDto>>();
+            return OrderMapper.ToOrderDtoList(data);
         }
 
         private async Task ValidateOrder(OrderCreateDto dto)
@@ -206,7 +208,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var result = await _orderRepository.AddAsync(entity);
                 await transaction.CommitAsync();
                 
-                return result.Adapt<OrderDto>();
+                return await GetByIdAsync(result.Id);
             }
             catch
             {
@@ -327,7 +329,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var updated = await _orderRepository.UpdateAsync(existingOrder);
                 await transaction.CommitAsync();
 
-                return updated.Adapt<OrderDto>();
+                return await GetByIdAsync(updated.Id);
             }
             catch
             {
@@ -496,7 +498,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 await _dbContext.SaveChangesAsync();
                 await transaction.CommitAsync();
 
-                return order.Adapt<OrderDto>();
+                return await GetByIdAsync(order.Id);
             }
             catch (Exception ex)
             {
@@ -675,7 +677,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var updated = await _orderRepository.UpdateAsync(existingOrder);
                 await transaction.CommitAsync();
 
-                return updated.Adapt<OrderDto>();
+                return await GetByIdAsync(updated.Id);
             }
             catch (Exception ex)
             {
@@ -692,7 +694,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
-            return entity.Adapt<OrderDto>();
+            return OrderMapper.ToOrderDto(entity);
         }
 
         public async Task<OrderDto> GetByOrderNumberAsync(string orderNumber)
@@ -702,7 +704,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,PCBModel,MaterialFeedings"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
-            return entity.Adapt<OrderDto>();
+            return OrderMapper.ToOrderDto(entity);
         }
 
         public async Task<bool> DeleteAsync(int id)
@@ -762,6 +764,93 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         })
                 )]
             };
+        }
+
+        public async Task<bool> DeleteOrderItemAsync(int orderId, int orderItemId, string reason)
+        {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try
+            {
+                var order = await _orderRepository.GetByAsync(
+                    x => x.Id == orderId,
+                    includeProperties: "OrderItems,MaterialFeedings"
+                );
+
+                if (order == null)
+                    throw new KeyNotFoundException("Order not found.");
+
+                if (!string.Equals(order.Status, "CREATED", StringComparison.OrdinalIgnoreCase) || order.MaterialFeedings.Any())
+                    throw new InvalidOperationException("Hanya order dengan status CREATED yang dapat dihapus/disesuaikan item-nya.");
+
+                if (order.OrderItems.Count <= 1)
+                    throw new InvalidOperationException("Tidak dapat menghapus item terakhir (minimal harus ada 1 item dalam order).");
+
+                var orderItem = order.OrderItems.FirstOrDefault(x => x.Id == orderItemId);
+                if (orderItem == null)
+                    throw new KeyNotFoundException("Order item not found in this order.");
+
+                var batch = await _partBatchRepository.GetByAsync(x => x.Id == orderItem.PartBatchId);
+                if (batch != null)
+                {
+                    // 1. Update Batch status back to AVAILABLE in Stock In
+                    batch.Status = "AVAILABLE";
+                    batch.UpdatedAt = DateTime.UtcNow;
+                    await _partBatchRepository.UpdateAsync(batch);
+
+                    // 2. Find target warehouse / stock-in area for PartHistory
+                    var lastStockInHistory = await _dbContext.PartHistories
+                        .Where(h => h.PartBatchId == batch.Id && h.Action == PartBatchHistoryAction.StockIn)
+                        .OrderByDescending(h => h.Id)
+                        .FirstOrDefaultAsync();
+
+                    int targetAreaId = lastStockInHistory?.AreaId ?? 0;
+                    if (targetAreaId <= 0)
+                    {
+                        var whArea = await _dbContext.Areas.FirstOrDefaultAsync(a => a.Name.Contains("Warehouse") || a.Name.Contains("WH"));
+                        targetAreaId = whArea?.Id ?? 1;
+                    }
+
+                    // 3. Create PartHistory record with Action = StockIn
+                    var newHistory = new PartHistory
+                    {
+                        PartBatchId = batch.Id,
+                        AreaId = targetAreaId,
+                        Action = PartBatchHistoryAction.StockIn,
+                        Remarks = string.IsNullOrWhiteSpace(reason) 
+                            ? $"Returned to Stock In from deleted item in Order #{order.OrderNumber}"
+                            : $"Returned to Stock In from Order #{order.OrderNumber} (Reason: {reason})",
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    await _dbContext.PartHistories.AddAsync(newHistory);
+                }
+
+                // 4. Hapus order item secara langsung dari order_items
+                _dbContext.OrderItems.Remove(orderItem);
+
+                order.UpdatedAt = DateTime.UtcNow;
+                try
+                {
+                    if (_currentUserService != null && _currentUserService.UserId > 0)
+                    {
+                        order.UpdatedBy = _currentUserService.UserId;
+                    }
+                }
+                catch { }
+
+                await _dbContext.SaveChangesAsync();
+
+                _logger.LogInformation("Deleted OrderItem {OrderItemId} from Order {OrderId} and returned STK to Stock In. Reason: {Reason}", orderItemId, orderId, reason);
+
+                await transaction.CommitAsync();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                _logger.LogError(ex, "Failed to delete OrderItem {OrderItemId} from Order {OrderId}", orderItemId, orderId);
+                throw;
+            }
         }
     }
 }

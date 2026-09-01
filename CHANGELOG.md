@@ -6,6 +6,40 @@ Format penulisan mengacu pada standar [Keep a Changelog](https://keepachangelog.
 
 ---
 
+## [0.2.0-alpha] - 2026-09-01
+
+### 🚀 Fitur Baru (Added)
+
+* **Dashboard Pelacakan STK 6 Tahapan & Endpoint Paginated Table (`DashboardController.cs`, `DashboardService.cs`)**:
+  * Mengintegrasikan dan merampingkan alur pelacakan STK menjadi 6 tahapan utama: **Part Acceptance, Stock In, Material Feeding, SMT, Assembly, Finish Good**.
+  * Menambahkan endpoint `GET /api/Dashboard/stk-tracking-table` dengan server-side pagination, search, dan filtering status (`StkTrackingTableFilter`).
+  * Mengonsolidasikan layanan dashboard ke dalam `IDashboardService` dan `DashboardService`.
+* **Validasi Lokasi & Area Kesiapan Stock In (`AreaService.cs`, `PartHistoryService.cs`)**:
+  * Menambahkan `IsWarehouseOrReceivingAreaAsync` pada `IAreaService` dan `AreaService`.
+  * Menerapkan validasi `ValidateReadyForStockInAsync` pada `IPartHistoryService` untuk memastikan STK berada di area Receiving atau Warehouse sebelum di-Stock In.
+  * Memperbarui `WhStockInService` dan `PartHistoryService.CreateStockInWarehouse` agar target Area di-*resolve* langsung dari master lokasi rak yang di-scan.
+* **Pencatatan Riwayat Transaksi Material Feeding (`MaterialFeedingService.cs`)**:
+  * Menambahkan pencatatan riwayat `PartHistory` aksi `StockOut` saat material feeding dilakukan.
+  * Sanitasi validasi status case-insensitive dan mengatasi serialisasi circular Mapster.
+* **Fitur Hapus Order Item dan Pengembalian STK (`OrderService.cs`)**:
+  * Menambahkan method `DeleteOrderItemAsync` untuk menghapus item dari order (berlaku saat order berstatus `CREATED` dan memiliki lebih dari 1 item).
+  * Otomatis mengembalikan status `PartBatch` menjadi `AVAILABLE` dan mencatat riwayat transaksi `PartHistory` bertipe `StockIn` agar STK dapat digunakan kembali.
+* **Endpoint Seeder Part Acceptance & Stock In (`ConfigurationsController.cs`)**:
+  * Menambahkan seeder data `POST /api/Configurations/seed-part-acceptance` untuk membuat data `PartAcceptance`, `WhStockIn`, dan dua riwayat `PartHistory` (`Acceptance` dan `StockIn`) untuk Warehouse 1 dan Warehouse 2.
+
+---
+
+### 🔄 Perubahan (Changed)
+
+* **Format Pemisah QR Code dan Label Lokasi Rak (`LocationService.cs`)**:
+  * Mengubah pemisah teks QR Code dan label hierarki lokasi rak pada export PDF dari tanda hubung (`-`) menjadi garis miring (`/`) (contoh: `RACK/SHELF/BIN`).
+* **Penyempurnaan Kalkulasi `LatestHistory` (`PartBatchMapper.cs`)**:
+  * Mengubah urutan riwayat part pada DTO mapper dari `OrderByDescending(CreatedAt)` menjadi `OrderByDescending(Id)` agar riwayat transaksi terakhir selalu akurat saat memiliki timestamp yang sama.
+* **Null Safety pada `CurrentUserService.cs`**:
+  * Menambahkan fallback nilai `1` pada `CurrentUserService.UserId` jika tidak terdapat claim token JWT (misal saat seeder atau integrasi background service).
+
+---
+
 ## [0.1.0-alpha] - 2026-08-31
 
 ### 🚀 Fitur Baru (Added)

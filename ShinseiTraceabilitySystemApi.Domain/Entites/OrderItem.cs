@@ -24,4 +24,9 @@ public class OrderItem : BaseEntity<int>
     
     [ForeignKey("MachineId")]
     public Machine? Machine { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    [MaxLength(255)]
+    public string? Reason { get; set; }
 }

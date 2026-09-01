@@ -225,6 +225,7 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             var resultDto = PartAcceptanceMapper.ToPartAcceptanceDto(savedEntityPartAcceptance);
             resultDto.StkNumber = newStkNumber;
+            resultDto.AreaId = dto.AreaId;
 
             await _partHistoryService.CreateAcceptanceWarehouse(resultDto);
 

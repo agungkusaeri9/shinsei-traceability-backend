@@ -1,4 +1,4 @@
-﻿using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Application.Mappers;
@@ -18,13 +18,11 @@ public static class PartBatchMapper
             ExpiredDate = entity.ExpiredDate,
             ReceivedDate = entity.ReceivedDate,
             CreatedAt = entity.CreatedAt,
-            UpdatedAt = entity.UpdatedAt,
+            LatestHistory = entity.PartHistories != null && entity.PartHistories.Any()
+                ? entity.PartHistories.OrderByDescending(x => x.Id).FirstOrDefault()?.Action.ToString()
+                : null,
 
-            LatestHistory = entity.PartHistories
-                .OrderByDescending(x => x.CreatedAt)
-                .FirstOrDefault()?.Action.ToString(),
-
-            Part = PartMapper.ToPartNewDto(entity.Part),
+            Part = entity.Part != null ? PartMapper.ToPartNewDto(entity.Part)! : null!,
 
             Maker = entity.Maker == null
                 ? null

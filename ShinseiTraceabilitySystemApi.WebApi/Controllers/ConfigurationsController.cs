@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using ShinseiTraceabilitySystemApi.Infrastructure.Diagnostics;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -19,13 +20,20 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         private readonly AppDbContext _context;
         private readonly IPasswordHasherService _passwordHasher;
         private readonly IPartService _partService;
+        private readonly IPartAcceptanceService _partAcceptanceService;
         private readonly ILogger<ConfigurationsController> _logger;
 
-        public ConfigurationsController(AppDbContext context, IPasswordHasherService passwordHasher, IPartService partService, ILogger<ConfigurationsController> logger)
+        public ConfigurationsController(
+            AppDbContext context,
+            IPasswordHasherService passwordHasher,
+            IPartService partService,
+            IPartAcceptanceService partAcceptanceService,
+            ILogger<ConfigurationsController> logger)
         {
             _context = context;
             _passwordHasher = passwordHasher;
             _partService = partService;
+            _partAcceptanceService = partAcceptanceService;
             _logger = logger;
         }
 
@@ -241,6 +249,130 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 {
                     status = false,
                     message = $"Gagal me-reset data STK: {ex.Message}"
+                });
+            }
+        }
+
+        [HttpPost("seed-part-acceptance")]
+        [HttpPost("seed-warehouse-stk")]
+        public async Task<IActionResult> SeedPartAcceptance()
+        {
+            try
+            {
+                var wh1Parts = new[] { "PDDM000807", "PDDM000806", "PDDM000810", "PDDM000842", "PDDM000809" };
+                var wh2Parts = new[] { "PDDM000584", "PDDM002012", "PDDM002013", "PDDM002014", "PDDM002016" };
+
+                var wh1Loc = await _context.Locations.FirstOrDefaultAsync(l => l.AreaId == 1) ?? await _context.Locations.FirstOrDefaultAsync();
+                var wh2Loc = await _context.Locations.FirstOrDefaultAsync(l => l.AreaId == 2) ?? wh1Loc;
+
+                var results = new List<object>();
+
+                // 1. Warehouse 1 (AreaId: 1)
+                foreach (var code in wh1Parts)
+                {
+                    var acceptance = await _partAcceptanceService.CreateAsync(new Application.Dtos.PartAcceptanceCreateDto
+                    {
+                        InventoryCode = code.Trim(),
+                        AreaId = 1,
+                        Quantity = 1000
+                    });
+
+                    // Tambahkan proses Stock In
+                    var batch = await _context.PartBatches.FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+                    if (batch != null)
+                    {
+                        await _context.WhStockIns.AddAsync(new WhStockIn
+                        {
+                            PartBatchId = batch.Id,
+                            LocationId = wh1Loc?.Id,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        });
+
+                        await _context.PartHistories.AddAsync(new PartHistory
+                        {
+                            PartBatchId = batch.Id,
+                            AreaId = 1,
+                            Action = PartBatchHistoryAction.StockIn,
+                            Remarks = "Stocked In to Warehouse 1",
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        });
+
+                        await _context.SaveChangesAsync();
+                    }
+
+                    results.Add(new
+                    {
+                        id = acceptance.Id,
+                        partCode = code.Trim(),
+                        stkNumber = acceptance.StkNumber,
+                        quantity = acceptance.Qty,
+                        areaId = 1,
+                        status = "Stocked In (WH 1)"
+                    });
+                }
+
+                // 2. Warehouse 2 (AreaId: 2)
+                foreach (var code in wh2Parts)
+                {
+                    var acceptance = await _partAcceptanceService.CreateAsync(new Application.Dtos.PartAcceptanceCreateDto
+                    {
+                        InventoryCode = code.Trim(),
+                        AreaId = 2,
+                        Quantity = 1000
+                    });
+
+                    // Tambahkan proses Stock In
+                    var batch = await _context.PartBatches.FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+                    if (batch != null)
+                    {
+                        await _context.WhStockIns.AddAsync(new WhStockIn
+                        {
+                            PartBatchId = batch.Id,
+                            LocationId = wh2Loc?.Id,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        });
+
+                        await _context.PartHistories.AddAsync(new PartHistory
+                        {
+                            PartBatchId = batch.Id,
+                            AreaId = 2,
+                            Action = PartBatchHistoryAction.StockIn,
+                            Remarks = "Stocked In to Warehouse 2",
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        });
+
+                        await _context.SaveChangesAsync();
+                    }
+
+                    results.Add(new
+                    {
+                        id = acceptance.Id,
+                        partCode = code.Trim(),
+                        stkNumber = acceptance.StkNumber,
+                        quantity = acceptance.Qty,
+                        areaId = 2,
+                        status = "Stocked In (WH 2)"
+                    });
+                }
+
+                return Ok(new
+                {
+                    status = true,
+                    message = $"Seeding Part Acceptance & Stock In berhasil! Total {results.Count} STK dibuat.",
+                    totalCreated = results.Count,
+                    data = results
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    status = false,
+                    message = ex.Message
                 });
             }
         }
