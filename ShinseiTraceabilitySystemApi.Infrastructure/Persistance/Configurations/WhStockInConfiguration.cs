@@ -9,7 +9,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
         public void Configure(EntityTypeBuilder<WhStockIn> builder)
         {
             builder.HasOne(si => si.PartBatch)
-                .WithMany()
+                .WithMany(pb => pb.WhStockIns)
                 .HasForeignKey(si => si.PartBatchId)
                 .OnDelete(DeleteBehavior.Cascade);
 

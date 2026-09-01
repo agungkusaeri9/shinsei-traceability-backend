@@ -7,6 +7,24 @@ public static class PartBatchMapper
 {
     public static PartBatchDto ToPartBatchDto(PartBatch entity)
     {
+        var lastStockInLocation = entity.WhStockIns?
+            .OrderByDescending(x => x.Id)
+            .FirstOrDefault(x => x.Location != null)?
+            .Location;
+
+        StockInLocationDto? stockInLocation = null;
+        if (lastStockInLocation != null)
+        {
+            var mapped = PartMapper.MapLocationCore(lastStockInLocation);
+            stockInLocation = new StockInLocationDto
+            {
+                Rack = mapped.Rack,
+                Shelf = mapped.Shelf,
+                Bin = mapped.Bin,
+                Position = mapped.Position
+            };
+        }
+
         return new PartBatchDto
         {
             Id = entity.Id,
@@ -21,6 +39,7 @@ public static class PartBatchMapper
             LatestHistory = entity.PartHistories != null && entity.PartHistories.Any()
                 ? entity.PartHistories.OrderByDescending(x => x.Id).FirstOrDefault()?.Action.ToString()
                 : null,
+            StockInLocation = stockInLocation,
 
             Part = entity.Part != null ? PartMapper.ToPartNewDto(entity.Part)! : null!,
 
@@ -72,5 +91,53 @@ public static class PartBatchMapper
     public static List<SelectedPartBatchDto> ToSelectedDtoList(IEnumerable<PartBatch> entities)
     {
         return entities.Select(ToSelectedDto).ToList();
+    }
+
+    public static StkTrackingItemDto ToStkTrackingItemDto(PartBatch pb)
+    {
+        var histories = pb.PartHistories.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).ToList();
+
+        var acceptanceHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.Acceptance);
+        var stockInHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.StockIn);
+        var stockOutHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.StockOut);
+
+        var latestHistory = histories.LastOrDefault();
+
+        string currentStage = "Part Acceptance";
+        if (latestHistory != null)
+        {
+            if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.StockOut)
+                currentStage = "Material Feeding";
+            else if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.StockIn)
+                currentStage = "Stock In";
+            else if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.Acceptance)
+                currentStage = "Part Acceptance";
+        }
+
+        var timelines = new StkTimelineDatesDto
+        {
+            PartAcceptance = acceptanceHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? (pb.PartAcceptance?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.ReceivedDate.ToString("dd/MM/yyyy HH:mm")),
+            StockIn = stockInHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+            MaterialFeeding = stockOutHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+            Smt = null,
+            Assembly = null,
+            FinishGood = null
+        };
+
+        var lastUpdated = latestHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+
+        return new StkTrackingItemDto
+        {
+            Id = pb.Id,
+            StkNumber = pb.StkNumber,
+            PartCode = pb.Part?.Code ?? "-",
+            PartName = pb.Part?.Name ?? "-",
+            SupplierName = pb.Supplier?.Name ?? pb.Part?.Supplier?.Name,
+            CustomerName = pb.Part?.Customer?.Name,
+            Quantity = pb.Quantity,
+            CurrentStage = currentStage,
+            Timelines = timelines,
+            LastUpdated = lastUpdated
+        };
     }
 }

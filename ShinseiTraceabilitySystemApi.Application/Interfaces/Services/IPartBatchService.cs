@@ -17,4 +17,6 @@ public interface IPartBatchService
     Task<List<SelectedPartBatchDto>> GetAvailableByPartIdAsync(int partId);
     Task<bool> IsWhAcceptanceByStkNumberAsync(string stkNumber);
     Task<PartBatchDto> GetByStkNumberAsync(string stkNumber);
+    Task<PaginatedList<StkTrackingItemDto>> GetStkTimelinesPaginatedAsync(StkTrackingTableFilter filter);
+    Task<StkTrackingItemDto?> GetStkTimelineByStkNumberAsync(string stkNumber);
 }

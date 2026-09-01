@@ -213,7 +213,10 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 // Disable foreign key checks to allow clean reset
                 await _context.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0;");
 
-                // Truncate / delete transactional STK tables
+                // Truncate / delete transactional STK, Feeding, and Orders tables
+                try { await _context.Database.ExecuteSqlRawAsync("DELETE FROM order_and_smt_lots;"); } catch { }
+                try { await _context.Database.ExecuteSqlRawAsync("DELETE FROM order_items;"); } catch { }
+                try { await _context.Database.ExecuteSqlRawAsync("DELETE FROM orders;"); } catch { }
                 await _context.Database.ExecuteSqlRawAsync("DELETE FROM material_feeding_items;");
                 await _context.Database.ExecuteSqlRawAsync("DELETE FROM material_feedings;");
                 await _context.Database.ExecuteSqlRawAsync("DELETE FROM wh_stock_ins;");
@@ -238,7 +241,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 return Ok(new
                 {
                     status = true,
-                    message = "Data STK (Part Acceptance, WH Stock In, Material Feeding, Part History, dan Part Batch) berhasil di-reset."
+                    message = "Data STK (Orders, Material Feeding, WH Stock In, Part Acceptance, Part History, dan Part Batch) berhasil di-reset."
                 });
             }
             catch (Exception ex)
@@ -252,8 +255,6 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 });
             }
         }
-
-        [HttpPost("seed-part-acceptance")]
         [HttpPost("seed-warehouse-stk")]
         public async Task<IActionResult> SeedPartAcceptance()
         {
@@ -270,6 +271,9 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 // 1. Warehouse 1 (AreaId: 1)
                 foreach (var code in wh1Parts)
                 {
+                    var acceptanceTime = DateTime.UtcNow.AddMinutes(-2);
+                    var stockInTime = DateTime.UtcNow;
+
                     var acceptance = await _partAcceptanceService.CreateAsync(new Application.Dtos.PartAcceptanceCreateDto
                     {
                         InventoryCode = code.Trim(),
@@ -278,15 +282,36 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                     });
 
                     // Tambahkan proses Stock In
-                    var batch = await _context.PartBatches.FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+                    var batch = await _context.PartBatches
+                        .Include(b => b.PartHistories)
+                        .Include(b => b.PartAcceptance)
+                        .FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+
                     if (batch != null)
                     {
+                        // Sesuaikan waktu Acceptance agar 2 menit sebelum Stock In
+                        if (batch.PartAcceptance != null)
+                        {
+                            batch.PartAcceptance.CreatedAt = acceptanceTime;
+                            batch.PartAcceptance.UpdatedAt = acceptanceTime;
+                            batch.PartAcceptance.ReceivedDate = acceptanceTime;
+                        }
+                        batch.CreatedAt = acceptanceTime;
+                        batch.ReceivedDate = acceptanceTime;
+
+                        var accHistory = batch.PartHistories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.Acceptance);
+                        if (accHistory != null)
+                        {
+                            accHistory.CreatedAt = acceptanceTime;
+                            accHistory.UpdatedAt = acceptanceTime;
+                        }
+
                         await _context.WhStockIns.AddAsync(new WhStockIn
                         {
                             PartBatchId = batch.Id,
                             LocationId = wh1Loc?.Id,
-                            CreatedAt = DateTime.UtcNow,
-                            UpdatedAt = DateTime.UtcNow
+                            CreatedAt = stockInTime,
+                            UpdatedAt = stockInTime
                         });
 
                         await _context.PartHistories.AddAsync(new PartHistory
@@ -295,8 +320,8 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                             AreaId = 1,
                             Action = PartBatchHistoryAction.StockIn,
                             Remarks = "Stocked In to Warehouse 1",
-                            CreatedAt = DateTime.UtcNow,
-                            UpdatedAt = DateTime.UtcNow
+                            CreatedAt = stockInTime,
+                            UpdatedAt = stockInTime
                         });
 
                         await _context.SaveChangesAsync();
@@ -316,6 +341,9 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 // 2. Warehouse 2 (AreaId: 2)
                 foreach (var code in wh2Parts)
                 {
+                    var acceptanceTime = DateTime.UtcNow.AddMinutes(-2);
+                    var stockInTime = DateTime.UtcNow;
+
                     var acceptance = await _partAcceptanceService.CreateAsync(new Application.Dtos.PartAcceptanceCreateDto
                     {
                         InventoryCode = code.Trim(),
@@ -324,15 +352,36 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                     });
 
                     // Tambahkan proses Stock In
-                    var batch = await _context.PartBatches.FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+                    var batch = await _context.PartBatches
+                        .Include(b => b.PartHistories)
+                        .Include(b => b.PartAcceptance)
+                        .FirstOrDefaultAsync(b => b.StkNumber == acceptance.StkNumber);
+
                     if (batch != null)
                     {
+                        // Sesuaikan waktu Acceptance agar 2 menit sebelum Stock In
+                        if (batch.PartAcceptance != null)
+                        {
+                            batch.PartAcceptance.CreatedAt = acceptanceTime;
+                            batch.PartAcceptance.UpdatedAt = acceptanceTime;
+                            batch.PartAcceptance.ReceivedDate = acceptanceTime;
+                        }
+                        batch.CreatedAt = acceptanceTime;
+                        batch.ReceivedDate = acceptanceTime;
+
+                        var accHistory = batch.PartHistories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.Acceptance);
+                        if (accHistory != null)
+                        {
+                            accHistory.CreatedAt = acceptanceTime;
+                            accHistory.UpdatedAt = acceptanceTime;
+                        }
+
                         await _context.WhStockIns.AddAsync(new WhStockIn
                         {
                             PartBatchId = batch.Id,
                             LocationId = wh2Loc?.Id,
-                            CreatedAt = DateTime.UtcNow,
-                            UpdatedAt = DateTime.UtcNow
+                            CreatedAt = stockInTime,
+                            UpdatedAt = stockInTime
                         });
 
                         await _context.PartHistories.AddAsync(new PartHistory
@@ -341,8 +390,8 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                             AreaId = 2,
                             Action = PartBatchHistoryAction.StockIn,
                             Remarks = "Stocked In to Warehouse 2",
-                            CreatedAt = DateTime.UtcNow,
-                            UpdatedAt = DateTime.UtcNow
+                            CreatedAt = stockInTime,
+                            UpdatedAt = stockInTime
                         });
 
                         await _context.SaveChangesAsync();
