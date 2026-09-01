@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
@@ -17,6 +18,24 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories
         {
             await _dbSet.AddRangeAsync(parts);
             await _context.SaveChangesAsync();
+        }
+
+        public async Task<List<LatestPartHistorySummary>> GetLatestPartHistorySummariesAsync()
+        {
+            var latestHistoryIdsQuery = _context.PartHistories
+                .GroupBy(ph => ph.PartBatchId)
+                .Select(g => g.Max(ph => ph.Id));
+
+            return await _context.PartHistories
+                .Where(ph => latestHistoryIdsQuery.Contains(ph.Id))
+                .Select(ph => new LatestPartHistorySummary
+                {
+                    PartBatchId = ph.PartBatchId,
+                    AreaId = ph.AreaId,
+                    AreaName = ph.Area != null ? ph.Area.Name : null,
+                    Action = ph.Action
+                })
+                .ToListAsync();
         }
     }
 }

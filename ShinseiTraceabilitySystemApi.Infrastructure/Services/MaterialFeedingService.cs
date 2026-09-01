@@ -167,7 +167,7 @@ public class MaterialFeedingService : IMaterialFeedingService
 
             foreach (var partBatch in lockedBatches)
             {
-                if (partBatch.Status == "USED")
+                if (string.Equals(partBatch.Status, "Used", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
 
                 if (partBatch.ExpiredDate < dto.ProcessedDate)
@@ -185,11 +185,18 @@ public class MaterialFeedingService : IMaterialFeedingService
 
             foreach (var partBatch in lockedBatches)
             {
-                if (partBatch.Status == "Used")
-                    throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
-
                 partBatch.Status = "Used";
                 await _partBatchRepository.UpdateAsync(partBatch);
+
+                // Buat riwayat pergerakan PartHistory dengan Action StockOut
+                var lastHistory = await _partHistoryService.GetLatestByStkNumberAsync(partBatch.StkNumber);
+                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                {
+                    StkNumber = partBatch.StkNumber,
+                    Action = PartBatchHistoryAction.StockOut,
+                    AreaId = lastHistory?.AreaId ?? 1,
+                    Remark = $"Material Feeding for Order ID {dto.OrderId}"
+                });
             }
 
             var order = await _orderRepository.GetByIdAsync(dto.OrderId);
@@ -201,7 +208,7 @@ public class MaterialFeedingService : IMaterialFeedingService
             }
 
             await transaction.CommitAsync();
-            return saved.Adapt<MaterialFeedingDto>();
+            return await GetByIdAsync(saved.Id);
         }
         catch
         {
@@ -262,7 +269,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                     throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is expired.");
 
                 var isNewItem = !existingItemPartBatchIds.Contains(partBatch.Id);
-                if (isNewItem && partBatch.Status == "Used")
+                if (isNewItem && string.Equals(partBatch.Status, "Used", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"PartBatch with ID {partBatch.Id} is already Used.");
             }
 
@@ -293,7 +300,7 @@ public class MaterialFeedingService : IMaterialFeedingService
             }
 
             await transaction.CommitAsync();
-            return updated.Adapt<MaterialFeedingDto>();
+            return await GetByIdAsync(updated.Id);
         }
         catch
         {

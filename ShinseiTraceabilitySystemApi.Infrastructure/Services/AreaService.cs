@@ -81,8 +81,14 @@ public class AreaService : IAreaService
     {
         if (string.IsNullOrWhiteSpace(areaName)) return false;
 
-        var name = areaName.Trim().ToLower();
-        return name == "warehouse" || name == "warehouse 1" || name == "warehouse 2";
+        var lower = areaName.Trim().ToLowerInvariant();
+        return lower == "warehouse" ||
+               lower == "warehouse 1" ||
+               lower == "warehouse 2" ||
+               lower == "warehouse1" ||
+               lower == "warehouse2" ||
+               lower.Contains("warehouse") ||
+               lower.StartsWith("wh");
     }
 
     public async Task<bool> IsWarehouseAreaAsync(int areaId)
@@ -91,5 +97,36 @@ public class AreaService : IAreaService
         if (area == null) return false;
 
         return await IsWarehouseAreaAsync(area.Name);
+    }
+
+    public async Task<bool> IsReceivingAreaAsync(string? areaName)
+    {
+        if (string.IsNullOrWhiteSpace(areaName)) return false;
+
+        var lower = areaName.Trim().ToLowerInvariant();
+        return lower == "receiving" ||
+               lower.Contains("receiving") ||
+               lower.Contains("penerimaan");
+    }
+
+    public async Task<bool> IsReceivingAreaAsync(int areaId)
+    {
+        var area = await _areaRepository.GetByIdAsync(areaId);
+        if (area == null) return false;
+
+        return await IsReceivingAreaAsync(area.Name);
+    }
+
+    public async Task<bool> IsWarehouseOrReceivingAreaAsync(string? areaName)
+    {
+        return await IsWarehouseAreaAsync(areaName) || await IsReceivingAreaAsync(areaName);
+    }
+
+    public async Task<bool> IsWarehouseOrReceivingAreaAsync(int areaId)
+    {
+        var area = await _areaRepository.GetByIdAsync(areaId);
+        if (area == null) return false;
+
+        return await IsWarehouseOrReceivingAreaAsync(area.Name);
     }
 }

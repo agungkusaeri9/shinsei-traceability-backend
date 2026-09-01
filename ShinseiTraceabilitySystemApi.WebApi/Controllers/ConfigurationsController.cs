@@ -195,5 +195,54 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
                 data = result
             });
         }
+
+        [HttpPost("reset-stk")]
+        public async Task<IActionResult> ResetStkData()
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Disable foreign key checks to allow clean reset
+                await _context.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0;");
+
+                // Truncate / delete transactional STK tables
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM material_feeding_items;");
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM material_feedings;");
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM wh_stock_ins;");
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM part_acceptances;");
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM part_histories;");
+                await _context.Database.ExecuteSqlRawAsync("DELETE FROM part_batches;");
+
+                try
+                {
+                    await _context.Database.ExecuteSqlRawAsync("DELETE FROM stk_number_sequences;");
+                }
+                catch
+                {
+                    // Table sequence ignored if not exists
+                }
+
+                // Re-enable foreign key checks
+                await _context.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 1;");
+
+                await transaction.CommitAsync();
+
+                return Ok(new
+                {
+                    status = true,
+                    message = "Data STK (Part Acceptance, WH Stock In, Material Feeding, Part History, dan Part Batch) berhasil di-reset."
+                });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                _logger.LogError(ex, "Failed to reset STK data: {Message}", ex.Message);
+                return StatusCode(500, new
+                {
+                    status = false,
+                    message = $"Gagal me-reset data STK: {ex.Message}"
+                });
+            }
+        }
     }
 }

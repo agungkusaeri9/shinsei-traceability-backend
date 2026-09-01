@@ -96,7 +96,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 };
 
                 await _whStockInRepository.AddAsync(entity);
-                await _partHistoryService.CreateStockInWarehouse(partBatch);
+                await _partHistoryService.CreateStockInWarehouse(partBatch, targetLocation);
 
                 return new WhStockInDto
                 {
@@ -249,16 +249,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 }
             }
 
-            var lastHistory = await _partHistoryService.GetLatestByStkNumberAsync(dto.StkNumber);
-            var isWarehouseArea = lastHistory != null && await _areaService.IsWarehouseAreaAsync(lastHistory.AreaName);
-
-            if (lastHistory == null || 
-                !isWarehouseArea || 
-                (!lastHistory.Action.Equals(nameof(PartBatchHistoryAction.Acceptance), StringComparison.OrdinalIgnoreCase) && 
-                 !lastHistory.Action.Equals(((int)PartBatchHistoryAction.Acceptance).ToString())))
-            {
-                throw new InvalidOperationException("STK must be in Warehouse area with Acceptance action.");
-            }
+            await _partHistoryService.ValidateReadyForStockInAsync(dto.StkNumber);
 
             if (dto.EvidencePhoto is not null)
             {

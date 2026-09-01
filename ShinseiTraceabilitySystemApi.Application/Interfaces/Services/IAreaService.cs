@@ -15,4 +15,8 @@ public interface IAreaService
     Task DeleteAsync(int id);
     Task<bool> IsWarehouseAreaAsync(string? areaName);
     Task<bool> IsWarehouseAreaAsync(int areaId);
+    Task<bool> IsReceivingAreaAsync(string? areaName);
+    Task<bool> IsReceivingAreaAsync(int areaId);
+    Task<bool> IsWarehouseOrReceivingAreaAsync(string? areaName);
+    Task<bool> IsWarehouseOrReceivingAreaAsync(int areaId);
 }
