@@ -149,19 +149,48 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
-        public async Task CreateStockInWarehouse(PartBatch partBatch)
+        public async Task CreateStockInWarehouse(PartBatch partBatch, Location? targetLocation = null)
         {
             try
             {
-                int targetAreaId;
-                if (partBatch.PartAcceptance?.AreaId > 0)
+                int targetAreaId = 0;
+
+                // 1. Ambil AreaId langsung dari lokasi fisik rak (atau parent RACK-nya)
+                if (targetLocation != null)
+                {
+                    var cur = targetLocation;
+                    int depth = 0;
+                    var visited = new HashSet<int>();
+                    while (cur != null && depth < 5)
+                    {
+                        if (cur.AreaId.HasValue && cur.AreaId.Value > 0)
+                        {
+                            targetAreaId = cur.AreaId.Value;
+                            break;
+                        }
+                        if (cur.Id > 0 && !visited.Add(cur.Id)) break;
+                        cur = cur.ParentLocation;
+                        depth++;
+                    }
+                }
+
+                // 2. Jika rak belum memiliki AreaId, fallback ke area PartAcceptance (jika Warehouse 1 / 2)
+                if (targetAreaId <= 0 && partBatch.PartAcceptance?.AreaId > 0 && 
+                    await _areaService.IsWarehouseAreaAsync(partBatch.PartAcceptance.AreaId.Value))
                 {
                     targetAreaId = partBatch.PartAcceptance.AreaId.Value;
                 }
-                else
+
+                // 3. Fallback terakhir ke master Warehouse 1 / Warehouse
+                if (targetAreaId <= 0)
                 {
-                    var wh = await _areaRepository.GetByAsync(x => x.Name == "warehouse" || x.Name == "WAREHOUSE");
-                    targetAreaId = wh?.Id ?? 1;
+                    var allAreas = await _areaRepository.GetAllAsync();
+                    var whArea = allAreas.FirstOrDefault(a => 
+                        string.Equals(a.Name.Trim(), "Warehouse 1", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a.Name.Trim(), "Warehouse", StringComparison.OrdinalIgnoreCase) ||
+                        a.Name.Trim().ToLower().Contains("warehouse"));
+
+                    targetAreaId = whArea?.Id ?? (partBatch.PartAcceptance?.AreaId > 0 ? partBatch.PartAcceptance.AreaId.Value : 1);
                 }
 
                 PartBatchHistoryAction action = PartBatchHistoryAction.StockIn;
@@ -199,6 +228,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var isStockIn = history.Action == PartBatchHistoryAction.StockIn;
 
             return isWarehouse && isStockIn;
+        }
+
+        public async Task ValidateReadyForStockInAsync(string stkNumber)
+        {
+            var history = await _partHistoryRepository.GetLatestAsync(stkNumber);
+            if (history == null)
+                throw new KeyNotFoundException($"Part history untuk STK '{stkNumber}' tidak ditemukan.");
+
+            var isAllowedArea = await _areaService.IsWarehouseOrReceivingAreaAsync(history.Area?.Name);
+
+            if (!isAllowedArea || history.Action != PartBatchHistoryAction.Acceptance)
+            {
+                throw new InvalidOperationException("STK must be in Warehouse or Receiving area with Acceptance action.");
+            }
         }
     }
 }

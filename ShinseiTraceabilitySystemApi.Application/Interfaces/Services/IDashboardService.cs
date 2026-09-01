@@ -5,8 +5,11 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 
 namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 
-public interface IWarehouseDashboardService
+public interface IDashboardService
 {
+    Task<StkTrackingSummaryDto> GetTrackingSummaryAsync();
+    Task<List<StkTrackingItemDto>> GetStkTrackingTableAsync();
+    Task<PaginatedList<StkTrackingItemDto>> GetStkTrackingTablePaginatedAsync(StkTrackingTableFilter filter);
     Task<WarehouseDashboardDto> GetWarehouseDashboardDataAsync();
     Task<PaginatedList<PartWithoutRackDto>> GetPartsWithoutRackPaginatedAsync(BaseFilter filter);
     Task<PaginatedList<RecentAcceptanceLogDto>> GetRecentAcceptancesPaginatedAsync(BaseFilter filter);
