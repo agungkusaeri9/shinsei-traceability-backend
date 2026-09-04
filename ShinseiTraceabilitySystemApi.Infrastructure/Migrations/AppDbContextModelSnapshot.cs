@@ -1056,14 +1056,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateTime?>("FinishedAt")
-                        .HasColumnType("datetime(6)");
-
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
                     b.Property<int>("PartBatchId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("PrintEnd")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("PrintStart")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("ProductSelect")
                         .IsRequired()
@@ -1763,7 +1766,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
-                        .WithMany()
+                        .WithMany("WhStockIns")
                         .HasForeignKey("PartBatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1815,6 +1818,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("PartAcceptance");
 
                     b.Navigation("PartHistories");
+
+                    b.Navigation("WhStockIns");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Product", b =>

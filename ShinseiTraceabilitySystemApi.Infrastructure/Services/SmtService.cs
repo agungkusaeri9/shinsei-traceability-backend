@@ -1,4 +1,6 @@
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -46,8 +48,58 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 ProductSelect = result.ProductSelect,
                 CreatedAt = result.CreatedAt,
                 UpdatedAt = result.UpdatedAt,
-                FinishedAt = result.FinishedAt
+                PrintStart = result.PrintStart,
+                PrintEnd = result.PrintEnd
             };
+        }
+
+        public async Task<SmtResponseDto> FinishAsync(SmtFinishDto dto)
+        {
+            var smt = await _smtRepository.GetByAsync(s => s.Order!.LotNumber == dto.LotNumber, "Order");
+            if (smt == null)
+                throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
+
+            if (smt.PrintStart == null)
+                smt.PrintStart = DateTime.Now;
+            else
+                smt.PrintEnd = DateTime.Now;
+
+            var result = await _smtRepository.UpdateAsync(smt);
+
+            return new SmtResponseDto
+            {
+                OrderId = result.OrderId,
+                LotNumber = smt.Order!.LotNumber,
+                ProductSelect = result.ProductSelect,
+                CreatedAt = result.CreatedAt,
+                UpdatedAt = result.UpdatedAt,
+                PrintStart = result.PrintStart,
+                PrintEnd = result.PrintEnd
+            };
+        }
+
+        public async Task<PaginatedList<SmtResponseDto>> GetByAsync(SmtFilter filter)
+        {
+            var data = await _smtRepository.GetPagedAsync(
+                filter.Page,
+                filter.Limit,
+                filter: s => string.IsNullOrEmpty(filter.Search) || s.Order!.LotNumber.Contains(filter.Search),
+                orderBy: q => q.OrderByDescending(s => s.Id),
+                includeProperties: "Order"
+            );
+
+            var dtoList = data.Items.Select(s => new SmtResponseDto
+            {
+                OrderId = s.OrderId,
+                LotNumber = s.Order!.LotNumber,
+                ProductSelect = s.ProductSelect,
+                CreatedAt = s.CreatedAt,
+                UpdatedAt = s.UpdatedAt,
+                PrintStart = s.PrintStart,
+                PrintEnd = s.PrintEnd
+            }).ToList();
+
+            return new PaginatedList<SmtResponseDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
         }
     }
 }

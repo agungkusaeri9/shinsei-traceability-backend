@@ -24,6 +24,11 @@ public class SmtRegisterDto
     public string? ProductSelect {get; set;}
 }
 
+public class SmtFinishDto
+{
+    public string LotNumber {get; set;} = null!;
+}
+
 public class SmtResponseDto
 {
     public int OrderId {get; set;}
@@ -31,5 +36,6 @@ public class SmtResponseDto
     public string? ProductSelect {get; set;}
     public DateTime CreatedAt {get; set;}
     public DateTime UpdatedAt {get; set;}
-    public DateTime? FinishedAt {get; set;}
+    public DateTime? PrintStart {get; set;}
+    public DateTime? PrintEnd {get; set;}
 }
