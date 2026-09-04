@@ -56,6 +56,32 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             await PrintAsync(dto.IP, 9100, tpcl, cancellationToken);
         }
 
+        public async Task PrintSmtFinishAsync(PrintSmtFinish dto, CancellationToken cancellationToken = default)
+        {
+            int qrX = 20;      // 2.0mm from left
+            int qrY = 5;      // 2.0mm from top
+            int cellWidth = 4; // dots per QR cell — bigger = larger QR
+
+            int estimatedQrWidthIn01mm = 120; // adjust after first print based on actual result
+            int gap = 10; // 2mm gap
+            int textX = qrX + estimatedQrWidthIn01mm + gap;
+            int textYLot = qrY + 17;
+            int textYModel = qrY + 42;
+            int textYCustomer = qrY + 67;
+
+            string tpcl =
+                "{D0181,0400,0151|}\r\n" +
+                "{C|}\r\n" +
+                $"{{XB00;{qrX:D4},{qrY:D4},T,L,{cellWidth:D2},A,0,M2={dto.LotNumber}|}}\r\n" +
+                $"{{PC000;{textX:D4},{textYLot:D4},05,05,H,00,B={dto.LotNumber}|}}\r\n" + // LOT NUMBER
+                $"{{PC000;{textX:D4},{textYModel:D4},05,05,H,00,B={dto.Model}|}}\r\n" + // MODEL
+                $"{{PC000;{textX:D4},{textYCustomer:D4},05,05,H,00,B={dto.Customer}|}}\r\n" + // CUSTOMER
+                "{XS;I,0001,0000C5200|}\r\n" +
+                "<xpml></page></xpml><xpml><end/></xpml>";
+
+            await PrintAsync(dto.IP, 9100, tpcl, cancellationToken);
+        }
+
         public async Task PrintRawAsync(string ip, int port, byte[] data, CancellationToken cancellationToken = default)
         {
             using TcpClient client = new();

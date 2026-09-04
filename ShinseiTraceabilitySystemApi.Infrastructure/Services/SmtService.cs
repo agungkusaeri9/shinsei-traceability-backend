@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -16,17 +17,23 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IOrderRepository _orderRepository;
         private readonly IPartBatchRepository _partBatchRepository;
         private readonly IPartHistoryService _partHistoryService;
+        private readonly IPrinterService _printerService;
+        private readonly ILogger<SmtService> _logger;
 
         public SmtService(
             ISmtRepository smtRepository,
             IOrderRepository orderRepository,
             IPartBatchRepository partBatchRepository,
-            IPartHistoryService partHistoryService)
+            IPartHistoryService partHistoryService,
+            IPrinterService printerService,
+            ILogger<SmtService> logger)
         {
             _smtRepository = smtRepository;
             _orderRepository = orderRepository;
             _partBatchRepository = partBatchRepository;
             _partHistoryService = partHistoryService;
+            _printerService = printerService;
+            _logger = logger;
         }
 
         public async Task<SmtResponseDto> CreateAsync(SmtRegisterDto dto)
@@ -86,6 +93,26 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 AreaId = SmtAreaId,
                 Action = PartBatchHistoryAction.Finish
             });
+
+            // print SMT finish label — best-effort: the finish state above is already saved,
+            // so a printer being offline must not fail an otherwise-successful finish.
+            if (!string.IsNullOrWhiteSpace(dto.IP))
+            {
+                try
+                {
+                    await _printerService.PrintSmtFinishAsync(new PrintSmtFinish
+                    {
+                        IP = dto.IP!,
+                        LotNumber = dto.LotNumber,
+                        Model = dto.Model ?? "-",
+                        Customer = dto.Customer ?? "-"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "SMT finish label print failed for lot {Lot}", dto.LotNumber);
+                }
+            }
 
             return new SmtResponseDto
             {
