@@ -12,6 +12,8 @@ public class PrinterConfig : BaseEntity<int>
     public string IP { get; set; } = null!;
 
     [Required]
-    [MaxLength(50)]
-    public string Area { get; set; } = null!;
+    public int AreaId {get; set;}
+
+    [ForeignKey("AreaId")]
+    public Area Area {get; set;} = null!;
 }

@@ -35,6 +35,7 @@ public class PartAcceptanceService : IPartAcceptanceService
     private readonly IPartService _partService;
     private readonly IPrinterService _printerService;
     private readonly IPartHistoryService _partHistoryService;
+    private readonly IPrinterConfigRepository _printerConfigRepository;
 
     public PartAcceptanceService(
         AppDbContext context,
@@ -50,7 +51,8 @@ public class PartAcceptanceService : IPartAcceptanceService
         ICurrentUserService currentUserService,
         IPartService partService,
         IPrinterService printerService,
-        IPartHistoryService partHistoryService)     
+        IPartHistoryService partHistoryService,
+        IPrinterConfigRepository printerConfigRepository)
     {
         _context = context;
         _partBatchRepository = partBatchRepository;
@@ -66,6 +68,7 @@ public class PartAcceptanceService : IPartAcceptanceService
         _partService = partService;
         _printerService = printerService;
         _partHistoryService = partHistoryService;
+        _printerConfigRepository = printerConfigRepository;
     }
 
     public async Task<PaginatedList<PartAcceptanceDto>> GetAllAsync(PartAcceptanceFilter filter)
@@ -220,15 +223,20 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             await transaction.CommitAsync();
 
-            // print barcode new — best-effort: the batch/acceptance above is already committed,
-            // so a printer being offline must not fail an otherwise-successful acceptance.
-            if (!string.IsNullOrWhiteSpace(dto.IP))
+            // print barcode new — the batch/acceptance above is already committed, so only the
+            // actual network print stays best-effort; a missing PrinterConfig for the area fails
+            // the request (unguarded lookup below).
+            if (dto.AreaId.HasValue)
             {
+                var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == dto.AreaId.Value);
+                if (printerConfig == null)
+                    throw new KeyNotFoundException($"No printer configured for area {dto.AreaId.Value}.");
+
                 try
                 {
                     await _printerService.PrintPartAcceptanceAsync(new PrintPartAcceptance
                     {
-                        IP = dto.IP!,
+                        IP = printerConfig.IP,
                         STK = newStkNumber,
                         PartNo = part.Code,
                         Qty = dto.Quantity.ToString(),

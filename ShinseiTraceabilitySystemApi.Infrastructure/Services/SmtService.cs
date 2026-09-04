@@ -18,6 +18,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPartBatchRepository _partBatchRepository;
         private readonly IPartHistoryService _partHistoryService;
         private readonly IPrinterService _printerService;
+        private readonly IPrinterConfigRepository _printerConfigRepository;
         private readonly ILogger<SmtService> _logger;
 
         public SmtService(
@@ -26,6 +27,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPartBatchRepository partBatchRepository,
             IPartHistoryService partHistoryService,
             IPrinterService printerService,
+            IPrinterConfigRepository printerConfigRepository,
             ILogger<SmtService> logger)
         {
             _smtRepository = smtRepository;
@@ -33,6 +35,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _partBatchRepository = partBatchRepository;
             _partHistoryService = partHistoryService;
             _printerService = printerService;
+            _printerConfigRepository = printerConfigRepository;
             _logger = logger;
         }
 
@@ -94,24 +97,26 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Action = PartBatchHistoryAction.Finish
             });
 
-            // print SMT finish label — best-effort: the finish state above is already saved,
-            // so a printer being offline must not fail an otherwise-successful finish.
-            if (!string.IsNullOrWhiteSpace(dto.IP))
+            // print SMT finish label — the finish state above is already saved, so only the
+            // actual network print stays best-effort; a missing PrinterConfig for the SMT area
+            // fails the request (unguarded lookup below).
+            var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == SmtAreaId);
+            if (printerConfig == null)
+                throw new KeyNotFoundException($"No printer configured for area {SmtAreaId}.");
+
+            try
             {
-                try
+                await _printerService.PrintSmtFinishAsync(new PrintSmtFinish
                 {
-                    await _printerService.PrintSmtFinishAsync(new PrintSmtFinish
-                    {
-                        IP = dto.IP!,
-                        LotNumber = dto.LotNumber,
-                        Model = dto.Model ?? "-",
-                        Customer = dto.Customer ?? "-"
-                    });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "SMT finish label print failed for lot {Lot}", dto.LotNumber);
-                }
+                    IP = printerConfig.IP,
+                    LotNumber = dto.LotNumber,
+                    Model = dto.Model ?? "-",
+                    Customer = dto.Customer ?? "-"
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SMT finish label print failed for lot {Lot}", dto.LotNumber);
             }
 
             return new SmtResponseDto

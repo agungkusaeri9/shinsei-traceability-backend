@@ -55,8 +55,7 @@ public class PartAcceptanceCreateDto
 
     public DateTime? ExpiredDate { get; set; }
 
-    // Label print (optional — printing is skipped when IP is not provided)
-    public string? IP { get; set; }
+    // Label print (best-effort; printing is skipped when AreaId is not provided)
     public string? Pddm { get; set; }
     public string? Rak { get; set; }
 }
