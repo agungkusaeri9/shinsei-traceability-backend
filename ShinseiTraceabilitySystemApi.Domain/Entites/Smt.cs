@@ -16,7 +16,9 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public required string ProductSelect {get; set;}
 
-        public DateTime? FinishedAt {get; set;} 
+        public DateTime? PrintStart {get; set;}
+        
+        public DateTime? PrintEnd {get; set;}
 
         [ForeignKey("OrderId")]
         public Order? Order {get; set;}
