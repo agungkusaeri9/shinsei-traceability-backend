@@ -4,23 +4,29 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 {
     public class SmtService : ISmtService
     {
+        private const int SmtAreaId = 3; // SMT area
+
         private readonly ISmtRepository _smtRepository;
         private readonly IOrderRepository _orderRepository;
         private readonly IPartBatchRepository _partBatchRepository;
+        private readonly IPartHistoryService _partHistoryService;
 
         public SmtService(
             ISmtRepository smtRepository,
             IOrderRepository orderRepository,
-            IPartBatchRepository partBatchRepository)
+            IPartBatchRepository partBatchRepository,
+            IPartHistoryService partHistoryService)
         {
             _smtRepository = smtRepository;
             _orderRepository = orderRepository;
             _partBatchRepository = partBatchRepository;
+            _partHistoryService = partHistoryService;
         }
 
         public async Task<SmtResponseDto> CreateAsync(SmtRegisterDto dto)
@@ -29,7 +35,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (order == null)
                 throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
 
-            if (!await _partBatchRepository.ExistsAsync(pb => pb.Id == dto.PartBatchId))
+            var partBatch = await _partBatchRepository.GetByAsync(pb => pb.Id == dto.PartBatchId);
+            if (partBatch == null)
                 throw new KeyNotFoundException($"PartBatch with ID {dto.PartBatchId} not found.");
 
             var entity = new Smt
@@ -40,6 +47,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             };
 
             var result = await _smtRepository.AddAsync(entity);
+
+            await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+            {
+                StkNumber = partBatch.StkNumber,
+                AreaId = SmtAreaId,
+                Action = PartBatchHistoryAction.Register
+            });
 
             return new SmtResponseDto
             {
@@ -55,7 +69,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<SmtResponseDto> FinishAsync(SmtFinishDto dto)
         {
-            var smt = await _smtRepository.GetByAsync(s => s.Order!.LotNumber == dto.LotNumber, "Order");
+            var smt = await _smtRepository.GetByAsync(s => s.Order!.LotNumber == dto.LotNumber, "Order,PartBatch");
             if (smt == null)
                 throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
 
@@ -65,6 +79,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 smt.PrintEnd = DateTime.Now;
 
             var result = await _smtRepository.UpdateAsync(smt);
+
+            await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+            {
+                StkNumber = smt.PartBatch!.StkNumber,
+                AreaId = SmtAreaId,
+                Action = PartBatchHistoryAction.Finish
+            });
 
             return new SmtResponseDto
             {

@@ -5,6 +5,8 @@ namespace ShinseiTraceabilitySystemApi.Domain.Enums
     {
         Acceptance = 1,
         StockIn = 2,
-        StockOut = 3
+        StockOut = 3,
+        Register = 4,
+        Finish = 5,
     }
 }
