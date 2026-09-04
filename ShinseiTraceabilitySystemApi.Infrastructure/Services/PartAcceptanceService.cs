@@ -220,8 +220,27 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             await transaction.CommitAsync();
 
-            // print barcode new
-            await _printerService.PrintPartAcceptanceWh(newStkNumber);
+            // print barcode new — best-effort: the batch/acceptance above is already committed,
+            // so a printer being offline must not fail an otherwise-successful acceptance.
+            if (!string.IsNullOrWhiteSpace(dto.IP))
+            {
+                try
+                {
+                    await _printerService.PrintPartAcceptanceAsync(new PrintPartAcceptance
+                    {
+                        IP = dto.IP!,
+                        STK = newStkNumber,
+                        PartNo = part.Code,
+                        Qty = dto.Quantity.ToString(),
+                        Pddm = dto.Pddm ?? "-",
+                        Rak = dto.Rak ?? "-"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Acceptance label print failed for STK {Stk}", newStkNumber);
+                }
+            }
 
             var resultDto = PartAcceptanceMapper.ToPartAcceptanceDto(savedEntityPartAcceptance);
             resultDto.StkNumber = newStkNumber;

@@ -27,6 +27,11 @@ public class SmtRegisterDto
 public class SmtFinishDto
 {
     public string LotNumber {get; set;} = null!;
+
+    // Label print (optional — printing is skipped when IP is not provided)
+    public string? IP {get; set;}
+    public string? Model {get; set;}
+    public string? Customer {get; set;}
 }
 
 public class SmtResponseDto
