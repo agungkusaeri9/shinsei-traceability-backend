@@ -54,6 +54,11 @@ public class PartAcceptanceCreateDto
     public int? AreaId { get; set; }
 
     public DateTime? ExpiredDate { get; set; }
+
+    // Label print (optional — printing is skipped when IP is not provided)
+    public string? IP { get; set; }
+    public string? Pddm { get; set; }
+    public string? Rak { get; set; }
 }
 
 public class PartAcceptanceUpdateDto
