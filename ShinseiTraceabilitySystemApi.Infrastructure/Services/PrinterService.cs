@@ -40,11 +40,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             int textYQTY = qrY + 67;
             int textYRAK = qrY + 92;
             int textYSTK = qrY + 117;
+            
+            string qrContent = $"{dto.STK};{dto.Pddm};{dto.Qty}";
 
             string tpcl =
                 "{D0181,0400,0151|}\r\n" +
                 "{C|}\r\n" +
-                $"{{XB00;{qrX:D4},{qrY:D4},T,L,{cellWidth:D2},A,0,M2={dto.STK}|}}\r\n" +
+                $"{{XB00;{qrX:D4},{qrY:D4},T,L,{cellWidth:D2},A,0,M2={qrContent}|}}\r\n" +
                 $"{{PC000;{textX:D4},{textYPDDM:D4},05,05,H,00,B={dto.Pddm}|}}\r\n" + // PDDM
                 $"{{PC000;{textX:D4},{textYPART:D4},05,05,H,00,B={dto.PartNo}|}}\r\n" + // PART NO
                 $"{{PC000;{textX:D4},{textYQTY:D4},05,05,H,00,B={dto.Qty}|}}\r\n" + // QTY

@@ -1,3 +1,4 @@
+using System.Xml;
 using DocumentFormat.OpenXml.Vml.Office;
 using Mapster;
 using Microsoft.Extensions.Logging;
@@ -223,9 +224,6 @@ public class PartAcceptanceService : IPartAcceptanceService
 
             await transaction.CommitAsync();
 
-            // print barcode new — the batch/acceptance above is already committed, so only the
-            // actual network print stays best-effort; a missing PrinterConfig for the area fails
-            // the request (unguarded lookup below).
             if (dto.AreaId.HasValue)
             {
                 var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == dto.AreaId.Value);
@@ -238,7 +236,7 @@ public class PartAcceptanceService : IPartAcceptanceService
                     {
                         IP = printerConfig.IP,
                         STK = newStkNumber,
-                        PartNo = part.Code,
+                        PartNo = dto.PartNo ?? "-",
                         Qty = dto.Quantity.ToString(),
                         Pddm = dto.Pddm ?? "-",
                         Rak = dto.Rak ?? "-"
