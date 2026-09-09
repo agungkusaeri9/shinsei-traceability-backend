@@ -65,6 +65,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Action = PartBatchHistoryAction.Register
             });
 
+            order.Status = OrderStatus.SmtCompleted;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
+
             return new SmtResponseDto
             {
                 OrderId = result.OrderId,
