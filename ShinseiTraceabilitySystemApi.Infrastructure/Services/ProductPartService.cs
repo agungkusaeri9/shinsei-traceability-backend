@@ -13,12 +13,21 @@ public class ProductPartService : IProductPartService
     private readonly IProductPartRepository _productPartRepo;
     private readonly IProductRepository _productRepo;
     private readonly IPartRepository _partRepo;
+    private readonly ILineRepository _lineRepo;
+    private readonly IMachineRepository _machineRepo;
 
-    public ProductPartService(IProductPartRepository productPartRepo, IProductRepository productRepo, IPartRepository partRepo)
+    public ProductPartService(
+        IProductPartRepository productPartRepo,
+        IProductRepository productRepo,
+        IPartRepository partRepo,
+        ILineRepository lineRepo,
+        IMachineRepository machineRepo)
     {
         _productPartRepo = productPartRepo;
         _productRepo = productRepo;
         _partRepo = partRepo;
+        _lineRepo = lineRepo;
+        _machineRepo = machineRepo;
     }
 
     public async Task<PaginatedList<ProductPartDto>> GetAllAsync(ProductPartFilter filter)
@@ -30,7 +39,7 @@ public class ProductPartService : IProductPartService
                          (x.Product != null && x.Product.Name.Contains(filter.Search)) ||
                          (x.Part != null && x.Part.Name.Contains(filter.Search)),
             orderBy: q => q.OrderBy(x => x.Id),
-            includeProperties: "Product,Part"
+            includeProperties: "Product,Part,Line,Machine"
         );
         var dtoList = data.Items.Adapt<List<ProductPartDto>>();
         return new PaginatedList<ProductPartDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -47,16 +56,22 @@ public class ProductPartService : IProductPartService
         var part = await _partRepo.GetByAsync(x => x.Id == dto.PartId);
         if (part == null) throw new KeyNotFoundException("Part not found.");
 
+        if (dto.LineId.HasValue && await _lineRepo.GetByAsync(x => x.Id == dto.LineId.Value) == null)
+            throw new KeyNotFoundException("Line not found.");
+
+        if (dto.MachineId.HasValue && await _machineRepo.GetByAsync(x => x.Id == dto.MachineId.Value) == null)
+            throw new KeyNotFoundException("Machine not found.");
+
         var entity = dto.Adapt<ProductPart>();
         var savedEntity = await _productPartRepo.AddAsync(entity);
-        
-        var savedEntityWithIncludes = await _productPartRepo.GetByAsync(x => x.Id == savedEntity.Id, includeProperties: "Product,Part");
+
+        var savedEntityWithIncludes = await _productPartRepo.GetByAsync(x => x.Id == savedEntity.Id, includeProperties: "Product,Part,Line,Machine");
         return savedEntityWithIncludes.Adapt<ProductPartDto>();
     }
 
     public async Task<ProductPartDto?> GetByIdAsync(int id)
     {
-        var entity = await _productPartRepo.GetByAsync(x => x.Id == id, includeProperties: "Product,Part");
+        var entity = await _productPartRepo.GetByAsync(x => x.Id == id, includeProperties: "Product,Part,Line,Machine");
         if (entity == null) throw new KeyNotFoundException("ProductPart not found.");
         return entity.Adapt<ProductPartDto>();
     }
@@ -72,13 +87,19 @@ public class ProductPartService : IProductPartService
         var part = await _partRepo.GetByAsync(x => x.Id == dto.PartId);
         if (part == null) throw new KeyNotFoundException("Part not found.");
 
+        if (dto.LineId.HasValue && await _lineRepo.GetByAsync(x => x.Id == dto.LineId.Value) == null)
+            throw new KeyNotFoundException("Line not found.");
+
+        if (dto.MachineId.HasValue && await _machineRepo.GetByAsync(x => x.Id == dto.MachineId.Value) == null)
+            throw new KeyNotFoundException("Machine not found.");
+
         var duplicate = await _productPartRepo.GetByAsync(x => x.ProductId == dto.ProductId && x.PartId == dto.PartId && x.Id != id);
         if (duplicate != null) throw new InvalidOperationException("ProductPart already exists.");
 
         dto.Adapt(existing);
         var updatedEntity = await _productPartRepo.UpdateAsync(existing);
-        
-        var updatedEntityWithIncludes = await _productPartRepo.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "Product,Part");
+
+        var updatedEntityWithIncludes = await _productPartRepo.GetByAsync(x => x.Id == updatedEntity.Id, includeProperties: "Product,Part,Line,Machine");
         return updatedEntityWithIncludes.Adapt<ProductPartDto>();
     }
 
