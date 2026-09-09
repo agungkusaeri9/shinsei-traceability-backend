@@ -67,6 +67,7 @@ public class ProductStkDto
 public class PartStkDto
 {
     public int Id { get; set; }
+    public int PartId {get; set;}
     public string InventoryCode { get; set; } = string.Empty;
     public string PartNumber { get; set; } = string.Empty;
     public string PartName { get; set; } = string.Empty;
