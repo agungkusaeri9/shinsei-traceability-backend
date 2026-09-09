@@ -40,7 +40,15 @@ public class PrinterConfigService : IPrinterConfigService
             orderBy: q => q.OrderBy(x => x.Id),
             includeProperties: "Area"
         );
-        return data.Adapt<List<PrinterConfigDto>>();
+        return [.. data.Select(d => new PrinterConfigDto
+        {
+            Id = d.Id,
+            IP = d.IP,
+            AreaName = d.Area.Name,
+            AreaId = d.AreaId,
+            CreatedAt = d.CreatedAt,
+            UpdatedAt = d.UpdatedAt
+        })];
     }
 
     public async Task<PrinterConfigDto> GetByIdAsync(int id)
