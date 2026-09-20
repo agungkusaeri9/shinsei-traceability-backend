@@ -28,7 +28,9 @@ public class OrderServiceTests
         Mock<IPCBModelRepository>? pcbModelRepositoryMock = null,
         Mock<IPartBatchRepository>? partBatchRepositoryMock = null,
         Mock<IAreaService>? areaServiceMock = null,
-        AppDbContext? dbContext = null)
+        AppDbContext? dbContext = null,
+        Mock<ICurrentUserService>? currentUserServiceMock = null,
+        Mock<IOrderLotService>? orderLotServiceMock = null)
     {
         lineRepositoryMock ??= new Mock<ILineRepository>();
         machineRepositoryMock ??= new Mock<IMachineRepository>();
@@ -40,6 +42,8 @@ public class OrderServiceTests
         partBatchRepositoryMock ??= new Mock<IPartBatchRepository>();
         areaServiceMock ??= new Mock<IAreaService>();
         areaServiceMock.Setup(x => x.IsWarehouseAreaAsync(It.IsAny<string?>())).ReturnsAsync(true);
+        currentUserServiceMock ??= new Mock<ICurrentUserService>();
+        orderLotServiceMock ??= new Mock<IOrderLotService>();
 
         if (dbContext == null)
         {
@@ -66,7 +70,9 @@ public class OrderServiceTests
             partBatchRepositoryMock.Object,
             areaServiceMock.Object,
             loggerMock.Object,
-            dbContext
+            dbContext,
+            currentUserServiceMock.Object,
+            orderLotServiceMock.Object
         );
     }
 

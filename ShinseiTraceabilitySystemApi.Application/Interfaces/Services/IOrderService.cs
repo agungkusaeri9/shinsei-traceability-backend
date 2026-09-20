@@ -7,8 +7,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 
 public interface IOrderService
 {
-    Task<PaginatedList<OrderDto>> GetAllAsync(OrderFilter filter);
-    Task<List<OrderDto>> GetAllWithoutPagination(OrderFilter filter);
+    Task<PaginatedList<OrderSimpleDto>> GetAllAsync(OrderFilter filter);
+    Task<List<OrderSimpleDto>> GetAllWithoutPagination(OrderFilter filter);
     Task<OrderDto> GetByIdAsync(int id);
     Task<OrderDto> GetByOrderNumberAsync(string orderNumber);
     Task<OrderDto> CreateByPartAsync(OrderCreateByPartDto dto);

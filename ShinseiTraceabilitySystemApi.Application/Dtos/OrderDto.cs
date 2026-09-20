@@ -8,7 +8,6 @@ public class OrderDto
     public int Id { get; set; }
     public string PONumber { get; set; } = null!;
     public CustomerDto? Customer { get; set; }
-    public PCBModelDto? PCBModel { get; set; }
     public char PCBModelFace { get; set; }
     public string OrderNumber { get; set; } = null!;
     public string? LotNumber { get; set; }
@@ -23,6 +22,24 @@ public class OrderDto
     public UserDto? UpdatedByUser { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+public class OrderSimpleDto
+{
+    public int Id { get; set; }
+    public string PoNumber {get; set;} = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public string CustomerName { get; set; } = string.Empty;
+    public string PCBModelFace { get; set; } = string.Empty;
+    public string OrderNumber { get; set; } = string.Empty;
+    public string LotNumber { get; set; } = string.Empty;
+    public int LotQuantity { get; set; }
+    public string OrderStatus { get; set; } = string.Empty;
+    public int StkCounter { get; set; }
+    public string UpdatedBy { get; set; } = string.Empty;
+    public string OrderType { get; set; } = string.Empty;
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 

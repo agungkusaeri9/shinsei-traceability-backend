@@ -222,31 +222,26 @@ public class PartAcceptanceService : IPartAcceptanceService
             
             var savedEntityPartAcceptance = await _partAcceptanceRepository.AddAsync(entityPartAcceptance);
 
-            await transaction.CommitAsync();
-
+            // Print before commit: a print failure must roll back the batch/acceptance
+            // (propagates to the outer catch), so nothing is saved unless the label prints.
             if (dto.AreaId.HasValue)
             {
                 var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == dto.AreaId.Value);
                 if (printerConfig == null)
                     throw new KeyNotFoundException($"No printer configured for area {dto.AreaId.Value}.");
 
-                try
+                await _printerService.PrintPartAcceptanceAsync(new PrintPartAcceptance
                 {
-                    await _printerService.PrintPartAcceptanceAsync(new PrintPartAcceptance
-                    {
-                        IP = printerConfig.IP,
-                        STK = newStkNumber,
-                        PartNo = dto.PartNo ?? "-",
-                        Qty = dto.Quantity.ToString(),
-                        Pddm = dto.Pddm ?? "-",
-                        Rak = dto.Rak ?? "-"
-                    });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Acceptance label print failed for STK {Stk}", newStkNumber);
-                }
+                    IP = printerConfig.IP,
+                    STK = newStkNumber,
+                    PartNo = dto.PartNo ?? "-",
+                    Qty = dto.Quantity.ToString(),
+                    Pddm = dto.Pddm ?? "-",
+                    Rak = dto.Rak ?? "-"
+                });
             }
+
+            await transaction.CommitAsync();
 
             var resultDto = PartAcceptanceMapper.ToPartAcceptanceDto(savedEntityPartAcceptance);
             resultDto.StkNumber = newStkNumber;

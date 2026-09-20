@@ -23,17 +23,9 @@ public static class OrderMapper
                 CreatedAt = entity.Customer.CreatedAt,
                 UpdatedAt = entity.Customer.UpdatedAt
             } : null,
-            PCBModel = entity.PCBModel != null ? new PCBModelDto
-            {
-                Id = entity.PCBModel.Id,
-                Name = entity.PCBModel.Name,
-                Description = entity.PCBModel.Description,
-                CreatedAt = entity.PCBModel.CreatedAt,
-                UpdatedAt = entity.PCBModel.UpdatedAt
-            } : null,
             PCBModelFace = entity.PCBModelFace,
             OrderNumber = entity.OrderNumber,
-            LotNumber = entity.LotNumber,
+            LotNumber = entity.OrderLot?.LotNumber,
             LotQuantity = entity.LotQuantity ?? 0,
             Product = entity.Product != null ? new ProductDto
             {
@@ -68,6 +60,32 @@ public static class OrderMapper
     public static List<OrderDto> ToOrderDtoList(IEnumerable<Order> entities)
     {
         return entities.Select(ToOrderDto).ToList();
+    }
+
+    public static OrderSimpleDto ToOrderSimpleDto(Order e)
+    {
+        return new OrderSimpleDto
+        {
+            Id = e.Id,
+            PoNumber = e.PONumber,
+            ProductName = e.Product?.Name ?? string.Empty,
+            CustomerName = e.Customer?.Name ?? string.Empty,
+            PCBModelFace = e.PCBModelFace.ToString(),
+            OrderNumber = e.OrderNumber,
+            LotNumber = e.OrderLot?.LotNumber ?? string.Empty,
+            LotQuantity = e.LotQuantity ?? 0,
+            OrderStatus = e.Status,
+            StkCounter = e.OrderItems?.Count ?? 0,
+            OrderType = e.OrderType,
+            UpdatedBy = e.UpdatedByUser?.Name ?? string.Empty,
+            CreatedAt = e.CreatedAt,
+            UpdatedAt = e.UpdatedAt
+        };
+    }
+
+    public static List<OrderSimpleDto> ToOrderSimpleDtoList(IEnumerable<Order> entities)
+    {
+        return entities.Select(ToOrderSimpleDto).ToList();
     }
 
     public static OrderItemDto ToOrderItemDto(OrderItem entity)

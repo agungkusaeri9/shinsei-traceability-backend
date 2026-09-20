@@ -12,7 +12,7 @@ public class SmtResponseOrderDto
 public class SmtGetOrderResponseDto
 {
     public CustomerDto? Customer {get; set;}
-    public PCBModelDto? PCBModel {get; set;}
+    public ProductDto? Product {get; set;}
     public char PCBModelFace {get; set;}
     public List<SmtResponseOrderDto> Details  {get; set;}= [];
 }

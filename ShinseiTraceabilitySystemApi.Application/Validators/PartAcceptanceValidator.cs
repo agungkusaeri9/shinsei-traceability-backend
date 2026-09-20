@@ -22,9 +22,9 @@ public class PartAcceptanceCreateValidator : AbstractValidator<PartAcceptanceCre
             .GreaterThan(0).When(x => x.SupplierId.HasValue)
             .WithMessage("Supplier ID tidak valid.");
 
-        RuleFor(x => x.CustomerId)
-            .GreaterThan(0).When(x => x.CustomerId.HasValue)
-            .WithMessage("Customer ID tidak valid.");
+        // RuleFor(x => x.CustomerId)
+        //     .GreaterThan(0).When(x => x.CustomerId.HasValue)
+        //     .WithMessage("Customer ID tidak valid.");
     }
 }
 

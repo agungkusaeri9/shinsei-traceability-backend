@@ -12,7 +12,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             using TcpClient client = new();
             
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(5)); // connection timeout
+            cts.CancelAfter(TimeSpan.FromSeconds(15)); // connection timeout
             
             await client.ConnectAsync(ip, port, cts.Token);
 

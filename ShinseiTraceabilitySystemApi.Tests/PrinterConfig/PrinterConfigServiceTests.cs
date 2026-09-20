@@ -1,20 +1,23 @@
+using System.Linq.Expressions;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
-using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
-using System.Linq.Expressions;
+using DomainEntites = ShinseiTraceabilitySystemApi.Domain.Entites;
 
 namespace ShinseiTraceabilitySystemApi.Tests.PrinterConfig;
 
 public class PrinterConfigServiceTests
 {
-    private static PrinterConfigService CreateSut(Mock<IPrinterConfigRepository> repoMock)
+    private static PrinterConfigService CreateSut(
+        Mock<IPrinterConfigRepository> repoMock,
+        Mock<IAreaRepository>? areaRepoMock = null)
     {
-        return new PrinterConfigService(repoMock.Object);
+        areaRepoMock ??= new Mock<IAreaRepository>();
+        return new PrinterConfigService(repoMock.Object, areaRepoMock.Object);
     }
 
     [Fact]
@@ -26,8 +29,8 @@ public class PrinterConfigServiceTests
         var filter = new PrinterConfigFilter { Page = 2, Limit = 5, Search = "A" };
         var entities = new List<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>
         {
-            new() { Id = 10, IP = "192.168.1.10", Area = "Area A" },
-            new() { Id = 11, IP = "192.168.1.11", Area = "Area B" }
+            new() { Id = 10, IP = "192.168.1.10", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Area A" } },
+            new() { Id = 11, IP = "192.168.1.11", AreaId = 2, Area = new DomainEntites.Area { Id = 2, Name = "Area B" } }
         };
         var repoResult = new PaginatedList<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>(entities, page: 2, limit: 5, totalPages: 3, total: 12);
 
@@ -50,7 +53,7 @@ public class PrinterConfigServiceTests
         Assert.Equal(2, result.Items.Count);
         Assert.Equal(10, result.Items[0].Id);
         Assert.Equal("192.168.1.10", result.Items[0].IP);
-        Assert.Equal("Area A", result.Items[0].Area);
+        Assert.Equal("Area A", result.Items[0].AreaName);
 
         repoMock.VerifyAll();
     }
@@ -64,8 +67,8 @@ public class PrinterConfigServiceTests
         var filter = new PrinterConfigFilter();
         var entities = new List<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>
         {
-            new() { Id = 1, IP = "192.168.1.1", Area = "Area A" },
-            new() { Id = 2, IP = "192.168.1.2", Area = "Area B" }
+            new() { Id = 1, IP = "192.168.1.1", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Area A" } },
+            new() { Id = 2, IP = "192.168.1.2", AreaId = 2, Area = new DomainEntites.Area { Id = 2, Name = "Area B" } }
         };
 
         repoMock
@@ -82,7 +85,7 @@ public class PrinterConfigServiceTests
         Assert.Equal(2, result.Count);
         Assert.Equal(1, result[0].Id);
         Assert.Equal("192.168.1.1", result[0].IP);
-        Assert.Equal("Area A", result[0].Area);
+        Assert.Equal("Area A", result[0].AreaName);
 
         repoMock.VerifyAll();
     }
@@ -91,17 +94,23 @@ public class PrinterConfigServiceTests
     public async Task CreateAsync_WhenNoDuplicate_CreatesAndReturnsDto()
     {
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
-        var sut = CreateSut(repoMock);
+        var areaRepoMock = new Mock<IAreaRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repoMock, areaRepoMock);
 
-        var dto = new PrinterConfigCreateDto { IP = "192.168.1.99", Area = "Area X" };
-        var saved = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 123, IP = "192.168.1.99", Area = "Area X" };
+        var dto = new PrinterConfigCreateDto { IP = "192.168.1.99", AreaId = 3 };
+        var area = new DomainEntites.Area { Id = 3, Name = "Area X" };
+        var saved = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 123, IP = "192.168.1.99", AreaId = 3 };
+
+        areaRepoMock
+            .Setup(r => r.GetByIdAsync(3))
+            .ReturnsAsync(area);
 
         repoMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig?)null);
 
         repoMock
-            .Setup(r => r.AddAsync(It.Is<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>(x => x.IP == "192.168.1.99" && x.Area == "Area X")))
+            .Setup(r => r.AddAsync(It.Is<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>(x => x.IP == "192.168.1.99" && x.AreaId == 3)))
             .ReturnsAsync(saved);
 
         var result = await sut.CreateAsync(dto);
@@ -109,7 +118,7 @@ public class PrinterConfigServiceTests
         Assert.NotNull(result);
         Assert.Equal(123, result.Id);
         Assert.Equal("192.168.1.99", result.IP);
-        Assert.Equal("Area X", result.Area);
+        Assert.Equal(3, result.AreaId);
 
         repoMock.VerifyAll();
     }
@@ -118,10 +127,16 @@ public class PrinterConfigServiceTests
     public async Task CreateAsync_WhenDuplicateAreaExists_ThrowsConflictException()
     {
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
-        var sut = CreateSut(repoMock);
+        var areaRepoMock = new Mock<IAreaRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repoMock, areaRepoMock);
 
-        var dto = new PrinterConfigCreateDto { IP = "192.168.1.99", Area = "Area X" };
-        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 1, IP = "192.168.1.1", Area = "Area X" };
+        var dto = new PrinterConfigCreateDto { IP = "192.168.1.99", AreaId = 3 };
+        var area = new DomainEntites.Area { Id = 3, Name = "Area X" };
+        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 1, IP = "192.168.1.1", AreaId = 3 };
+
+        areaRepoMock
+            .Setup(r => r.GetByIdAsync(3))
+            .ReturnsAsync(area);
 
         repoMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig, bool>>>(), It.IsAny<string>()))
@@ -139,10 +154,10 @@ public class PrinterConfigServiceTests
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
         var sut = CreateSut(repoMock);
 
-        var entity = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 5, IP = "192.168.1.5", Area = "Area 5" };
+        var entity = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 5, IP = "192.168.1.5", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Area 5" } };
 
         repoMock
-            .Setup(r => r.GetByIdAsync(5))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.PrinterConfig, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(5);
@@ -150,7 +165,7 @@ public class PrinterConfigServiceTests
         Assert.NotNull(result);
         Assert.Equal(5, result.Id);
         Assert.Equal("192.168.1.5", result.IP);
-        Assert.Equal("Area 5", result.Area);
+        Assert.Equal("Area 5", result.AreaName);
 
         repoMock.VerifyAll();
     }
@@ -162,8 +177,8 @@ public class PrinterConfigServiceTests
         var sut = CreateSut(repoMock);
 
         repoMock
-            .Setup(r => r.GetByIdAsync(999))
-            .ReturnsAsync((ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig?)null);
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.PrinterConfig, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((DomainEntites.PrinterConfig?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));
         Assert.Equal("Printer config not found.", ex.Message);
@@ -181,7 +196,7 @@ public class PrinterConfigServiceTests
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync((ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig?)null);
 
-        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", Area = "New Area" };
+        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", AreaId = 5 };
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.UpdateAsync(10, dto));
         Assert.Equal("Printer config not found.", ex.Message);
@@ -193,15 +208,21 @@ public class PrinterConfigServiceTests
     public async Task UpdateAsync_WhenDuplicateAreaExists_ThrowsInvalidOperationException()
     {
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
-        var sut = CreateSut(repoMock);
+        var areaRepoMock = new Mock<IAreaRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repoMock, areaRepoMock);
 
-        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", Area = "Old Area", UpdatedAt = DateTime.UtcNow.AddDays(-1) };
-        var duplicate = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 11, IP = "192.168.1.11", Area = "New Area" };
-        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", Area = "New Area" };
+        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Old Area" }, UpdatedAt = DateTime.UtcNow.AddDays(-1) };
+        var duplicate = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 11, IP = "192.168.1.11", AreaId = 5 };
+        var area = new DomainEntites.Area { Id = 5, Name = "New Area" };
+        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", AreaId = 5 };
 
         repoMock
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(existing);
+
+        areaRepoMock
+            .Setup(r => r.GetByIdAsync(5))
+            .ReturnsAsync(area);
 
         repoMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig, bool>>>(), It.IsAny<string>()))
@@ -217,14 +238,20 @@ public class PrinterConfigServiceTests
     public async Task UpdateAsync_WhenValid_UpdatesAndReturnsDtoWithUpdatedAtSet()
     {
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
-        var sut = CreateSut(repoMock);
+        var areaRepoMock = new Mock<IAreaRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repoMock, areaRepoMock);
 
-        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", Area = "Old Area", UpdatedAt = DateTime.UtcNow.AddDays(-1) };
-        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", Area = "New Area" };
+        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Old Area" }, UpdatedAt = DateTime.UtcNow.AddDays(-1) };
+        var area = new DomainEntites.Area { Id = 5, Name = "New Area" };
+        var dto = new PrinterConfigUpdateDto { IP = "192.168.1.20", AreaId = 5 };
 
         repoMock
             .Setup(r => r.GetByIdAsync(10))
             .ReturnsAsync(existing);
+
+        areaRepoMock
+            .Setup(r => r.GetByIdAsync(5))
+            .ReturnsAsync(area);
 
         repoMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig, bool>>>(), It.IsAny<string>()))
@@ -234,7 +261,7 @@ public class PrinterConfigServiceTests
             .Setup(r => r.UpdateAsync(It.Is<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig>(x =>
                 x.Id == 10 &&
                 x.IP == "192.168.1.20" &&
-                x.Area == "New Area" &&
+                x.AreaId == 5 &&
                 x.UpdatedAt != default)))
             .ReturnsAsync((ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig r) => r);
 
@@ -245,7 +272,7 @@ public class PrinterConfigServiceTests
         Assert.NotNull(result);
         Assert.Equal(10, result!.Id);
         Assert.Equal("192.168.1.20", result.IP);
-        Assert.Equal("New Area", result.Area);
+        Assert.Equal(5, result.AreaId);
         Assert.NotNull(result.UpdatedAt);
         Assert.InRange(result.UpdatedAt!.Value, before.AddSeconds(-1), after.AddSeconds(1));
 
@@ -274,7 +301,7 @@ public class PrinterConfigServiceTests
         var repoMock = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
         var sut = CreateSut(repoMock);
 
-        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", Area = "Area 10" };
+        var existing = new ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig { Id = 10, IP = "192.168.1.10", AreaId = 1, Area = new DomainEntites.Area { Id = 1, Name = "Area 10" } };
 
         repoMock
             .Setup(r => r.GetByIdAsync(10))

@@ -78,6 +78,40 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("areas");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Assy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("LotId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PartBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("PartBatchId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("assy");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyFinish", b =>
                 {
                     b.Property<int>("Id")
@@ -415,12 +449,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<string>("LotNumber")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
-
                     b.Property<int?>("LotQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderLotId")
                         .HasColumnType("int");
 
                     b.Property<string>("OrderNumber")
@@ -462,6 +494,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("OrderLotId");
 
                     b.HasIndex("PCBModelId");
 
@@ -545,6 +579,33 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("PartBatchId");
 
                     b.ToTable("order_items");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderLot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotNumber")
+                        .IsUnique();
+
+                    b.ToTable("order_lot");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", b =>
@@ -1320,6 +1381,31 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.ToTable("wh_stock_ins");
                 });
 
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Assy", b =>
+                {
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.OrderLot", "OrderLot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PartBatch", "PartBatch")
+                        .WithMany()
+                        .HasForeignKey("PartBatchId");
+
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OrderLot");
+
+                    b.Navigation("PartBatch");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.AssyFinish", b =>
                 {
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.AssyRegister", "AssyRegister")
@@ -1426,6 +1512,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.OrderLot", "OrderLot")
+                        .WithMany("Orders")
+                        .HasForeignKey("OrderLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", "PCBModel")
                         .WithMany()
                         .HasForeignKey("PCBModelId")
@@ -1441,6 +1533,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasForeignKey("UpdatedBy");
 
                     b.Navigation("Customer");
+
+                    b.Navigation("OrderLot");
 
                     b.Navigation("PCBModel");
 
@@ -1811,6 +1905,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("OrderAndSmtLots");
 
                     b.Navigation("OrderItems");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderLot", b =>
+                {
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Part", b =>

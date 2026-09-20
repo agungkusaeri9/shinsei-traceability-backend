@@ -31,20 +31,11 @@ public class Order : BaseEntity<int>
     [MaxLength(50)]
     public string OrderNumber { get; set; } = null!;
 
-    [MaxLength(50)]
-    public string LotNumber { get; set; } = null!;
+    public int OrderLotId { get; set; }
 
     public int? LotQuantity { get; set; }
 
     public DateTime Date { get; set; }
-
-    // public int? LineId { get; set; }
-    // [ForeignKey("LineId")]
-    // public Line? Line { get; set; }
-
-    // public int? MachineId { get; set; }
-    // [ForeignKey("MachineId")]
-    // public Machine? Machine { get; set; }
 
     [MaxLength(50)]
     public string OrderType { get; set; } = null!;
@@ -55,6 +46,9 @@ public class Order : BaseEntity<int>
     public int? UpdatedBy { get; set; }
     [ForeignKey("UpdatedBy")]
     public User? UpdatedByUser { get; set; }
+
+    [ForeignKey("OrderLotId")]
+    public OrderLot? OrderLot  {get; set;}
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     public ICollection<MaterialFeeding> MaterialFeedings { get; set; } = new List<MaterialFeeding>();
