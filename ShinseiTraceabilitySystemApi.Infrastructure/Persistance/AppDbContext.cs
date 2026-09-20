@@ -49,6 +49,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<AssyRegister> AssyRegisters { get; set; }
         public DbSet<AssyFinish> AssyFinishes {get; set;}
         public DbSet<Assy> Assys { get; set; }
+        public DbSet<AssyBox> AssyBoxes { get; set; }
         public DbSet<Smt> Smts {get; set;}
         public DbSet<PrinterConfig> PrinterConfigs { get; set; }
 

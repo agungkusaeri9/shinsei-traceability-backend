@@ -11,7 +11,9 @@ namespace ShinseiTraceabilitySystemApi.Tests.AssyTests;
 public class AssyServiceTests
 {
     private readonly Mock<IGenericRepository<Assy>> _assyRepositoryMock;
+    private readonly Mock<IGenericRepository<AssyBox>> _assyBoxRepositoryMock;
     private readonly Mock<IGenericRepository<OrderLot>> _orderLotRepositoryMock;
+    private readonly Mock<IGenericRepository<Box>> _boxRepositoryMock;
     private readonly Mock<IPartBatchRepository> _partBatchRepositoryMock;
     private readonly Mock<ICurrentUserService> _currentUserServiceMock;
     private readonly AssyService _sut;
@@ -19,7 +21,9 @@ public class AssyServiceTests
     public AssyServiceTests()
     {
         _assyRepositoryMock = new Mock<IGenericRepository<Assy>>(MockBehavior.Strict);
+        _assyBoxRepositoryMock = new Mock<IGenericRepository<AssyBox>>(MockBehavior.Strict);
         _orderLotRepositoryMock = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        _boxRepositoryMock = new Mock<IGenericRepository<Box>>(MockBehavior.Strict);
         _partBatchRepositoryMock = new Mock<IPartBatchRepository>(MockBehavior.Strict);
         _currentUserServiceMock = new Mock<ICurrentUserService>(MockBehavior.Strict);
 
@@ -27,7 +31,9 @@ public class AssyServiceTests
 
         _sut = new AssyService(
             _assyRepositoryMock.Object,
+            _assyBoxRepositoryMock.Object,
             _orderLotRepositoryMock.Object,
+            _boxRepositoryMock.Object,
             _partBatchRepositoryMock.Object,
             _currentUserServiceMock.Object);
     }
@@ -157,5 +163,126 @@ public class AssyServiceTests
         Assert.Single(result);
         Assert.Equal("STK001", result[0].StkNumber);
         _assyRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Assy>()), Times.Once);
+    }
+
+    // --- FinishAsync tests ---
+
+    [Fact]
+    public async Task FinishAsync_WhenBoxNotUsed_CreatesAndReturnsDto()
+    {
+        var dto = new AssyBoxCreateDto { LotId = 1, BoxId = 5 };
+
+        _orderLotRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+
+        _boxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Box, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new Box { Id = 5, Name = "BOX-A", Used = false });
+
+        _assyBoxRepositoryMock
+            .Setup(r => r.AddAsync(It.IsAny<AssyBox>()))
+            .ReturnsAsync(new AssyBox { Id = 200, LotId = 1, BoxId = 5, UserId = 42, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+
+        _boxRepositoryMock
+            .Setup(r => r.UpdateAsync(It.IsAny<Box>()))
+            .ReturnsAsync((Box b) => b);
+
+        var result = await _sut.FinishAsync(dto);
+
+        Assert.NotNull(result);
+        Assert.Equal(200, result.Id);
+        Assert.Equal(1, result.LotId);
+        Assert.Equal("LOT-1", result.LotNumber);
+        Assert.Equal(5, result.BoxId);
+        Assert.Equal("BOX-A", result.BoxName);
+        Assert.Equal(42, result.UserId);
+        _assyBoxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<AssyBox>()), Times.Once);
+        _boxRepositoryMock.Verify(r => r.UpdateAsync(It.Is<Box>(b => b.Used == true)), Times.Once);
+    }
+
+    [Fact]
+    public async Task FinishAsync_WhenBoxUsedBySameLot_UpdatesAndReturnsDto()
+    {
+        var dto = new AssyBoxCreateDto { LotId = 1, BoxId = 5 };
+
+        _orderLotRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+
+        _boxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Box, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new Box { Id = 5, Name = "BOX-A", Used = true });
+
+        _assyBoxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new AssyBox { Id = 100, LotId = 1, BoxId = 5, UserId = 42, CreatedAt = DateTime.UtcNow.AddDays(-1), UpdatedAt = DateTime.UtcNow.AddDays(-1) });
+
+        _assyBoxRepositoryMock
+            .Setup(r => r.UpdateAsync(It.IsAny<AssyBox>()))
+            .ReturnsAsync((AssyBox b) => b);
+
+        var before = DateTime.UtcNow;
+        var result = await _sut.FinishAsync(dto);
+        var after = DateTime.UtcNow;
+
+        Assert.NotNull(result);
+        Assert.Equal(100, result.Id);
+        Assert.Equal("LOT-1", result.LotNumber);
+        Assert.Equal("BOX-A", result.BoxName);
+        Assert.InRange(result.UpdatedAt!.Value, before.AddSeconds(-1), after.AddSeconds(1));
+        _assyBoxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<AssyBox>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task FinishAsync_WhenLotNotFound_ThrowsKeyNotFound()
+    {
+        var dto = new AssyBoxCreateDto { LotId = 99, BoxId = 5 };
+
+        _orderLotRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((OrderLot?)null);
+
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.FinishAsync(dto));
+        Assert.Contains("OrderLot with ID 99 not found", ex.Message);
+    }
+
+    [Fact]
+    public async Task FinishAsync_WhenBoxNotFound_ThrowsKeyNotFound()
+    {
+        var dto = new AssyBoxCreateDto { LotId = 1, BoxId = 99 };
+
+        _orderLotRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+
+        _boxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Box, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((Box?)null);
+
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.FinishAsync(dto));
+        Assert.Contains("Box with ID 99 not found", ex.Message);
+    }
+
+    [Fact]
+    public async Task FinishAsync_WhenBoxUsedByDifferentLot_ThrowsInvalidOperation()
+    {
+        var dto = new AssyBoxCreateDto { LotId = 1, BoxId = 5 };
+
+        _orderLotRepositoryMock
+            .SetupSequence(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" })
+            .ReturnsAsync(new OrderLot { Id = 2, LotNumber = "LOT-OTHER" });
+
+        _boxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Box, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new Box { Id = 5, Name = "BOX-A", Used = true });
+
+        _assyBoxRepositoryMock
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync(new AssyBox { Id = 100, LotId = 2, BoxId = 5, UserId = 99 });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.FinishAsync(dto));
+        Assert.Contains("Box is already used by lot LOT-OTHER", ex.Message);
     }
 }
