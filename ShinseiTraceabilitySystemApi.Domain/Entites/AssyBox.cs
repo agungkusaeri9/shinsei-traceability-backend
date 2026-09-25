@@ -15,6 +15,8 @@ public class AssyBox : BaseEntity<int>
     [Required]
     public int UserId { get; set; }
 
+    public DateTime? DeliveredAt { get; set; }
+
     [ForeignKey("LotId")]
     public OrderLot OrderLot { get; set; } = null!;
 

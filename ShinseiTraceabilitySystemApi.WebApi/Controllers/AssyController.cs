@@ -31,4 +31,11 @@ public class AssyController : ControllerBase
         var result = await _service.FinishAsync(dto);
         return ResponseFormatter.Success(result, "Finished successfully");
     }
+
+    [HttpPost("Delivered")]
+    public async Task<IActionResult> Delivered([FromBody] AssyBoxDelivered dto)
+    {
+        var result = await _service.CreateDeliveredAsync(dto);
+        return ResponseFormatter.Success(result, "Delivered successfully");
+    }
 }

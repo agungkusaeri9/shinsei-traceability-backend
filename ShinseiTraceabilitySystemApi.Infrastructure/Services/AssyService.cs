@@ -30,14 +30,36 @@ public class AssyService : IAssyService
         _currentUserService = currentUserService;
     }
 
-    public async Task<List<AssyDto>> CreateAsync(AssyCreateDto dto)
+    public async Task<AssyDto> CreateAsync(AssyCreateDto dto)
     {
-        if (dto.Stks == null || !dto.Stks.Any())
-            throw new InvalidOperationException("At least one STK number is required.");
 
-        var orderLot = await _orderLotRepository.GetByAsync(x => x.Id == dto.LotId);
+        var orderLot = await _orderLotRepository.GetByAsync(x => x.LotNumber == dto.LotNumber);
         if (orderLot == null)
-            throw new KeyNotFoundException($"OrderLot with ID {dto.LotId} not found.");
+            throw new KeyNotFoundException($"OrderLot with LotNumber {dto.LotNumber} not found.");
+
+        var userId = _currentUserService.UserId;
+
+        if (dto.Stks == null || !dto.Stks.Any())
+        {
+            var entity = new Assy
+            {
+                LotId = orderLot.Id,
+                PartBatchId = null,
+                UserId = userId
+            };
+
+            var saved = await _assyRepository.AddAsync(entity);
+            
+            return new AssyDto
+            {
+                LotId = saved.LotId,
+                LotNumber = orderLot.LotNumber,
+                Parts = [],
+                UserId = saved.UserId,
+                CreatedAt = saved.CreatedAt,
+                UpdatedAt = saved.UpdatedAt
+            };
+        }
 
         var stkNumbers = dto.Stks
             .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -53,57 +75,63 @@ public class AssyService : IAssyService
         if (missingStks.Any())
             throw new KeyNotFoundException($"STK numbers not found: {string.Join(", ", missingStks)}.");
 
-        var userId = _currentUserService.UserId;
-        var result = new List<AssyDto>();
+        var parts = new List<PartDetail>();
+        Assy? lastSaved = null;
 
         foreach (var stk in stkNumbers)
         {
             var batch = foundStkMap[stk];
             var entity = new Assy
             {
-                LotId = dto.LotId,
+                LotId = orderLot.Id,
                 PartBatchId = batch.Id,
                 UserId = userId
             };
 
-            var saved = await _assyRepository.AddAsync(entity);
-            result.Add(new AssyDto
+            lastSaved = await _assyRepository.AddAsync(entity);
+            parts.Add(new PartDetail
             {
-                Id = saved.Id,
-                LotId = saved.LotId,
-                LotNumber = orderLot.LotNumber,
-                PartBatchId = saved.PartBatchId,
+                PartBatchId = batch.Id,
                 StkNumber = batch.StkNumber,
-                UserId = saved.UserId,
-                CreatedAt = saved.CreatedAt,
-                UpdatedAt = saved.UpdatedAt
             });
         }
 
-        return result;
+        return new AssyDto
+        {
+            LotId = lastSaved!.LotId,
+            LotNumber = orderLot.LotNumber,
+            Parts = parts,
+            UserId = lastSaved.UserId,
+            CreatedAt = lastSaved.CreatedAt,
+            UpdatedAt = lastSaved.UpdatedAt
+        };
     }
 
     public async Task<AssyBoxDto> FinishAsync(AssyBoxCreateDto dto)
     {
-        var orderLot = await _orderLotRepository.GetByAsync(x => x.Id == dto.LotId);
+        var orderLot = await _orderLotRepository.GetByAsync(x => x.LotNumber == dto.LotNumber);
         if (orderLot == null)
-            throw new KeyNotFoundException($"OrderLot with ID {dto.LotId} not found.");
+            throw new KeyNotFoundException($"OrderLot with LotNumber {dto.LotNumber} not found.");
 
-        var box = await _boxRepository.GetByAsync(x => x.Id == dto.BoxId);
+        var box = await _boxRepository.GetByAsync(x => x.Name == dto.BoxName);
         if (box == null)
-            throw new KeyNotFoundException($"Box with ID {dto.BoxId} not found.");
+            throw new KeyNotFoundException($"Box with Name {dto.BoxName} not found.");
 
         if (box.Used)
         {
-            var existing = await _assyBoxRepository.GetByAsync(x => x.BoxId == dto.BoxId);
-            if (existing != null && existing.LotId != dto.LotId)
+            var existingBoxes = await _assyBoxRepository.GetAllAsync(
+                filter: x => x.BoxId == box.Id,
+                orderBy: q => q.OrderByDescending(x => x.Id)
+            );
+            var existing = existingBoxes.FirstOrDefault();
+            if (existing != null && existing.LotId != orderLot.Id)
             {
                 var existingLot = await _orderLotRepository.GetByAsync(x => x.Id == existing.LotId);
                 throw new InvalidOperationException(
                     $"Box is already used by lot {existingLot?.LotNumber ?? existing.LotId.ToString()}.");
             }
 
-            if (existing != null && existing.LotId == dto.LotId)
+            if (existing != null && existing.LotId == orderLot.Id)
             {
                 existing.UpdatedAt = DateTime.UtcNow;
                 var updated = await _assyBoxRepository.UpdateAsync(existing);
@@ -124,8 +152,8 @@ public class AssyService : IAssyService
         var userId = _currentUserService.UserId;
         var entity = new AssyBox
         {
-            LotId = dto.LotId,
-            BoxId = dto.BoxId,
+            LotId = orderLot.Id,
+            BoxId = box.Id,
             UserId = userId
         };
 
@@ -144,6 +172,41 @@ public class AssyService : IAssyService
             UserId = saved.UserId,
             CreatedAt = saved.CreatedAt,
             UpdatedAt = saved.UpdatedAt
+        };
+    }
+
+    public async Task<AssyBoxDto> CreateDeliveredAsync(AssyBoxDelivered dto)
+    {
+        var box = await _boxRepository.GetByAsync(x => x.Name == dto.BoxName);
+        if (box == null)
+            throw new KeyNotFoundException($"Box with Name {dto.BoxName} not found.");
+
+        if (!box.Used)
+            throw new InvalidOperationException("Box is not used yet.");
+
+        var existing = await _assyBoxRepository.GetByAsync(x => x.BoxId == box.Id);
+        if (existing == null)
+            throw new KeyNotFoundException($"No AssyBox record found for box {dto.BoxName}.");
+
+        existing.DeliveredAt = DateTime.UtcNow;
+        var updated = await _assyBoxRepository.UpdateAsync(existing);
+
+        box.Used = false;
+        await _boxRepository.UpdateAsync(box);
+
+        var orderLot = await _orderLotRepository.GetByAsync(x => x.Id == updated.LotId);
+
+        return new AssyBoxDto
+        {
+            Id = updated.Id,
+            LotId = updated.LotId,
+            LotNumber = orderLot?.LotNumber,
+            BoxId = updated.BoxId,
+            BoxName = box.Name,
+            UserId = updated.UserId,
+            CreatedAt = updated.CreatedAt,
+            UpdatedAt = updated.UpdatedAt,
+            DeliveredAt = updated.DeliveredAt
         };
     }
 }
