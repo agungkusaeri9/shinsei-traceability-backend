@@ -13,6 +13,7 @@ public interface IOrderService
     Task<OrderDto> GetByOrderNumberAsync(string orderNumber);
     Task<OrderDto> CreateByPartAsync(OrderCreateByPartDto dto);
     Task<OrderDto> CreateByProductAsync(OrderCreateByProductDto dto);
+    Task<OrderDto> CreateByProductWithPartsAsync(OrderCreateByProductDto dto);
     Task<OrderDto> UpdateByPartAsync(int id, OrderUpdateByPartDto dto);
     Task<OrderDto> UpdateByProductAsync(int id, OrderUpdateByProductDto dto);
     Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber);

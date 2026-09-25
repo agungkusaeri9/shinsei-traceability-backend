@@ -514,6 +514,89 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
+        public async Task<OrderDto> CreateByProductWithPartsAsync(OrderCreateByProductDto dto)
+        {
+            await ValidateOrder(dto);
+
+            Product? product = null;
+            if (dto.ProductId.HasValue && dto.ProductId.Value > 0)
+            {
+                product = await _productRepository.GetByAsync(x => x.Id == dto.ProductId);
+            }
+            else if (!string.IsNullOrEmpty(dto.ProductCode))
+            {
+                product = await _productRepository.GetByAsync(x => x.Code == dto.ProductCode);
+            }
+
+            if (product == null)
+                throw new InvalidOperationException($"Product not found (Id: {dto.ProductId}, Code: {dto.ProductCode}).");
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            try
+            {
+                // 1. Ambil kebutuhan part per model (BOM)
+                var productParts = await _productPartRepository.GetAllAsync(
+                    filter: x => x.ProductId == product.Id,
+                    orderBy: q => q.OrderBy(x => x.Id),
+                    trackChanges: false
+                );
+
+                if (!productParts.Any())
+                    throw new KeyNotFoundException(
+                        $"Product with ID {product.Id} does not have any parts."
+                    );
+
+                // 2. Hitung total kebutuhan per part
+                var requiredMap = productParts.ToDictionary(
+                    x => x.PartId,
+                    x => x.Quantity * (dto.LotQuantity ?? 0)
+                );
+
+                // 3. Buat Order (tanpa OrderItems, tanpa validasi STK)
+                var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                var order = new Order
+                {
+                    PONumber = dto.PONumber,
+                    CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
+                    PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
+                    PCBModelFace = dto.PCBModelFace,
+                    OrderNumber = dto.OrderNumber,
+                    OrderLotId = orderLotId,
+                    LotQuantity = dto.LotQuantity,
+                    Date = dto.Date,
+                    ProductId = product.Id,
+                    OrderType = "PRODUCT",
+                    Status = OrderStatus.Created,
+                    OrderItems = new List<OrderItem>(),
+                    OrderParts = new List<OrderParts>()
+                };
+
+                // 4. Simpan kebutuhan part ke OrderParts
+                foreach (var (partId, partCount) in requiredMap)
+                {
+                    order.OrderParts.Add(new OrderParts
+                    {
+                        OrderId = order.Id,
+                        PartId = partId,
+                        PartCount = partCount
+                    });
+                }
+
+                await _orderRepository.AddAsync(order);
+                await _dbContext.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return await GetByIdAsync(order.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "CreateByProductWithPartsAsync failed for ProductId: {ProductId}, Code: {ProductCode}", dto.ProductId, dto.ProductCode);
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
         public async Task<OrderDto> UpdateByProductAsync(int id, OrderUpdateByProductDto dto)
         {
             await ValidateOrderForUpdate(id, dto);
@@ -708,10 +791,77 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.OrderNumber == orderNumber,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderParts,OrderParts.Part"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
-            return OrderMapper.ToOrderDto(entity);
+
+            var dto = OrderMapper.ToOrderDto(entity);
+            await PopulatePartAvailabilityAsync(dto, entity.OrderParts);
+            return dto;
+        }
+
+        private async Task PopulatePartAvailabilityAsync(OrderDto dto, IEnumerable<OrderParts> orderParts)
+        {
+            var parts = orderParts.ToList();
+            if (!parts.Any()) return;
+
+            var partIds = parts.Select(op => op.PartId).Distinct().ToList();
+
+            var availableBatches = await _partBatchRepository.GetAllAsync(
+                filter: x => partIds.Contains(x.PartId) && x.Status == "AVAILABLE",
+                trackChanges: false
+            );
+
+            var availableBatchesByPart = availableBatches
+                .GroupBy(b => b.PartId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var orderPart in parts)
+            {
+                var partQty = orderPart.Part?.Qty ?? 0;
+
+                var batches = availableBatchesByPart.TryGetValue(orderPart.PartId, out var list)
+                    ? list
+                    : new List<PartBatch>();
+
+                if (partQty <= 0)
+                {
+                    // Cannot calculate required STKs — treat requirement as missing
+                    dto.MissingParts.Add(new OrderPartDto
+                    {
+                        PartId = orderPart.PartId,
+                        PartNumber = orderPart.Part!.Name,
+                        StkCount = 1
+                    });
+                    continue;
+                }
+
+                var stksNeeded = (int)Math.Ceiling((double)orderPart.PartCount / partQty);
+                var stksAvailable = batches.Count;
+
+                // One entry per available STK batch
+                foreach (var batch in batches)
+                {
+                    dto.AvailableParts.Add(new OrderPartDto
+                    {
+                        StkNumber = batch.StkNumber,
+                        PartId = orderPart.PartId,
+                        PartNumber = orderPart.Part!.Name,
+                        StkCount = 1
+                    });
+                }
+
+                // Deficit entry when available STKs are not enough
+                if (stksAvailable < stksNeeded)
+                {
+                    dto.MissingParts.Add(new OrderPartDto
+                    {
+                        PartId = orderPart.PartId,
+                        PartNumber = orderPart.Part!.Name,
+                        StkCount = stksNeeded - stksAvailable
+                    });
+                }
+            }
         }
 
         public async Task<bool> DeleteAsync(int id)

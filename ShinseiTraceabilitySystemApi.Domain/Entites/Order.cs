@@ -51,6 +51,7 @@ public class Order : BaseEntity<int>
     public OrderLot? OrderLot  {get; set;}
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+    public ICollection<OrderParts> OrderParts { get; set; } = new List<OrderParts>();
     public ICollection<MaterialFeeding> MaterialFeedings { get; set; } = new List<MaterialFeeding>();
     public ICollection<OrderAndSmtLot> OrderAndSmtLots { get; set; } = new List<OrderAndSmtLot>();
 }

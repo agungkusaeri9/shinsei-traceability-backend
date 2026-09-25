@@ -52,6 +52,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IAssyRegisterService, AssyRegisterService>();
             services.AddScoped<IAssyFinishService, AssyFinishService>();
             services.AddScoped<IAssyService, AssyService>();
+            services.AddScoped<IBoxService, BoxService>();
             services.AddScoped<IWhStockInService, WhStockInService>();
             services.AddScoped<IPhotoService, PhotoService>();
             services.AddScoped<ISmtService, SmtService>();
@@ -93,6 +94,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IGenericRepository<Assy>, GenericRepository<Assy>>();
             services.AddScoped<IGenericRepository<AssyBox>, GenericRepository<AssyBox>>();
             services.AddScoped<IGenericRepository<Box>, GenericRepository<Box>>();
+            services.AddScoped<IGenericRepository<OrderParts>, GenericRepository<OrderParts>>();
             services.AddScoped<IAssyRegisterRepository, AssyRegisterRepository>();
             services.AddScoped<IAssyFinishRepository, AssyFinishRepository>();
             services.AddScoped<IWhStockInRepository, WhStockInRepository>();
