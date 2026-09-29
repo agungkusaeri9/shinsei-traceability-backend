@@ -523,6 +523,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int>("OrderPOId")
+                        .HasColumnType("int");
+
                     b.Property<string>("OrderType")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -534,11 +537,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.Property<int?>("PCBModelId")
                         .HasColumnType("int");
-
-                    b.Property<string>("PONumber")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
 
                     b.Property<int?>("ProductId")
                         .HasColumnType("int");
@@ -559,6 +557,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("OrderLotId");
+
+                    b.HasIndex("OrderPOId");
 
                     b.HasIndex("PCBModelId");
 
@@ -669,6 +669,32 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("order_lot");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderPO", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PONumber")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PONumber")
+                        .IsUnique();
+
+                    b.ToTable("order_po");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderParts", b =>
@@ -1640,6 +1666,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.OrderPO", "OrderPO")
+                        .WithMany("Orders")
+                        .HasForeignKey("OrderPOId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.PCBModel", "PCBModel")
                         .WithMany()
                         .HasForeignKey("PCBModelId")
@@ -1657,6 +1689,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("OrderLot");
+
+                    b.Navigation("OrderPO");
 
                     b.Navigation("PCBModel");
 
@@ -2051,6 +2085,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderLot", b =>
+                {
+                    b.Navigation("Orders");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.OrderPO", b =>
                 {
                     b.Navigation("Orders");
                 });

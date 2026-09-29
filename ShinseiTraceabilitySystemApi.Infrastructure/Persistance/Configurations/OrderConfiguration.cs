@@ -31,6 +31,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .WithMany(l => l.Orders)
                 .HasForeignKey(o => o.OrderLotId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Relationship: OrderPO -> Orders (Many-to-One)
+            builder
+                .HasOne(o => o.OrderPO)
+                .WithMany(po => po.Orders)
+                .HasForeignKey(o => o.OrderPOId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

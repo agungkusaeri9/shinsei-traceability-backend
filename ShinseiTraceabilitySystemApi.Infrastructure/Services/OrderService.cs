@@ -29,6 +29,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly AppDbContext _dbContext;
         private readonly ICurrentUserService _currentUserService;
         private readonly IOrderLotService _orderLotService;
+        private readonly IGenericRepository<OrderPO> _orderPORepository;
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -44,7 +45,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             ILogger<OrderService> logger,
             AppDbContext dbContext,
             ICurrentUserService currentUserService,
-            IOrderLotService orderLotService)   
+            IOrderLotService orderLotService,
+            IGenericRepository<OrderPO> orderPORepository)   
         {
             _orderRepository = orderRepository;
             _lineRepository = lineRepository;
@@ -60,6 +62,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _dbContext = dbContext;
             _currentUserService = currentUserService;
             _orderLotService = orderLotService;
+            _orderPORepository = orderPORepository;
+        }
+
+        private async Task<int> ResolveOrderPOIdAsync(string? poNumber)
+        {
+            if (string.IsNullOrWhiteSpace(poNumber))
+                throw new InvalidOperationException("PONumber is required.");
+
+            var existing = await _orderPORepository.GetByAsync(x => x.PONumber == poNumber);
+            if (existing != null) return existing.Id;
+
+            var created = await _orderPORepository.AddAsync(new OrderPO { PONumber = poNumber });
+            return created.Id;
         }
 
         private async Task<bool> IsBatchInWarehouseAsync(PartBatch batch)
@@ -80,7 +95,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _orderRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPO!.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
@@ -89,10 +104,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
                              (!filter.DateTo.HasValue || x.Date <= filter.DateTo) &&
-                             (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
+                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPO!.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot"
+                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot,OrderPO"
             );
             var dtoList = OrderMapper.ToOrderSimpleDtoList(data.Items);
             return new PaginatedList<OrderSimpleDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -101,7 +116,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<List<OrderSimpleDto>> GetAllWithoutPagination(OrderFilter filter)
         {
             var data = await _orderRepository.GetAllAsync(
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.PONumber.Contains(filter.Search)) &&
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPO!.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
@@ -110,10 +125,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
                              (!filter.DateTo.HasValue || x.Date <= filter.DateTo) &&
-                             (string.IsNullOrEmpty(filter.PONumber) || x.PONumber.Contains(filter.PONumber)) &&
+                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPO!.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot"
+                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot,OrderPO"
             );
             return OrderMapper.ToOrderSimpleDtoList(data);
         }
@@ -194,6 +209,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 entity.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 entity.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
                 entity.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                entity.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
 
                 var partMap = validPartBatches.ToDictionary(x => x.Id);
 
@@ -293,13 +309,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     );
                 }
 
-                existingOrder.PONumber = dto.PONumber;
                 existingOrder.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
                 existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
                 if (!string.IsNullOrWhiteSpace(dto.LotNumber))
                     existingOrder.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                existingOrder.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
                 existingOrder.Date = dto.Date;
                 existingOrder.ProductId = null;
                 existingOrder.LotQuantity = null;
@@ -468,9 +484,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 // 9. Buat Order
                 var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                var orderPoId = await ResolveOrderPOIdAsync(dto.PONumber);
                 var order = new Order
                 {
-                    PONumber = dto.PONumber,
+                    OrderPOId = orderPoId,
                     CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
                     PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
                     PCBModelFace = dto.PCBModelFace,
@@ -555,9 +572,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 // 3. Buat Order (tanpa OrderItems, tanpa validasi STK)
                 var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                var orderPoId = await ResolveOrderPOIdAsync(dto.PONumber);
                 var order = new Order
                 {
-                    PONumber = dto.PONumber,
+                    OrderPOId = orderPoId,
                     CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
                     PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
                     PCBModelFace = dto.PCBModelFace,
@@ -733,13 +751,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         $"Not enough quantity for parts with IDs: {string.Join(", ", notEnoughPartIds)}"
                     );
 
-                existingOrder.PONumber = dto.PONumber;
                 existingOrder.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId;
                 existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
                 if (!string.IsNullOrWhiteSpace(dto.LotNumber))
                     existingOrder.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
+                existingOrder.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
                 existingOrder.Date = dto.Date;
                 existingOrder.ProductId = dto.ProductId;
                 existingOrder.LotQuantity = dto.LotQuantity;
@@ -781,7 +799,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.Id == id,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
             return OrderMapper.ToOrderDto(entity);
@@ -791,7 +809,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.OrderNumber == orderNumber,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderParts,OrderParts.Part"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO,OrderParts,OrderParts.Part"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
 
@@ -809,6 +827,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var availableBatches = await _partBatchRepository.GetAllAsync(
                 filter: x => partIds.Contains(x.PartId) && x.Status == "AVAILABLE",
+                orderBy: q => q.OrderBy(x => x.ReceivedDate),
                 trackChanges: false
             );
 
@@ -896,7 +915,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.OrderLotId == orderLot.Id,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderItems.PartBatch.Part,OrderItems.Line,OrderItems.Machine,OrderLot"
+                includeProperties: "Customer,Product,OrderItems.PartBatch.Part,OrderItems.Line,OrderItems.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -918,7 +937,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         .Select(g => new SmtResponseOrderDto
                         {
                             OrderId = o.Id,
-                            PoNumber = o.PONumber,
+                            PoNumber = o.OrderPO!.PONumber,
                             Line = g.FirstOrDefault()?.Line?.Adapt<LineDto>(),
                             Machine = g.FirstOrDefault()?.Machine?.Adapt<MachineDto>(),
                             PartBatches = PartBatchMapper.ToPartBatchDtoList(

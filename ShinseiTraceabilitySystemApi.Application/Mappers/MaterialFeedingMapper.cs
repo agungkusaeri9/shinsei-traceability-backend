@@ -14,7 +14,7 @@ public static class MaterialFeedingMapper
             orderDto = new OrderDto
             {
                 Id = entity.Order.Id,
-                PONumber = entity.Order.PONumber,
+                PONumber = entity.Order.OrderPO?.PONumber,
                 Customer = entity.Order.Customer?.Adapt<CustomerDto>(),
                 PCBModelFace = entity.Order.PCBModelFace,
                 OrderNumber = entity.Order.OrderNumber,

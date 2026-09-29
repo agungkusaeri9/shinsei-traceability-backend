@@ -11,7 +11,7 @@ public static class OrderMapper
         return new OrderDto
         {
             Id = entity.Id,
-            PONumber = entity.PONumber,
+            PONumber = entity.OrderPO?.PONumber,
             Customer = entity.Customer != null ? new CustomerDto
             {
                 Id = entity.Customer.Id,
@@ -67,7 +67,7 @@ public static class OrderMapper
         return new OrderSimpleDto
         {
             Id = e.Id,
-            PoNumber = e.PONumber,
+            PoNumber = e.OrderPO?.PONumber ?? string.Empty,
             ProductName = e.Product?.Name ?? string.Empty,
             CustomerName = e.Customer?.Name ?? string.Empty,
             PCBModelFace = e.PCBModelFace.ToString(),

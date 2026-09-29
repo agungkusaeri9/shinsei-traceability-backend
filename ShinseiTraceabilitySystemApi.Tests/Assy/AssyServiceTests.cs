@@ -351,7 +351,7 @@ public class AssyServiceTests
             .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
 
         var before = DateTime.UtcNow;
-        var result = await _sut.CreateDeliveredAsync("BOX-A");
+        var result = await _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" });
         var after = DateTime.UtcNow;
 
         Assert.NotNull(result);
@@ -370,7 +370,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((DomainEntites.Box?)null);
 
-        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync("MISSING"));
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "MISSING" }));
         Assert.Contains("Box with Name MISSING not found", ex.Message);
     }
 
@@ -381,7 +381,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = false });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateDeliveredAsync("BOX-A"));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" }));
         Assert.Equal("Box is not used yet.", ex.Message);
     }
 
@@ -396,7 +396,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((AssyBox?)null);
 
-        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync("BOX-A"));
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" }));
         Assert.Contains("No AssyBox record found for box BOX-A", ex.Message);
     }
 }

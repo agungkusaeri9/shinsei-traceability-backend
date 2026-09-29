@@ -54,7 +54,7 @@ public class MaterialFeedingService : IMaterialFeedingService
             filter.Limit,
             filter: x =>
                 (string.IsNullOrWhiteSpace(filter.Search) ||
-                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.PONumber.Contains(filter.Search))) ||
+                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.OrderPO!.PONumber.Contains(filter.Search))) ||
                     (x.Worker != null && x.Worker.Username.Contains(filter.Search)) ||
                     x.MaterialFeedingItems.Any(mfi =>
                         mfi.PartBatch != null && (
@@ -71,7 +71,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
+            includeProperties: "Worker,Order,Order.Customer,Order.OrderPO,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
 
         var dtoList = MaterialFeedingMapper.ToMaterialFeedingDtoList(data.Items);
@@ -93,7 +93,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         var data = await _repository.GetAllAsync(
             filter: x =>
                 (string.IsNullOrWhiteSpace(filter.Search) ||
-                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.PONumber.Contains(filter.Search))) ||
+                    (x.Order != null && (x.Order.OrderNumber.Contains(filter.Search) || x.Order.OrderPO!.PONumber.Contains(filter.Search))) ||
                     (x.Worker != null && x.Worker.Username.Contains(filter.Search)) ||
                     x.MaterialFeedingItems.Any(mfi =>
                         mfi.PartBatch != null && (
@@ -110,7 +110,7 @@ public class MaterialFeedingService : IMaterialFeedingService
                 (!filter.OrderId.HasValue || x.OrderId == filter.OrderId) &&
                 (!filter.WorkerId.HasValue || x.WorkerId == filter.WorkerId),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
+            includeProperties: "Worker,Order,Order.Customer,Order.OrderPO,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
         return data.Adapt<List<MaterialFeedingDto>>();
     }
@@ -119,7 +119,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     {
         var entity = await _repository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Worker,Order,Order.Customer,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
+            includeProperties: "Worker,Order,Order.Customer,Order.OrderPO,Order.Product,Order.PCBModel,Order.OrderItems,Order.OrderItems.Line,Order.OrderItems.Machine,MaterialFeedingItems,MaterialFeedingItems.PartBatch,MaterialFeedingItems.PartBatch.Part,MaterialFeedingItems.PartBatch.Part.Supplier,MaterialFeedingItems.PartBatch.Part.Customer,MaterialFeedingItems.PartBatch.Maker,MaterialFeedingItems.PartBatch.Supplier"
         );
 
         if (entity == null)

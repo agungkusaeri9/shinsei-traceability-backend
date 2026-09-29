@@ -187,7 +187,8 @@ public class AssyFinishServiceTests
         {
             Id = 12,
             OrderNumber = "ORD-12",
-            PONumber = "PO-12",
+            OrderPOId = 1,
+            OrderPO = new OrderPO { Id = 1, PONumber = "PO-12" },
             PCBModelFace = 'F',
             OrderType = "Mass",
             Date = DateTime.UtcNow

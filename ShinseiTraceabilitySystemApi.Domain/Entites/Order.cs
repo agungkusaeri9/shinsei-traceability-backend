@@ -7,9 +7,14 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 [Table("orders")]
 public class Order : BaseEntity<int>
 {
+    // [Required]
+    // [MaxLength(50)]
+    // public string PONumber { get; set; } = null!;
     [Required]
-    [MaxLength(50)]
-    public string PONumber { get; set; } = null!;
+    public int OrderPOId { get; set; }
+
+    [ForeignKey("OrderPOId")]
+    public OrderPO OrderPO { get; set; } = null!;
 
     public int? CustomerId { get; set; }
     [ForeignKey("CustomerId")]
