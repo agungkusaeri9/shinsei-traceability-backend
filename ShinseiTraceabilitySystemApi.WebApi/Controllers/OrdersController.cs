@@ -67,6 +67,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(data, "Created order successfully", 201);
         }
 
+        [HttpPost("ByProductWithParts")]
+        public async Task<IActionResult> CreateByProductWithParts([FromBody] OrderCreateByProductDto dto)
+        {
+            var data = await _orderService.CreateByProductWithPartsAsync(dto);
+            return ResponseFormatter.Success(data, "Created order successfully", 201);
+        }
+
         [HttpPut("ByProduct/{id}")]
         public async Task<IActionResult> UpdateByProduct(int id, [FromBody] OrderUpdateByProductDto dto)
         {

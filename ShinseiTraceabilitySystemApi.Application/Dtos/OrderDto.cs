@@ -8,7 +8,6 @@ public class OrderDto
     public int Id { get; set; }
     public string PONumber { get; set; } = null!;
     public CustomerDto? Customer { get; set; }
-    public PCBModelDto? PCBModel { get; set; }
     public char PCBModelFace { get; set; }
     public string OrderNumber { get; set; } = null!;
     public string? LotNumber { get; set; }
@@ -17,12 +16,40 @@ public class OrderDto
     public DateTime Date { get; set; }
     public string OrderType { get; set; } = null!;
     public string Status { get; set; } = "CREATED";
+    public List<OrderPartDto> AvailableParts { get; set; } = new();
+    public List<OrderPartDto> MissingParts { get; set; } = new();
     public List<OrderItemDto> OrderItems { get; set; } = new();
     public List<MaterialFeedingDto> MaterialFeedings { get; set; } = new();
     public int? UpdatedBy { get; set; }
     public UserDto? UpdatedByUser { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+public class OrderPartDto
+{
+    public string? StkNumber { get; set; }
+    public int PartId { get; set; }
+    public required string PartNumber { get; set; }
+    public int StkCount { get; set; }
+}
+
+public class OrderSimpleDto
+{
+    public int Id { get; set; }
+    public string PoNumber {get; set;} = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public string CustomerName { get; set; } = string.Empty;
+    public string PCBModelFace { get; set; } = string.Empty;
+    public string OrderNumber { get; set; } = string.Empty;
+    public string LotNumber { get; set; } = string.Empty;
+    public int LotQuantity { get; set; }
+    public string OrderStatus { get; set; } = string.Empty;
+    public int StkCounter { get; set; }
+    public string UpdatedBy { get; set; } = string.Empty;
+    public string OrderType { get; set; } = string.Empty;
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 

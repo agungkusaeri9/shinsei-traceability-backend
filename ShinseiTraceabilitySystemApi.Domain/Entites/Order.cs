@@ -7,9 +7,14 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 [Table("orders")]
 public class Order : BaseEntity<int>
 {
+    // [Required]
+    // [MaxLength(50)]
+    // public string PONumber { get; set; } = null!;
     [Required]
-    [MaxLength(50)]
-    public string PONumber { get; set; } = null!;
+    public int OrderPOId { get; set; }
+
+    [ForeignKey("OrderPOId")]
+    public OrderPO OrderPO { get; set; } = null!;
 
     public int? CustomerId { get; set; }
     [ForeignKey("CustomerId")]
@@ -31,20 +36,11 @@ public class Order : BaseEntity<int>
     [MaxLength(50)]
     public string OrderNumber { get; set; } = null!;
 
-    [MaxLength(50)]
-    public string LotNumber { get; set; } = null!;
+    public int OrderLotId { get; set; }
 
     public int? LotQuantity { get; set; }
 
     public DateTime Date { get; set; }
-
-    // public int? LineId { get; set; }
-    // [ForeignKey("LineId")]
-    // public Line? Line { get; set; }
-
-    // public int? MachineId { get; set; }
-    // [ForeignKey("MachineId")]
-    // public Machine? Machine { get; set; }
 
     [MaxLength(50)]
     public string OrderType { get; set; } = null!;
@@ -56,7 +52,11 @@ public class Order : BaseEntity<int>
     [ForeignKey("UpdatedBy")]
     public User? UpdatedByUser { get; set; }
 
+    [ForeignKey("OrderLotId")]
+    public OrderLot? OrderLot  {get; set;}
+
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+    public ICollection<OrderParts> OrderParts { get; set; } = new List<OrderParts>();
     public ICollection<MaterialFeeding> MaterialFeedings { get; set; } = new List<MaterialFeeding>();
     public ICollection<OrderAndSmtLot> OrderAndSmtLots { get; set; } = new List<OrderAndSmtLot>();
 }

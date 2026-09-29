@@ -39,6 +39,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IMakerService, MakerService>();
             services.AddScoped<IAreaService, AreaService>();
             services.AddScoped<IOrderService, OrderService>();
+            services.AddScoped<IOrderLotService, OrderLotService>();
             services.AddScoped<IOrderItemService, OrderItemService>();
             services.AddScoped<IProductPartService, ProductPartService>();
             services.AddScoped<IPCBModelService, PCBModelService>();
@@ -50,6 +51,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtFinishService, SmtFinishService>();
             services.AddScoped<IAssyRegisterService, AssyRegisterService>();
             services.AddScoped<IAssyFinishService, AssyFinishService>();
+            services.AddScoped<IAssyService, AssyService>();
+            services.AddScoped<IBoxService, BoxService>();
             services.AddScoped<IWhStockInService, WhStockInService>();
             services.AddScoped<IPhotoService, PhotoService>();
             services.AddScoped<ISmtService, SmtService>();
@@ -87,6 +90,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtPartRegisterRepository, SmtPartRegisterRepository>();
             services.AddScoped<ISmtPartFinishRepository, SmtFinishRepository>();
             services.AddScoped<IGenericRepository<OrderAndSmtLot>, GenericRepository<OrderAndSmtLot>>();
+            services.AddScoped<IGenericRepository<OrderLot>, GenericRepository<OrderLot>>();
+            services.AddScoped<IGenericRepository<OrderPO>, GenericRepository<OrderPO>>();
+            services.AddScoped<IGenericRepository<Assy>, GenericRepository<Assy>>();
+            services.AddScoped<IGenericRepository<AssyBox>, GenericRepository<AssyBox>>();
+            services.AddScoped<IGenericRepository<Box>, GenericRepository<Box>>();
+            services.AddScoped<IGenericRepository<OrderParts>, GenericRepository<OrderParts>>();
             services.AddScoped<IAssyRegisterRepository, AssyRegisterRepository>();
             services.AddScoped<IAssyFinishRepository, AssyFinishRepository>();
             services.AddScoped<IWhStockInRepository, WhStockInRepository>();

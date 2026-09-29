@@ -416,7 +416,8 @@ public class AssyRegisterServiceTests
                     {
                         Id = 10,
                         OrderNumber = "ORD10",
-                        PONumber = "PO1",
+                        OrderPOId = 1,
+                        OrderPO = new OrderPO { Id = 1, PONumber = "PO1" },
                         PCBModelFace = 'F',
                         OrderType = "Type1",
                         Date = DateTime.UtcNow

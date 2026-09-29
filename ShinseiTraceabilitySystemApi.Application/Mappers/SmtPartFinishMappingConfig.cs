@@ -15,6 +15,10 @@ namespace ShinseiTraceabilitySystemApi.Application.Mappers
                 )
                 .Map(dest => dest.Orders,
                     src => src.OrderAndSmtLots.Select(o => o.Order).Adapt<List<OrderDtoForSmt>>());
+
+            TypeAdapterConfig<Order, OrderDtoForSmt>
+                .NewConfig()
+                .Map(dest => dest.LotNumber, src => src.OrderLot!.LotNumber);
         }
     }    
 }

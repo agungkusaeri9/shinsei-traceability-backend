@@ -198,7 +198,8 @@ public class ProductService : IProductService
             CustomerName = entity.Customer?.Name,
             Parts = entity.ProductParts.Select(mp => new PartStkDto
             {
-                Id = mp.PartId,
+                Id = mp.Id,
+                PartId = mp.PartId,
                 InventoryCode = mp.Part?.Code ?? string.Empty,
                 PartNumber = mp.Part?.Name ?? string.Empty,
                 PartName = mp.Part?.Desc ?? string.Empty,

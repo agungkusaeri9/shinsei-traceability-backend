@@ -41,7 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<SmtResponseDto> CreateAsync(SmtRegisterDto dto)
         {
-            var order = await _orderRepository.GetByAsync(o => o.Id == dto.OrderId);
+            var order = await _orderRepository.GetByAsync(o => o.Id == dto.OrderId, includeProperties: "OrderLot");
             if (order == null)
                 throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
 
@@ -65,10 +65,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Action = PartBatchHistoryAction.Register
             });
 
+            order.Status = OrderStatus.SmtRegister;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
+
             return new SmtResponseDto
             {
                 OrderId = result.OrderId,
-                LotNumber = order.LotNumber,
+                LotNumber = order.OrderLot?.LotNumber,
                 ProductSelect = result.ProductSelect,
                 CreatedAt = result.CreatedAt,
                 UpdatedAt = result.UpdatedAt,
@@ -79,8 +83,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<SmtResponseDto> FinishAsync(SmtFinishDto dto)
         {
-            var smt = await _smtRepository.GetByAsync(s => s.Order!.LotNumber == dto.LotNumber, "Order,PartBatch");
+            var smt = await _smtRepository.GetByAsync(s => s.Order!.OrderLot!.LotNumber == dto.LotNumber, "Order.OrderLot,PartBatch");
             if (smt == null)
+                throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
+
+            var order = await _orderRepository.GetByIdAsync(smt.OrderId);
+            if (order == null)
                 throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
 
             if (smt.PrintStart == null)
@@ -119,10 +127,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 _logger.LogError(ex, "SMT finish label print failed for lot {Lot}", dto.LotNumber);
             }
 
+            order.Status = OrderStatus.SmtCompleted;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
+
             return new SmtResponseDto
             {
                 OrderId = result.OrderId,
-                LotNumber = smt.Order!.LotNumber,
+                LotNumber = smt.Order!.OrderLot?.LotNumber,
                 ProductSelect = result.ProductSelect,
                 CreatedAt = result.CreatedAt,
                 UpdatedAt = result.UpdatedAt,
@@ -136,15 +148,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _smtRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: s => string.IsNullOrEmpty(filter.Search) || s.Order!.LotNumber.Contains(filter.Search),
+                filter: s => string.IsNullOrEmpty(filter.Search) || s.Order!.OrderLot!.LotNumber.Contains(filter.Search),
                 orderBy: q => q.OrderByDescending(s => s.Id),
-                includeProperties: "Order"
+                includeProperties: "Order.OrderLot"
             );
 
             var dtoList = data.Items.Select(s => new SmtResponseDto
             {
                 OrderId = s.OrderId,
-                LotNumber = s.Order!.LotNumber,
+                LotNumber = s.Order!.OrderLot!.LotNumber,
                 ProductSelect = s.ProductSelect,
                 CreatedAt = s.CreatedAt,
                 UpdatedAt = s.UpdatedAt,

@@ -26,6 +26,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<ProductPart> ProductParts { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
+        public DbSet<OrderParts> OrderParts { get; set; }
         public DbSet<PCBModel> PCBModels { get; set; }
         public DbSet<PartBatch> PartBatches { get; set; }
         public DbSet<PartAcceptance> PartAcceptances { get; set; }
@@ -45,8 +46,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<SmtPartRegister> SmtPartRegisters { get; set; }
         public DbSet<SmtPartFinish> SmtPartFinishes { get; set; }
         public DbSet<OrderAndSmtLot> OrderAndSmtLots { get; set; }
+        public DbSet<OrderLot> OrderLots { get; set; }
+        public DbSet<OrderPO> OrderPOs { get; set; }
         public DbSet<AssyRegister> AssyRegisters { get; set; }
         public DbSet<AssyFinish> AssyFinishes {get; set;}
+        public DbSet<Assy> Assys { get; set; }
+        public DbSet<AssyBox> AssyBoxes { get; set; }
         public DbSet<Smt> Smts {get; set;}
         public DbSet<PrinterConfig> PrinterConfigs { get; set; }
 

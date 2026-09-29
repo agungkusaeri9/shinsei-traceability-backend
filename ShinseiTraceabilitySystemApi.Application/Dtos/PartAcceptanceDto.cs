@@ -58,6 +58,7 @@ public class PartAcceptanceCreateDto
     // Label print (best-effort; printing is skipped when AreaId is not provided)
     public string? Pddm { get; set; }
     public string? Rak { get; set; }
+    public string? PartNo {get; set;}
 }
 
 public class PartAcceptanceUpdateDto

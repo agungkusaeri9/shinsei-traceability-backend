@@ -24,6 +24,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
 
             // Note: Product -> Order is already configured in ProductConfiguration.cs
             // Note: Line/Machine relationships are now on OrderItem
+
+            // Relationship: OrderLot -> Orders (Many-to-One)
+            builder
+                .HasOne(o => o.OrderLot)
+                .WithMany(l => l.Orders)
+                .HasForeignKey(o => o.OrderLotId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Relationship: OrderPO -> Orders (Many-to-One)
+            builder
+                .HasOne(o => o.OrderPO)
+                .WithMany(po => po.Orders)
+                .HasForeignKey(o => o.OrderPOId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

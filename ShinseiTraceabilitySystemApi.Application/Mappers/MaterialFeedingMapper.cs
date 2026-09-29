@@ -14,12 +14,11 @@ public static class MaterialFeedingMapper
             orderDto = new OrderDto
             {
                 Id = entity.Order.Id,
-                PONumber = entity.Order.PONumber,
+                PONumber = entity.Order.OrderPO?.PONumber,
                 Customer = entity.Order.Customer?.Adapt<CustomerDto>(),
-                PCBModel = entity.Order.PCBModel?.Adapt<PCBModelDto>(),
                 PCBModelFace = entity.Order.PCBModelFace,
                 OrderNumber = entity.Order.OrderNumber,
-                LotNumber = entity.Order.LotNumber,
+                LotNumber = entity.Order.OrderLot?.LotNumber,
                 LotQuantity = entity.Order.LotQuantity ?? 0,
                 Product = entity.Order.Product?.Adapt<ProductDto>(),
                 Date = entity.Order.Date,
