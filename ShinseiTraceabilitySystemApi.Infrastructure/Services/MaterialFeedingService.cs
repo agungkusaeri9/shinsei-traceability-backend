@@ -19,6 +19,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     private readonly IOrderRepository _orderRepository;
     private readonly IOrderItemRepository _orderItemRepository;
     private readonly IUserRepository _userRepository;
+    private readonly IGenericRepository<OrderParts> _orderPartRepository;
     private readonly AppDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
     private readonly IPartHistoryService _partHistoryService;
@@ -29,6 +30,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         IOrderRepository orderRepository,
         IOrderItemRepository orderItemRepository,
         IUserRepository userRepository,
+        IGenericRepository<OrderParts> orderPartRepository,
         AppDbContext dbContext,
         ICurrentUserService currentUserService,
         IPartHistoryService partHistoryService
@@ -39,6 +41,7 @@ public class MaterialFeedingService : IMaterialFeedingService
         _orderRepository = orderRepository;
         _orderItemRepository = orderItemRepository;
         _userRepository = userRepository;
+        _orderPartRepository = orderPartRepository;
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _partHistoryService = partHistoryService;
@@ -154,8 +157,8 @@ public class MaterialFeedingService : IMaterialFeedingService
                 .Select(x => x.PartBatchId)
                 .ToList();
 
-            if (!ArePartBatchListsEqual(partBatchIds, orderItemPartBatchIds))
-                throw new InvalidOperationException("MaterialFeeding items must match Order items.");
+            // if (!ArePartBatchListsEqual(partBatchIds, orderItemPartBatchIds))
+            //     throw new InvalidOperationException("MaterialFeeding items must match Order items.");
 
             var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
             var distinctIds = partBatchIds.Distinct().ToList();
@@ -202,7 +205,27 @@ public class MaterialFeedingService : IMaterialFeedingService
             var order = await _orderRepository.GetByIdAsync(dto.OrderId);
             if (order != null)
             {
-                order.Status = OrderStatus.MaterialFeeding;
+                // Recalculate deficit for each OrderPart based on fed STKs
+                var orderParts = await _orderPartRepository.GetAllAsync(
+                    filter: op => op.OrderId == dto.OrderId);
+
+                var batchQtyByPartId = lockedBatches
+                    .GroupBy(b => b.PartId)
+                    .ToDictionary(g => g.Key, g => g.Sum(b => b.Quantity));
+
+                foreach (var orderPart in orderParts)
+                {
+                    if (batchQtyByPartId.TryGetValue(orderPart.PartId, out var fedQty))
+                    {
+                        orderPart.Deficit = Math.Max(0, orderPart.Deficit - fedQty);
+                        await _orderPartRepository.UpdateAsync(orderPart);
+                    }
+                }
+
+                // All deficits zero → MATERIAL_FEEDING, otherwise PARTIAL
+                order.Status = orderParts.All(op => op.Deficit == 0)
+                    ? OrderStatus.MaterialFeeding
+                    : OrderStatus.Partial;
                 order.UpdatedAt = DateTime.UtcNow;
                 await _orderRepository.UpdateAsync(order);
             }

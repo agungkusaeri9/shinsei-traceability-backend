@@ -16,6 +16,9 @@ public class OrderParts : BaseEntity<int>
     [Required]
     public int PartCount { get; set; }
 
+    [Required]
+    public int Deficit { get; set; }
+
     [ForeignKey("PartId")]
     public Part Part { get; set; } = null!;
 

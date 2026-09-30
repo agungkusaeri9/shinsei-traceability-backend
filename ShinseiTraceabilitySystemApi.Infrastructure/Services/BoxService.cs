@@ -11,10 +11,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 public class BoxService : IBoxService
 {
     private readonly IGenericRepository<Box> _boxRepository;
+    private readonly IGenericRepository<AssyBox> _assyBoxRepository;
+    private readonly IGenericRepository<OrderPO> _orderPORepository;
 
-    public BoxService(IGenericRepository<Box> boxRepository)
+    public BoxService(
+        IGenericRepository<Box> boxRepository,
+        IGenericRepository<AssyBox> assyBoxRepository,
+        IGenericRepository<OrderPO> orderPORepository)
     {
         _boxRepository = boxRepository;
+        _assyBoxRepository = assyBoxRepository;
+        _orderPORepository = orderPORepository;
     }
 
     public async Task<PaginatedList<BoxDto>> GetAllAsync(BaseFilter filter)
@@ -75,5 +82,25 @@ public class BoxService : IBoxService
         if (existing == null) throw new KeyNotFoundException("Box not found.");
         await _boxRepository.DeleteAsync(existing);
         return true;
+    }
+
+    public async Task<List<BoxDto>> GetByPONumberAsync(string poNumber)
+    {
+        var orderPO = await _orderPORepository.GetByAsync(x => x.PONumber == poNumber);
+        if (orderPO == null)
+            throw new KeyNotFoundException($"Order PO with PONumber {poNumber} not found.");
+
+        var assyBoxes = await _assyBoxRepository.GetAllAsync(
+            filter: ab => ab.OrderLot.Orders.Any(o => o.OrderPOId == orderPO.Id),
+            includeProperties: "Box"
+        );
+
+        return assyBoxes
+            .Select(ab => ab.Box!)
+            .Where(b => b != null)
+            .GroupBy(b => b.Id)
+            .Select(g => g.First())
+            .Select(b => b.Adapt<BoxDto>())
+            .ToList();
     }
 }

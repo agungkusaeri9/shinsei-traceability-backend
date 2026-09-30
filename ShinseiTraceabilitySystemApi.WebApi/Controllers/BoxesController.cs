@@ -38,6 +38,13 @@ public class BoxesController : ControllerBase
         return ResponseFormatter.Success(result, "Retrieved successfully");
     }
 
+    [HttpGet("by-po")]
+    public async Task<IActionResult> GetByPONumber([FromQuery] string poNumber)
+    {
+        var result = await _service.GetByPONumberAsync(poNumber);
+        return ResponseFormatter.Success(result, "Retrieved successfully");
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] BoxCreateDto dto)
     {
