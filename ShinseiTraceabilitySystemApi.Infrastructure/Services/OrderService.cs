@@ -30,6 +30,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly ICurrentUserService _currentUserService;
         private readonly IOrderLotService _orderLotService;
         private readonly IGenericRepository<OrderPO> _orderPORepository;
+        private readonly IPartHistoryService _partHistoryService;
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -46,7 +47,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             AppDbContext dbContext,
             ICurrentUserService currentUserService,
             IOrderLotService orderLotService,
-            IGenericRepository<OrderPO> orderPORepository)   
+            IGenericRepository<OrderPO> orderPORepository,
+            IPartHistoryService partHistoryService)
         {
             _orderRepository = orderRepository;
             _lineRepository = lineRepository;
@@ -63,6 +65,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _currentUserService = currentUserService;
             _orderLotService = orderLotService;
             _orderPORepository = orderPORepository;
+            _partHistoryService = partHistoryService;
         }
 
         private async Task<int> ResolveOrderPOIdAsync(string? poNumber)
@@ -590,14 +593,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     OrderParts = new List<OrderParts>()
                 };
 
-                // 4. Simpan kebutuhan part ke OrderParts
+                // 4. Simpan kebutuhan part ke OrderParts (Deficit = PartCount saat pertama dibuat)
                 foreach (var (partId, partCount) in requiredMap)
                 {
                     order.OrderParts.Add(new OrderParts
                     {
                         OrderId = order.Id,
                         PartId = partId,
-                        PartCount = partCount
+                        PartCount = partCount,
+                        Deficit = partCount
                     });
                 }
 
@@ -799,10 +803,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.Id == id,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO,OrderParts,OrderParts.Part"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
-            return OrderMapper.ToOrderDto(entity);
+
+            var dto = OrderMapper.ToOrderDto(entity);
+            await PopulatePartAvailabilityAsync(dto, entity.OrderParts);
+            return dto;
         }
 
         public async Task<OrderDto> GetByOrderNumberAsync(string orderNumber)
@@ -831,7 +838,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 trackChanges: false
             );
 
-            var availableBatchesByPart = availableBatches
+            // Only include batches whose latest history is a StockIn in a warehouse area
+            var warehouseStockInBatches = new List<PartBatch>();
+            foreach (var batch in availableBatches)
+            {
+                if (await _partHistoryService.IsWarehouseStockInAsync(batch.StkNumber))
+                    warehouseStockInBatches.Add(batch);
+            }
+
+            var availableBatchesByPart = warehouseStockInBatches
                 .GroupBy(b => b.PartId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
@@ -864,7 +879,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     dto.AvailableParts.Add(new OrderPartDto
                     {
                         StkNumber = batch.StkNumber,
-                        PartId = orderPart.PartId,
+                        PartId = batch.Id,
                         PartNumber = orderPart.Part!.Name,
                         StkCount = 1
                     });

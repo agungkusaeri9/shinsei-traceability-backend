@@ -12,4 +12,5 @@ public interface IBoxService
     Task<BoxDto> CreateAsync(BoxCreateDto dto);
     Task<BoxDto?> UpdateAsync(int id, BoxUpdateDto dto);
     Task<bool> DeleteAsync(int id);
+    Task<List<BoxDto>> GetByPONumberAsync(string poNumber);
 }

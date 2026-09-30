@@ -18,3 +18,9 @@ public class BoxUpdateDto
 {
     public string Name { get; set; } = string.Empty;
 }
+
+public class BoxPODto: BoxDto
+{
+    public required string PONumber { get; set; }
+    public required string LotNumber { get; set; }
+}
