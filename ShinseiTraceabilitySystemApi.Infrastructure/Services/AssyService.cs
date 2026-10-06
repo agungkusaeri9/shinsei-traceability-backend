@@ -1,4 +1,5 @@
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -74,6 +75,17 @@ public class AssyService : IAssyService
         var missingStks = stkNumbers.Where(stk => !foundStkMap.ContainsKey(stk)).ToList();
         if (missingStks.Any())
             throw new KeyNotFoundException($"STK numbers not found: {string.Join(", ", missingStks)}.");
+
+        // Check if any StkNumber already exists for this LotNumber
+        var partBatchIds = partBatches.Select(x => x.Id).ToList();
+        var existingAssys = await _assyRepository.GetAllAsync(
+            filter: x => x.LotId == orderLot.Id && partBatchIds.Contains(x.PartBatchId!.Value));
+        if (existingAssys.Any())
+        {
+            var duplicateStkNumbers = existingAssys
+                .SelectMany(a => partBatches.Where(pb => pb.Id == a.PartBatchId).Select(pb => pb.StkNumber));
+            throw new ConflictException($"STK numbers already exist for this lot: {string.Join(", ", duplicateStkNumbers)}");
+        }
 
         var parts = new List<PartDetail>();
         Assy? lastSaved = null;
