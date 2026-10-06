@@ -19,9 +19,21 @@ public class OrderParts : BaseEntity<int>
     [Required]
     public int Deficit { get; set; }
 
-    [ForeignKey("PartId")]
+    public int? LineId { get; set; }
+
+    [ForeignKey(nameof(LineId))]
+    public Line? Line { get; set; }
+
+    public int? MachineId { get; set; }
+
+    [ForeignKey(nameof(MachineId))]
+    public Machine? Machine { get; set; }
+
+    [ForeignKey(nameof(PartId))]
     public Part Part { get; set; } = null!;
 
-    [ForeignKey("OrderId")]
+    [ForeignKey(nameof(OrderId))]
     public Order Order { get; set; } = null!;
+
+    public ICollection<OrderPartStk> OrderPartStks { get; set; } = new List<OrderPartStk>();
 }

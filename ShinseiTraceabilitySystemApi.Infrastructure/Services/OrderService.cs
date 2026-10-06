@@ -594,14 +594,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 };
 
                 // 4. Simpan kebutuhan part ke OrderParts (Deficit = PartCount saat pertama dibuat)
-                foreach (var (partId, partCount) in requiredMap)
+                foreach (var productPart in productParts)
                 {
+                    var partCount = requiredMap[productPart.PartId];
                     order.OrderParts.Add(new OrderParts
                     {
                         OrderId = order.Id,
-                        PartId = partId,
+                        PartId = productPart.PartId,
                         PartCount = partCount,
-                        Deficit = partCount
+                        Deficit = partCount,
+                        LineId = productPart.LineId,
+                        MachineId = productPart.MachineId
                     });
                 }
 
@@ -930,7 +933,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.OrderLotId == orderLot.Id,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderItems.PartBatch.Part,OrderItems.Line,OrderItems.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.Maker,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -946,17 +949,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Product = first.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
                 Details = [.. orderList.SelectMany(o =>
-                    o.OrderItems
-                        .Where(x => x.PartBatch != null)
+                    o.OrderParts
                         .GroupBy(x => new { x.LineId, x.MachineId })
                         .Select(g => new SmtResponseOrderDto
                         {
                             OrderId = o.Id,
                             PoNumber = o.OrderPO!.PONumber,
-                            Line = g.FirstOrDefault()?.Line?.Adapt<LineDto>(),
-                            Machine = g.FirstOrDefault()?.Machine?.Adapt<MachineDto>(),
+                            Line = g.First().Line?.Adapt<LineDto>(),
+                            Machine = g.First().Machine?.Adapt<MachineDto>(),
                             PartBatches = PartBatchMapper.ToPartBatchDtoList(
-                                g.Where(x => x.PartBatch != null).Select(x => x.PartBatch!)
+                                g.SelectMany(x => x.OrderPartStks)
+                                    .Select(x => x.PartBatch)
+                                    .DistinctBy(x => x.Id)
                             )
                         })
                 )]

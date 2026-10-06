@@ -48,5 +48,7 @@ public class PartBatch : BaseEntity<int>
 
     public virtual ICollection<WhStockIn> WhStockIns { get; set; } = new List<WhStockIn>();
 
+    public ICollection<OrderPartStk> OrderPartStks { get; set; } = new List<OrderPartStk>();
+
     public virtual ICollection<PartHistory> PartHistories { get; set; } = new List<PartHistory>();
 }

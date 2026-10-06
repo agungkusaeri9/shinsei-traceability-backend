@@ -27,6 +27,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<OrderParts> OrderParts { get; set; }
+        public DbSet<OrderPartStk> OrderPartStks { get; set; }
         public DbSet<PCBModel> PCBModels { get; set; }
         public DbSet<PartBatch> PartBatches { get; set; }
         public DbSet<PartAcceptance> PartAcceptances { get; set; }
