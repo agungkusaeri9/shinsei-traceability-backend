@@ -607,33 +607,31 @@ public class DashboardService : IDashboardService
                 .ThenInclude(pb => pb.Supplier)
             .ToListAsync();
 
-        // Identifikasi Customer Keys & Supplier Keys
+        // Identifikasi Customer Keys & Supplier Keys (diurutkan berdasarkan total volume kuantitas terbanyak)
         var customerKeys = acceptancesInYear
-            .Select(pa => pa.PartBatch?.Part?.Customer?.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct()
-            .Take(5)
-            .Cast<string>()
+            .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Part?.Customer?.Name))
+            .GroupBy(pa => pa.PartBatch!.Part!.Customer!.Name)
+            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .Select(g => g.Key)
             .ToList();
 
         var supplierKeys = acceptancesInYear
-            .Select(pa => pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct()
-            .Take(5)
-            .Cast<string>()
+            .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name))
+            .GroupBy(pa => pa.PartBatch?.Supplier?.Name ?? pa.PartBatch!.Part!.Supplier!.Name)
+            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .Select(g => g.Key)
             .ToList();
 
         // Fallback keys jika database belum memiliki cukup data
         if (!customerKeys.Any())
         {
-            var dbCustomers = await _dbContext.Customers.Take(5).Select(c => c.Name).ToListAsync();
+            var dbCustomers = await _dbContext.Customers.Select(c => c.Name).ToListAsync();
             customerKeys = dbCustomers.Any() ? dbCustomers : new List<string> { "PT Shinsei Densi", "PT Toho Precision", "Customer A", "Customer B" };
         }
 
         if (!supplierKeys.Any())
         {
-            var dbSuppliers = await _dbContext.Suppliers.Take(5).Select(s => s.Name).ToListAsync();
+            var dbSuppliers = await _dbContext.Suppliers.Select(s => s.Name).ToListAsync();
             supplierKeys = dbSuppliers.Any() ? dbSuppliers : new List<string> { "Murata", "Panasonic", "TDK", "Rohm", "Nichicon" };
         }
 
