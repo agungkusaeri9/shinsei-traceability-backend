@@ -9,6 +9,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Application.Mappers;
+using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Domain.Enums;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 
@@ -32,53 +33,58 @@ public class DashboardService : IDashboardService
 
     public async Task<StkTrackingSummaryDto> GetTrackingSummaryAsync()
     {
-        // 1. Dapatkan PartHistory terbaru per PartBatch dengan query teroptimasi (proyeksi kolom minimal, tanpa N+1)
-        var latestHistories = await _partRepository.GetLatestPartHistorySummariesAsync();
-
-        // 2. Evaluasi nama area unik satu kali saja (mencegah N+1 pemanggilan async per baris data)
-        var distinctAreaNames = latestHistories
-            .Select(h => h.AreaName)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var warehouseAreas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var receivingAreas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var areaName in distinctAreaNames)
-        {
-            if (await _areaService.IsWarehouseAreaAsync(areaName))
-                warehouseAreas.Add(areaName!);
-
-            if (await _areaService.IsReceivingAreaAsync(areaName))
-                receivingAreas.Add(areaName!);
-        }
+        var partBatches = await _dbContext.PartBatches
+            .Include(pb => pb.PartHistories)
+                .ThenInclude(ph => ph.Area)
+            .ToListAsync();
 
         int partAcceptanceCount = 0;
         int stockInCount = 0;
         int materialFeedingCount = 0;
+        int smtCount = 0;
+        int assemblyCount = 0;
+        int finishGoodCount = 0;
 
-        foreach (var h in latestHistories)
+        foreach (var pb in partBatches)
         {
-            if (string.IsNullOrWhiteSpace(h.AreaName)) continue;
+            var latestHistory = pb.PartHistories
+                .OrderBy(h => h.CreatedAt)
+                .ThenBy(h => h.Id)
+                .LastOrDefault();
 
-            bool isWarehouse = warehouseAreas.Contains(h.AreaName);
-            bool isReceiving = receivingAreas.Contains(h.AreaName);
+            if (latestHistory != null)
+            {
+                var areaName = latestHistory.Area?.Name ?? "";
+                var lowerArea = areaName.ToLower();
 
-            // 1. Part Acceptance: STK dengan last history area Warehouse 1, Warehouse 2, Receiving dan action Acceptance
-            if ((isWarehouse || isReceiving) && h.Action == PartBatchHistoryAction.Acceptance)
+                if (lowerArea.Contains("finish good") || lowerArea.Contains("fg"))
+                {
+                    finishGoodCount++;
+                }
+                else if (lowerArea.Contains("assy") || lowerArea.Contains("assembly"))
+                {
+                    assemblyCount++;
+                }
+                else if (lowerArea.Contains("smt") || latestHistory.Action == PartBatchHistoryAction.Register)
+                {
+                    smtCount++;
+                }
+                else if (latestHistory.Action == PartBatchHistoryAction.StockOut)
+                {
+                    materialFeedingCount++;
+                }
+                else if (latestHistory.Action == PartBatchHistoryAction.StockIn)
+                {
+                    stockInCount++;
+                }
+                else
+                {
+                    partAcceptanceCount++;
+                }
+            }
+            else
             {
                 partAcceptanceCount++;
-            }
-            // 2. Stock In: STK dengan last history area Warehouse 1, Warehouse 2 dan action StockIn
-            else if (isWarehouse && h.Action == PartBatchHistoryAction.StockIn)
-            {
-                stockInCount++;
-            }
-            // 3. Material Feeding: STK dengan last history area Warehouse 1, Warehouse 2 dan action StockOut
-            else if (isWarehouse && h.Action == PartBatchHistoryAction.StockOut)
-            {
-                materialFeedingCount++;
             }
         }
 
@@ -109,21 +115,21 @@ public class DashboardService : IDashboardService
             {
                 Stage = "SMT",
                 Label = "SMT",
-                Count = 0,
+                Count = smtCount,
                 Description = "Line Produksi SMT"
             },
             new()
             {
                 Stage = "Assembly",
                 Label = "Assembly",
-                Count = 0,
+                Count = assemblyCount,
                 Description = "Line Assembly Manual"
             },
             new()
             {
                 Stage = "Finish Good",
                 Label = "Finish Good",
-                Count = 0,
+                Count = finishGoodCount,
                 Description = "Barang Jadi (FG)"
             }
         };
@@ -151,57 +157,7 @@ public class DashboardService : IDashboardService
             .OrderByDescending(pb => pb.Id)
             .ToListAsync();
 
-        var result = new List<StkTrackingItemDto>();
-
-        foreach (var pb in partBatches)
-        {
-            var histories = pb.PartHistories.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).ToList();
-
-            var acceptanceHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.Acceptance);
-            var stockInHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockIn);
-            var stockOutHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockOut);
-
-            var latestHistory = histories.LastOrDefault();
-
-            string currentStage = "Part Acceptance";
-            if (latestHistory != null)
-            {
-                if (latestHistory.Action == PartBatchHistoryAction.StockOut)
-                    currentStage = "Material Feeding";
-                else if (latestHistory.Action == PartBatchHistoryAction.StockIn)
-                    currentStage = "Stock In";
-                else if (latestHistory.Action == PartBatchHistoryAction.Acceptance)
-                    currentStage = "Part Acceptance";
-            }
-
-            var timelines = new StkTimelineDatesDto
-            {
-                PartAcceptance = acceptanceHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? (pb.PartAcceptance?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.ReceivedDate.ToString("dd/MM/yyyy HH:mm")),
-                StockIn = stockInHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
-                MaterialFeeding = stockOutHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
-                Smt = null,
-                Assembly = null,
-                FinishGood = null
-            };
-
-            var lastUpdated = latestHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.CreatedAt.ToString("dd/MM/yyyy HH:mm");
-
-            result.Add(new StkTrackingItemDto
-            {
-                Id = pb.Id,
-                StkNumber = pb.StkNumber,
-                PartCode = pb.Part?.Code ?? "-",
-                PartName = pb.Part?.Name ?? "-",
-                SupplierName = pb.Supplier?.Name ?? pb.Part?.Supplier?.Name,
-                CustomerName = pb.Part?.Customer?.Name,
-                Quantity = pb.Quantity,
-                CurrentStage = currentStage,
-                Timelines = timelines,
-                LastUpdated = lastUpdated
-            });
-        }
-
-        return result;
+        return await MapToStkTrackingItemDtosAsync(partBatches);
     }
 
     public async Task<PaginatedList<StkTrackingItemDto>> GetStkTrackingTablePaginatedAsync(StkTrackingTableFilter filter)
@@ -234,63 +190,11 @@ public class DashboardService : IDashboardService
             .OrderByDescending(pb => pb.Id)
             .ToListAsync();
 
-        var allItems = new List<StkTrackingItemDto>();
+        var allItems = await MapToStkTrackingItemDtosAsync(partBatches);
 
-        foreach (var pb in partBatches)
+        if (!string.IsNullOrWhiteSpace(filter.Stage) && !string.Equals(filter.Stage, "All", StringComparison.OrdinalIgnoreCase))
         {
-            var histories = pb.PartHistories.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).ToList();
-
-            var acceptanceHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.Acceptance);
-            var stockInHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockIn);
-            var stockOutHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockOut);
-
-            var latestHistory = histories.LastOrDefault();
-
-            string currentStage = "Part Acceptance";
-            if (latestHistory != null)
-            {
-                if (latestHistory.Action == PartBatchHistoryAction.StockOut)
-                    currentStage = "Material Feeding";
-                else if (latestHistory.Action == PartBatchHistoryAction.StockIn)
-                    currentStage = "Stock In";
-                else if (latestHistory.Action == PartBatchHistoryAction.Acceptance)
-                    currentStage = "Part Acceptance";
-            }
-
-            // Filter by Stage if specified
-            if (!string.IsNullOrWhiteSpace(filter.Stage) && !string.Equals(filter.Stage, "All", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!string.Equals(currentStage, filter.Stage.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-            }
-
-            var timelines = new StkTimelineDatesDto
-            {
-                PartAcceptance = acceptanceHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? (pb.PartAcceptance?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.ReceivedDate.ToString("dd/MM/yyyy HH:mm")),
-                StockIn = stockInHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
-                MaterialFeeding = stockOutHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
-                Smt = null,
-                Assembly = null,
-                FinishGood = null
-            };
-
-            var lastUpdated = latestHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.CreatedAt.ToString("dd/MM/yyyy HH:mm");
-
-            allItems.Add(new StkTrackingItemDto
-            {
-                Id = pb.Id,
-                StkNumber = pb.StkNumber,
-                PartCode = pb.Part?.Code ?? "-",
-                PartName = pb.Part?.Name ?? "-",
-                SupplierName = pb.Supplier?.Name ?? pb.Part?.Supplier?.Name,
-                CustomerName = pb.Part?.Customer?.Name,
-                Quantity = pb.Quantity,
-                CurrentStage = currentStage,
-                Timelines = timelines,
-                LastUpdated = lastUpdated
-            });
+            allItems = allItems.Where(i => string.Equals(i.CurrentStage, filter.Stage.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         int totalCount = allItems.Count;
@@ -306,24 +210,111 @@ public class DashboardService : IDashboardService
         return new PaginatedList<StkTrackingItemDto>(pagedItems, page, limit, totalPages, totalCount);
     }
 
+    private async Task<List<StkTrackingItemDto>> MapToStkTrackingItemDtosAsync(List<PartBatch> partBatches)
+    {
+        if (partBatches == null || !partBatches.Any())
+            return new List<StkTrackingItemDto>();
+
+        var result = new List<StkTrackingItemDto>();
+
+        foreach (var pb in partBatches)
+        {
+            var histories = pb.PartHistories.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).ToList();
+
+            var acceptanceHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.Acceptance);
+            var stockInHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockIn);
+            var stockOutHistory = histories.FirstOrDefault(h => h.Action == PartBatchHistoryAction.StockOut);
+            var smtHistory = histories.LastOrDefault(h => (h.Area != null && h.Area.Name.ToLower().Contains("smt")) || h.Action == PartBatchHistoryAction.Register);
+            var assemblyHistory = histories.FirstOrDefault(h => h.Area != null && (h.Area.Name.ToLower().Contains("assy") || h.Area.Name.ToLower().Contains("assembly")));
+            var fgHistory = histories.FirstOrDefault(h => h.Area != null && (h.Area.Name.ToLower().Contains("finish good") || h.Area.Name.ToLower().Contains("fg")));
+
+            string? partAcceptanceDate = acceptanceHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm")
+                ?? (pb.PartAcceptance?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.ReceivedDate.ToString("dd/MM/yyyy HH:mm"));
+            string? stockInDate = stockInHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+            string? materialFeedingDate = stockOutHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+            string? smtDate = smtHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+            string? assemblyDate = assemblyHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+            string? finishGoodDate = fgHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+
+            var latestHistory = histories.LastOrDefault();
+            string currentStage = "Part Acceptance";
+
+            if (latestHistory != null)
+            {
+                var latestArea = latestHistory.Area?.Name?.ToLower() ?? "";
+                if (latestArea.Contains("finish good") || latestArea.Contains("fg"))
+                {
+                    currentStage = "Finish Good";
+                }
+                else if (latestArea.Contains("assy") || latestArea.Contains("assembly"))
+                {
+                    currentStage = "Assembly";
+                }
+                else if (latestArea.Contains("smt") || latestHistory.Action == PartBatchHistoryAction.Register)
+                {
+                    currentStage = "SMT";
+                }
+                else if (latestHistory.Action == PartBatchHistoryAction.StockOut)
+                {
+                    currentStage = "Material Feeding";
+                }
+                else if (latestHistory.Action == PartBatchHistoryAction.StockIn)
+                {
+                    currentStage = "Stock In";
+                }
+                else
+                {
+                    currentStage = "Part Acceptance";
+                }
+            }
+
+            var timelines = new StkTimelineDatesDto
+            {
+                PartAcceptance = partAcceptanceDate,
+                StockIn = stockInDate,
+                MaterialFeeding = materialFeedingDate,
+                Smt = smtDate,
+                Assembly = assemblyDate,
+                FinishGood = finishGoodDate
+            };
+
+            var lastUpdated = latestHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+
+            result.Add(new StkTrackingItemDto
+            {
+                Id = pb.Id,
+                StkNumber = pb.StkNumber,
+                PartCode = pb.Part?.Code ?? "-",
+                PartName = pb.Part?.Name ?? "-",
+                SupplierName = pb.Supplier?.Name ?? pb.Part?.Supplier?.Name,
+                CustomerName = pb.Part?.Customer?.Name,
+                Quantity = pb.Quantity,
+                CurrentStage = currentStage,
+                Timelines = timelines,
+                LastUpdated = lastUpdated
+            });
+        }
+
+        return result;
+    }
+
     public async Task<WarehouseDashboardDto> GetWarehouseDashboardDataAsync()
     {
-        // 1. Dapatkan PartHistory terbaru untuk setiap PartBatch (berdasarkan ID tertinggi)
-        var latestHistoryIds = await _dbContext.PartHistories
-            .GroupBy(ph => ph.PartBatchId)
-            .Select(g => g.Max(ph => ph.Id))
+        var allPartBatches = await _dbContext.PartBatches
+            .Include(pb => pb.Part)
+            .Include(pb => pb.PartAcceptance)
+                .ThenInclude(pa => pa.Area)
+            .Include(pb => pb.PartHistories)
+                .ThenInclude(ph => ph.Area)
             .ToListAsync();
 
-        var latestHistories = await _dbContext.PartHistories
-            .Where(ph => latestHistoryIds.Contains(ph.Id))
-            .Include(ph => ph.Area)
-            .Include(ph => ph.PartBatch)
-                .ThenInclude(pb => pb.Part)
-            .ToListAsync();
+        var allAreas = await _dbContext.Areas.OrderBy(a => a.Id).ToListAsync();
+        var defaultArea = allAreas.FirstOrDefault(a => a.Name.ToLower().Contains("receiving"))
+            ?? allAreas.FirstOrDefault(a => a.Name.ToLower().Contains("warehouse 1"))
+            ?? allAreas.FirstOrDefault();
 
-        // Evaluasi area via IAreaService (mencegah hardcode & memastikan Warehouse 1, 2, dan Receiving tercover)
-        var distinctAreaNames = latestHistories
-            .Select(h => h.Area?.Name)
+        var distinctAreaNames = allAreas
+            .Select(a => a.Name)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -334,34 +325,49 @@ public class DashboardService : IDashboardService
         foreach (var areaName in distinctAreaNames)
         {
             if (await _areaService.IsWarehouseAreaAsync(areaName))
-                warehouseAreas.Add(areaName!);
+                warehouseAreas.Add(areaName);
             if (await _areaService.IsReceivingAreaAsync(areaName))
-                receivingAreas.Add(areaName!);
+                receivingAreas.Add(areaName);
         }
 
         var today = DateTime.Today;
         var startOfMonth = new DateTime(today.Year, today.Month, 1);
         var startOfNextMonth = startOfMonth.AddMonths(1);
 
-        // Total Part Acceptance Ready Bulan Ini (History terakhir area Warehouse 1, Warehouse 2, Receiving dan action Acceptance di bulan ini)
-        var readyHistoriesMonth = latestHistories
-            .Where(h => h.Area?.Name != null &&
-                        (warehouseAreas.Contains(h.Area.Name) || receivingAreas.Contains(h.Area.Name)) &&
+        var batchStates = allPartBatches.Select(pb =>
+        {
+            var latestHistory = pb.PartHistories.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).LastOrDefault();
+            var area = latestHistory?.Area ?? pb.PartAcceptance?.Area ?? defaultArea;
+            var action = latestHistory?.Action ?? PartBatchHistoryAction.Acceptance;
+            var createdAt = latestHistory?.CreatedAt ?? pb.PartAcceptance?.CreatedAt ?? pb.ReceivedDate;
+            return new
+            {
+                Batch = pb,
+                Area = area,
+                AreaId = area?.Id ?? (defaultArea?.Id ?? 1),
+                AreaName = area?.Name ?? "",
+                Action = action,
+                CreatedAt = createdAt
+            };
+        }).ToList();
+
+        // Total Part Acceptance Ready Bulan Ini (Area Warehouse 1, Warehouse 2, Receiving dan action Acceptance di bulan ini)
+        var readyHistoriesMonth = batchStates
+            .Where(h => (warehouseAreas.Contains(h.AreaName) || receivingAreas.Contains(h.AreaName)) &&
                         h.Action == PartBatchHistoryAction.Acceptance &&
                         h.CreatedAt >= startOfMonth && h.CreatedAt < startOfNextMonth)
             .ToList();
         int totalPartAcceptanceReady = readyHistoriesMonth.Count;
-        long totalPartAcceptanceReadyQuantity = readyHistoriesMonth.Sum(h => (long)(h.PartBatch != null ? h.PartBatch.Quantity : 0));
+        long totalPartAcceptanceReadyQuantity = readyHistoriesMonth.Sum(h => (long)h.Batch.Quantity);
 
-        // Total Part Sudah di Stock In Bulan Ini (History terakhir area Warehouse 1, Warehouse 2 dan action StockIn di bulan ini)
-        var stockInHistoriesMonth = latestHistories
-            .Where(h => h.Area?.Name != null &&
-                        warehouseAreas.Contains(h.Area.Name) &&
+        // Total Part Sudah di Stock In Bulan Ini (Area Warehouse 1, Warehouse 2 dan action StockIn di bulan ini)
+        var stockInHistoriesMonth = batchStates
+            .Where(h => warehouseAreas.Contains(h.AreaName) &&
                         h.Action == PartBatchHistoryAction.StockIn &&
                         h.CreatedAt >= startOfMonth && h.CreatedAt < startOfNextMonth)
             .ToList();
         int totalPartStockIn = stockInHistoriesMonth.Count;
-        long totalPartStockInQuantity = stockInHistoriesMonth.Sum(h => (long)(h.PartBatch != null ? h.PartBatch.Quantity : 0));
+        long totalPartStockInQuantity = stockInHistoriesMonth.Sum(h => (long)h.Batch.Quantity);
 
         // Total Material Feeding Bulan Ini (Total Part/Item dan Total Quantity)
         var materialFeedingItemsQuery = _dbContext.MaterialFeedingItems
@@ -380,18 +386,17 @@ public class DashboardService : IDashboardService
         int totalPartsInWarehouse = await _dbContext.Parts.CountAsync();
 
         // Total Kuantitas Part di Warehouse (seluruh STK yang saat ini berada di area Warehouse)
-        var warehouseHistories = latestHistories
-            .Where(h => h.Area?.Name != null && warehouseAreas.Contains(h.Area.Name))
+        var warehouseHistories = batchStates
+            .Where(h => warehouseAreas.Contains(h.AreaName))
             .ToList();
 
         long totalPartQuantity = warehouseHistories
-            .Sum(h => (long)(h.PartBatch != null ? h.PartBatch.Quantity : 0));
+            .Sum(h => (long)h.Batch.Quantity);
 
         // Total STK berdasarkan Area (menampilkan seluruh area yang terdaftar di database)
-        var allAreas = await _dbContext.Areas.OrderBy(a => a.Id).ToListAsync();
-        var totalStkCount = latestHistories.Count;
+        var totalStkCount = batchStates.Count;
 
-        var stkCountsByArea = latestHistories
+        var stkCountsByArea = batchStates
             .Where(h => h.AreaId > 0)
             .GroupBy(h => h.AreaId)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -602,33 +607,31 @@ public class DashboardService : IDashboardService
                 .ThenInclude(pb => pb.Supplier)
             .ToListAsync();
 
-        // Identifikasi Customer Keys & Supplier Keys
+        // Identifikasi Customer Keys & Supplier Keys (diurutkan berdasarkan total volume kuantitas terbanyak)
         var customerKeys = acceptancesInYear
-            .Select(pa => pa.PartBatch?.Part?.Customer?.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct()
-            .Take(5)
-            .Cast<string>()
+            .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Part?.Customer?.Name))
+            .GroupBy(pa => pa.PartBatch!.Part!.Customer!.Name)
+            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .Select(g => g.Key)
             .ToList();
 
         var supplierKeys = acceptancesInYear
-            .Select(pa => pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct()
-            .Take(5)
-            .Cast<string>()
+            .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name))
+            .GroupBy(pa => pa.PartBatch?.Supplier?.Name ?? pa.PartBatch!.Part!.Supplier!.Name)
+            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .Select(g => g.Key)
             .ToList();
 
         // Fallback keys jika database belum memiliki cukup data
         if (!customerKeys.Any())
         {
-            var dbCustomers = await _dbContext.Customers.Take(5).Select(c => c.Name).ToListAsync();
+            var dbCustomers = await _dbContext.Customers.Select(c => c.Name).ToListAsync();
             customerKeys = dbCustomers.Any() ? dbCustomers : new List<string> { "PT Shinsei Densi", "PT Toho Precision", "Customer A", "Customer B" };
         }
 
         if (!supplierKeys.Any())
         {
-            var dbSuppliers = await _dbContext.Suppliers.Take(5).Select(s => s.Name).ToListAsync();
+            var dbSuppliers = await _dbContext.Suppliers.Select(s => s.Name).ToListAsync();
             supplierKeys = dbSuppliers.Any() ? dbSuppliers : new List<string> { "Murata", "Panasonic", "TDK", "Rohm", "Nichicon" };
         }
 
