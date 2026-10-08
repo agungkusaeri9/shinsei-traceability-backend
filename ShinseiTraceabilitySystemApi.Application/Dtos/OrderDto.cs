@@ -76,6 +76,49 @@ public class OrderCreateByPartDto: OrderCreateDto
     public List<OrderItemCreateDto> OrderItems { get; set; } = new();
 }
 
+public class OrderPartRequirementCreateDto
+{
+    [Required]
+    public int PartId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int QuantityPerUnit { get; set; }
+
+    public int? LineId { get; set; }
+    public int? MachineId { get; set; }
+}
+
+public class OrderCreateByPartRequirementDto
+{
+    [Required]
+    public string PONumber { get; set; } = null!;
+
+    [Required]
+    public int? CustomerId { get; set; }
+
+    [Required]
+    public int ProductId { get; set; }
+
+    [Required]
+    public char PCBModelFace { get; set; }
+
+    [Required]
+    public string OrderNumber { get; set; } = null!;
+
+    [Required]
+    public string LotNumber { get; set; } = null!;
+
+    [Required]
+    public DateTime Date { get; set; }
+
+    [Required]
+    [Range(1, int.MaxValue)]
+    public int LotQuantity { get; set; }
+
+    [Required]
+    public List<OrderPartRequirementCreateDto> Parts { get; set; } = [];
+}
+
 public class OrderCreateByProductDto: OrderCreateDto
 {
     public string? ProductCode { get; set; }

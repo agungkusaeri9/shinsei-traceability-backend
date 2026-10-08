@@ -240,6 +240,73 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
+        public async Task<OrderDto> CreateByPartRequirementAsync(OrderCreateByPartRequirementDto dto)
+        {
+            if (await _orderRepository.ExistsAsync(x => x.OrderNumber == dto.OrderNumber))
+                throw new InvalidOperationException("OrderNumber already exists.");
+
+            if (!await _customerRepository.ExistsAsync(x => x.Id == dto.CustomerId))
+                throw new InvalidOperationException("Customer not found.");
+
+            if (!await _productRepository.ExistsAsync(x => x.Id == dto.ProductId))
+                throw new InvalidOperationException("Product not found.");
+
+            if (dto.Parts == null || dto.Parts.Count == 0)
+                throw new InvalidOperationException("Order must have at least one part requirement.");
+
+            var partIds = dto.Parts.Select(x => x.PartId).Distinct().ToList();
+            var existingParts = await _partRepository.GetAllAsync(
+                filter: x => partIds.Contains(x.Id),
+                trackChanges: false);
+            var existingPartIds = existingParts.Select(x => x.Id).ToHashSet();
+            var missingPartIds = partIds.Where(id => !existingPartIds.Contains(id)).ToList();
+
+            if (missingPartIds.Any())
+                throw new KeyNotFoundException($"Parts not found: {string.Join(", ", missingPartIds)}.");
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try
+            {
+                var order = new Order
+                {
+                    OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber),
+                    CustomerId = dto.CustomerId is > 0 ? dto.CustomerId : null,
+                    ProductId = dto.ProductId,
+                    PCBModelFace = dto.PCBModelFace,
+                    OrderNumber = dto.OrderNumber,
+                    OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber),
+                    LotQuantity = dto.LotQuantity,
+                    Date = dto.Date,
+                    OrderType = "PART",
+                    Status = OrderStatus.Created,
+                    OrderParts = dto.Parts
+                        .GroupBy(x => new { x.PartId, x.LineId, x.MachineId })
+                        .Select(group =>
+                        {
+                            var requiredQuantity = group.Sum(x => x.QuantityPerUnit) * dto.LotQuantity;
+                            return new OrderParts
+                            {
+                                PartId = group.Key.PartId,
+                                PartCount = requiredQuantity,
+                                Deficit = requiredQuantity,
+                                LineId = group.Key.LineId is > 0 ? group.Key.LineId : null,
+                                MachineId = group.Key.MachineId is > 0 ? group.Key.MachineId : null
+                            };
+                        })
+                        .ToList()
+                };
+
+                var result = await _orderRepository.AddAsync(order);
+                await transaction.CommitAsync();
+
+                return await GetByIdAsync(result.Id);
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
 
         public async Task<OrderDto> UpdateByPartAsync(int id, OrderUpdateByPartDto dto)
         {
@@ -876,8 +943,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 var stksNeeded = (int)Math.Ceiling((double)orderPart.PartCount / partQty);
                 var stksAvailable = batches.Count;
 
-                // One entry per available STK batch
-                foreach (var batch in batches)
+                // Return only the STKs required for this part.
+                foreach (var batch in batches.Take(stksNeeded))
                 {
                     dto.AvailableParts.Add(new OrderPartDto
                     {
@@ -933,7 +1000,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.OrderLotId == orderLot.Id,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.Maker,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -948,22 +1015,28 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Customer = first.Customer?.Adapt<CustomerDto>(),
                 Product = first.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
-                Details = [.. orderList.SelectMany(o =>
-                    o.OrderParts
-                        .GroupBy(x => new { x.LineId, x.MachineId })
-                        .Select(g => new SmtResponseOrderDto
-                        {
-                            OrderId = o.Id,
-                            PoNumber = o.OrderPO!.PONumber,
-                            Line = g.First().Line?.Adapt<LineDto>(),
-                            Machine = g.First().Machine?.Adapt<MachineDto>(),
-                            PartBatches = PartBatchMapper.ToPartBatchDtoList(
-                                g.SelectMany(x => x.OrderPartStks)
-                                    .Select(x => x.PartBatch)
-                                    .DistinctBy(x => x.Id)
-                            )
-                        })
-                )]
+                Details = [.. orderList
+                    .SelectMany(order => order.OrderParts)
+                    .GroupBy(orderPart => new
+                    {
+                        InventoryCode = orderPart.Part.Code,
+                        orderPart.LineId,
+                        orderPart.MachineId
+                    })
+                    .Select(group => new ItemDetail
+                    {
+                        InventoryCode = group.Key.InventoryCode,
+                        Line = group.First().Line?.Adapt<LineDto>(),
+                        Machine = group.First().Machine?.Adapt<MachineDto>(),
+                        StkList = [.. group
+                            .SelectMany(orderPart => orderPart.OrderPartStks)
+                            .Select(x => new StkDetail
+                            {
+                                STKNumber = x.PartBatch.StkNumber,
+                                PartNumber = x.PartBatch.Part.Name
+                            })
+                            .DistinctBy(x => x.STKNumber)]
+                    })]
             };
         }
 

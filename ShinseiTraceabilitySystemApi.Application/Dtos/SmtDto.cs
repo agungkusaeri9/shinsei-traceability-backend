@@ -14,7 +14,21 @@ public class SmtGetOrderResponseDto
     public CustomerDto? Customer {get; set;}
     public ProductDto? Product {get; set;}
     public char PCBModelFace {get; set;}
-    public List<SmtResponseOrderDto> Details  {get; set;}= [];
+    public List<ItemDetail> Details  {get; set;}= [];
+}
+
+public class ItemDetail
+{
+    public required string InventoryCode { get; set; }
+    public LineDto? Line { get; set; }
+    public MachineDto? Machine { get; set; }
+    public List<StkDetail> StkList { get; set; } = [];
+}
+
+public class StkDetail
+{
+    public required string STKNumber { get; set; }
+    public required string PartNumber { get; set; }
 }
 
 public class SmtRegisterDto
