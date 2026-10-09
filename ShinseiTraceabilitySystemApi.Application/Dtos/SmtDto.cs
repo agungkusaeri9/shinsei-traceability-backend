@@ -33,8 +33,8 @@ public class StkDetail
 
 public class SmtRegisterDto
 {
-    public int OrderId {get; set;}
-    public int PartBatchId {get; set;}
+    public required string LotNumber {get; set;}
+    public List<int> PartBatchIds {get; set;} = [];
     public string? ProductSelect {get; set;}
 }
 

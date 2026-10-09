@@ -39,75 +39,137 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _logger = logger;
         }
 
-        public async Task<SmtResponseDto> CreateAsync(SmtRegisterDto dto)
+        public async Task<List<SmtResponseDto>> CreateAsync(SmtRegisterDto dto)
         {
-            var order = await _orderRepository.GetByAsync(o => o.Id == dto.OrderId, includeProperties: "OrderLot");
-            if (order == null)
-                throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
+            var partBatchIds = dto.PartBatchIds?.Distinct().ToList() ?? [];
+            if (partBatchIds.Count == 0)
+                throw new InvalidOperationException("PartBatchIds cannot be empty.");
 
-            var partBatch = await _partBatchRepository.GetByAsync(pb => pb.Id == dto.PartBatchId);
-            if (partBatch == null)
-                throw new KeyNotFoundException($"PartBatch with ID {dto.PartBatchId} not found.");
+            var existingPartBatchIds = (await _smtRepository.GetAllAsync(
+                filter: smt =>
+                    smt.Order!.OrderLot!.LotNumber == dto.LotNumber &&
+                    partBatchIds.Contains(smt.PartBatchId)
+            ))
+            .Select(smt => smt.PartBatchId)
+            .Distinct()
+            .ToList();
 
-            var entity = new Smt
+            if (existingPartBatchIds.Any())
             {
-                OrderId = dto.OrderId,
-                PartBatchId = dto.PartBatchId,
-                ProductSelect = dto.ProductSelect ?? string.Empty
-            };
+                throw new InvalidOperationException(
+                    $"PartBatches are already registered for lot {dto.LotNumber}: {string.Join(", ", existingPartBatchIds)}.");
+            }
 
-            var result = await _smtRepository.AddAsync(entity);
+            var partBatches = (await _partBatchRepository.GetAllAsync(
+                filter: pb => partBatchIds.Contains(pb.Id)
+            )).ToList();
+            var partBatchById = partBatches.ToDictionary(pb => pb.Id);
+            var missingPartBatchIds = partBatchIds
+                .Where(id => !partBatchById.ContainsKey(id))
+                .ToList();
 
-            await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+            if (missingPartBatchIds.Any())
+                throw new KeyNotFoundException($"PartBatches not found: {string.Join(", ", missingPartBatchIds)}.");
+
+            var orders = (await _orderRepository.GetAllAsync(
+                filter: o => o.OrderLot!.LotNumber == dto.LotNumber,
+                orderBy: q => q.OrderBy(o => o.Id),
+                includeProperties: "OrderLot,OrderParts.OrderPartStks",
+                trackChanges: true
+            )).ToList();
+
+            if (orders.Count == 0)
+                throw new KeyNotFoundException($"Orders with lot number {dto.LotNumber} not found.");
+
+            var orderByPartBatchId = orders
+                .SelectMany(order => order.OrderParts
+                    .SelectMany(orderPart => orderPart.OrderPartStks
+                        .Select(stk => new { stk.PartBatchId, Order = order })))
+                .GroupBy(x => x.PartBatchId)
+                .ToDictionary(group => group.Key, group => group.First().Order);
+
+            var unassignedPartBatchIds = partBatchIds
+                .Where(id => !orderByPartBatchId.ContainsKey(id))
+                .ToList();
+
+            if (unassignedPartBatchIds.Any())
             {
-                StkNumber = partBatch.StkNumber,
-                AreaId = SmtAreaId,
-                Action = PartBatchHistoryAction.Register
-            });
+                throw new KeyNotFoundException(
+                    $"PartBatches are not assigned to lot {dto.LotNumber}: {string.Join(", ", unassignedPartBatchIds)}.");
+            }
 
-            order.Status = OrderStatus.SmtRegister;
-            order.UpdatedAt = DateTime.UtcNow;
-            await _orderRepository.UpdateAsync(order);
-
-            return new SmtResponseDto
+            var responses = new List<SmtResponseDto>();
+            foreach (var partBatchId in partBatchIds)
             {
-                OrderId = result.OrderId,
-                LotNumber = order.OrderLot?.LotNumber,
-                ProductSelect = result.ProductSelect,
-                CreatedAt = result.CreatedAt,
-                UpdatedAt = result.UpdatedAt,
-                PrintStart = result.PrintStart,
-                PrintEnd = result.PrintEnd
-            };
+                var order = orderByPartBatchId[partBatchId];
+                var partBatch = partBatchById[partBatchId];
+                var result = await _smtRepository.AddAsync(new Smt
+                {
+                    OrderId = order.Id,
+                    PartBatchId = partBatchId,
+                    ProductSelect = dto.ProductSelect ?? string.Empty
+                });
+
+                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                {
+                    StkNumber = partBatch.StkNumber,
+                    AreaId = SmtAreaId,
+                    Action = PartBatchHistoryAction.Register
+                });
+
+                responses.Add(new SmtResponseDto
+                {
+                    OrderId = result.OrderId,
+                    LotNumber = dto.LotNumber,
+                    ProductSelect = result.ProductSelect,
+                    CreatedAt = result.CreatedAt,
+                    UpdatedAt = result.UpdatedAt,
+                    PrintStart = result.PrintStart,
+                    PrintEnd = result.PrintEnd
+                });
+            }
+
+            foreach (var order in orderByPartBatchId.Values.DistinctBy(order => order.Id))
+            {
+                order.Status = OrderStatus.SmtRegister;
+                order.UpdatedAt = DateTime.UtcNow;
+                await _orderRepository.UpdateAsync(order);
+            }
+
+            return responses;
         }
 
-        public async Task<SmtResponseDto> FinishAsync(SmtFinishDto dto)
+        public async Task<List<SmtResponseDto>> FinishAsync(SmtFinishDto dto)
         {
-            var smt = await _smtRepository.GetByAsync(s => s.Order!.OrderLot!.LotNumber == dto.LotNumber, "Order.OrderLot,PartBatch");
-            if (smt == null)
+            var smts = (await _smtRepository.GetAllAsync(
+                filter: s => s.Order!.OrderLot!.LotNumber == dto.LotNumber,
+                orderBy: q => q.OrderBy(x => x.Id),
+                includeProperties: "Order.OrderLot,PartBatch",
+                trackChanges: true
+            )).ToList();
+
+            if (smts.Count == 0)
                 throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
 
-            var order = await _orderRepository.GetByIdAsync(smt.OrderId);
-            if (order == null)
-                throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
-
-            if (smt.PrintStart == null)
-                smt.PrintStart = DateTime.Now;
-            else
-                smt.PrintEnd = DateTime.Now;
-
-            var result = await _smtRepository.UpdateAsync(smt);
-
-            await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+            var now = DateTime.Now;
+            foreach (var smt in smts)
             {
-                StkNumber = smt.PartBatch!.StkNumber,
-                AreaId = SmtAreaId,
-                Action = PartBatchHistoryAction.Finish
-            });
+                if (smt.PrintStart == null)
+                    smt.PrintStart = now;
+                else
+                    smt.PrintEnd = now;
 
-            // print SMT finish label — the finish state above is already saved, so only the
-            // actual network print stays best-effort; a missing PrinterConfig for the SMT area
-            // fails the request (unguarded lookup below).
+                await _smtRepository.UpdateAsync(smt);
+
+                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                {
+                    StkNumber = smt.PartBatch!.StkNumber,
+                    AreaId = SmtAreaId,
+                    Action = PartBatchHistoryAction.Finish
+                });
+            }
+
+            // Print one finish label for the lot, regardless of the number of orders.
             var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == SmtAreaId);
             if (printerConfig == null)
                 throw new KeyNotFoundException($"No printer configured for area {SmtAreaId}.");
@@ -127,20 +189,23 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 _logger.LogError(ex, "SMT finish label print failed for lot {Lot}", dto.LotNumber);
             }
 
-            order.Status = OrderStatus.SmtCompleted;
-            order.UpdatedAt = DateTime.UtcNow;
-            await _orderRepository.UpdateAsync(order);
-
-            return new SmtResponseDto
+            foreach (var order in smts.Select(x => x.Order!).DistinctBy(x => x.Id))
             {
-                OrderId = result.OrderId,
+                order.Status = OrderStatus.SmtCompleted;
+                order.UpdatedAt = DateTime.UtcNow;
+                await _orderRepository.UpdateAsync(order);
+            }
+
+            return smts.Select(smt => new SmtResponseDto
+            {
+                OrderId = smt.OrderId,
                 LotNumber = smt.Order!.OrderLot?.LotNumber,
-                ProductSelect = result.ProductSelect,
-                CreatedAt = result.CreatedAt,
-                UpdatedAt = result.UpdatedAt,
-                PrintStart = result.PrintStart,
-                PrintEnd = result.PrintEnd
-            };
+                ProductSelect = smt.ProductSelect,
+                CreatedAt = smt.CreatedAt,
+                UpdatedAt = smt.UpdatedAt,
+                PrintStart = smt.PrintStart,
+                PrintEnd = smt.PrintEnd
+            }).ToList();
         }
 
         public async Task<PaginatedList<SmtResponseDto>> GetByAsync(SmtFilter filter)
