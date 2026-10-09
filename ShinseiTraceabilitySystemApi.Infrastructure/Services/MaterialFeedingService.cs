@@ -228,14 +228,18 @@ public class MaterialFeedingService : IMaterialFeedingService
             {
                 // Recalculate deficit for each OrderPart based on fed STKs
                 var batchQtyByPartId = lockedBatches
-                    .GroupBy(b => b.PartId)
-                    .ToDictionary(g => g.Key, g => g.Sum(b => b.Quantity));
+                    .GroupBy(batch => batch.PartId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.Sum(batch => (long)batch.Quantity));
 
                 foreach (var orderPart in orderParts)
                 {
                     if (batchQtyByPartId.TryGetValue(orderPart.PartId, out var fedQty))
                     {
-                        orderPart.Deficit = Math.Max(0, orderPart.Deficit - fedQty);
+                        orderPart.Deficit = fedQty >= orderPart.Deficit
+                            ? 0
+                            : orderPart.Deficit - (int)fedQty;
                         await _orderPartRepository.UpdateAsync(orderPart);
                     }
                 }
