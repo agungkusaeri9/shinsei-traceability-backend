@@ -182,9 +182,30 @@ public class MaterialFeedingService : IMaterialFeedingService
                 }
             }
 
+            var orderParts = await _orderPartRepository.GetAllAsync(
+                filter: op => op.OrderId == dto.OrderId);
+                
+            var orderPartByPartId = orderParts.ToDictionary(op => op.PartId);
+            var unmatchedPartBatches = lockedBatches
+                .Where(batch => !orderPartByPartId.ContainsKey(batch.PartId))
+                .ToList();
+
+            if (unmatchedPartBatches.Any())
+            {
+                throw new InvalidOperationException(
+                    $"Part batches are not required by order: {string.Join(", ", unmatchedPartBatches.Select(batch => batch.StkNumber))}");
+            }
+
             var entity = dto.Adapt<MaterialFeeding>();
             entity.WorkerId = workerId;
             var saved = await _repository.AddAsync(entity);
+
+            _dbContext.OrderPartStks.AddRange(lockedBatches.Select(batch => new OrderPartStk
+            {
+                OrderPartId = orderPartByPartId[batch.PartId].Id,
+                PartBatchId = batch.Id
+            }));
+            await _dbContext.SaveChangesAsync();
 
             foreach (var partBatch in lockedBatches)
             {
@@ -206,9 +227,6 @@ public class MaterialFeedingService : IMaterialFeedingService
             if (order != null)
             {
                 // Recalculate deficit for each OrderPart based on fed STKs
-                var orderParts = await _orderPartRepository.GetAllAsync(
-                    filter: op => op.OrderId == dto.OrderId);
-
                 var batchQtyByPartId = lockedBatches
                     .GroupBy(b => b.PartId)
                     .ToDictionary(g => g.Key, g => g.Sum(b => b.Quantity));

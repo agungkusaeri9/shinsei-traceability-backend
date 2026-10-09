@@ -21,6 +21,18 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .WithMany()
                 .HasForeignKey(op => op.PartId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder
+                .HasOne(op => op.Line)
+                .WithMany()
+                .HasForeignKey(op => op.LineId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            builder
+                .HasOne(op => op.Machine)
+                .WithMany()
+                .HasForeignKey(op => op.MachineId)
+                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }
