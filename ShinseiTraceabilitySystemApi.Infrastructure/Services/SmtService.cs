@@ -131,9 +131,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             foreach (var order in orderByPartBatchId.Values.DistinctBy(order => order.Id))
             {
-                order.Status = OrderStatus.SmtRegister;
-                order.UpdatedAt = DateTime.UtcNow;
-                await _orderRepository.UpdateAsync(order);
+                if (order.Status != OrderStatus.Partial)
+                {
+                    order.Status = OrderStatus.SmtRegister;
+                    order.UpdatedAt = DateTime.UtcNow;
+                    await _orderRepository.UpdateAsync(order);
+                }
             }
 
             return responses;
@@ -191,9 +194,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             foreach (var order in smts.Select(x => x.Order!).DistinctBy(x => x.Id))
             {
-                order.Status = OrderStatus.SmtCompleted;
-                order.UpdatedAt = DateTime.UtcNow;
-                await _orderRepository.UpdateAsync(order);
+                if (order.Status != OrderStatus.Partial)
+                {
+                    order.Status = OrderStatus.SmtCompleted;
+                    order.UpdatedAt = DateTime.UtcNow;
+                    await _orderRepository.UpdateAsync(order);
+                }
             }
 
             return smts.Select(smt => new SmtResponseDto
