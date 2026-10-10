@@ -73,7 +73,7 @@ public class PartWithoutRackDto
     public string PartName { get; set; } = null!;
     public string? CustomerName { get; set; }
     public string? SupplierName { get; set; }
-    public int TotalQuantity { get; set; }
+    public long TotalQuantity { get; set; }
     public int StkCount { get; set; }
     public string Status { get; set; } = "No Rack Assigned";
 }
@@ -108,5 +108,5 @@ public class WarehouseTrendDto
 public class TrendDataPointDto
 {
     public string Period { get; set; } = null!;
-    public Dictionary<string, int> Values { get; set; } = new();
+    public Dictionary<string, long> Values { get; set; } = new();
 }

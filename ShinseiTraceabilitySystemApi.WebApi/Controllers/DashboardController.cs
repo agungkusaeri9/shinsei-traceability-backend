@@ -52,8 +52,8 @@ public class DashboardController : ControllerBase
     [HttpGet("stk-by-area")]
     public async Task<IActionResult> GetStkByAreaAsync()
     {
-        var dashboardData = await _dashboardService.GetWarehouseDashboardDataAsync();
-        return ResponseFormatter.Success(dashboardData.StkByArea, "Total STK based on Area retrieved successfully");
+        var data = await _dashboardService.GetStkByAreaAsync();
+        return ResponseFormatter.Success(data, "Total STK based on Area retrieved successfully");
     }
 
     [HttpGet("acceptance-trend")]

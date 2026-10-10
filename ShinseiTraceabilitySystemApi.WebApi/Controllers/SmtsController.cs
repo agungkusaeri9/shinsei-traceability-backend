@@ -27,7 +27,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPost]
-        [ProducesResponseType(typeof(SmtResponseDto), 201)]
+        [ProducesResponseType(typeof(List<SmtResponseDto>), 201)]
         public async Task<IActionResult> Create([FromBody] SmtRegisterDto dto)
         {
             var result = await _smtService.CreateAsync(dto);
@@ -35,7 +35,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPost("finish")]
-        [ProducesResponseType(typeof(SmtResponseDto), 200)]
+        [ProducesResponseType(typeof(List<SmtResponseDto>), 200)]
         public async Task<IActionResult> Finish([FromBody] SmtFinishDto dto)
         {
             var result = await _smtService.FinishAsync(dto);

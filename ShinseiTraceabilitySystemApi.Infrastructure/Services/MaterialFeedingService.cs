@@ -135,6 +135,7 @@ public class MaterialFeedingService : IMaterialFeedingService
     {
         var partBatchIds = dto.MaterialFeedingItems
              .Select(x => x.PartBatchId)
+             .Distinct()
              .ToList();
 
         int workerId = _currentUserService.UserId;
@@ -145,26 +146,34 @@ public class MaterialFeedingService : IMaterialFeedingService
         if (!await _orderRepository.ExistsAsync(x => x.Id == dto.OrderId))
             throw new KeyNotFoundException($"Order with ID {dto.OrderId} not found.");
 
-        if (await _repository.ExistsAsync(x => x.OrderId == dto.OrderId))
-            throw new InvalidOperationException($"MaterialFeeding for Order ID {dto.OrderId} already exists.");
+        var existing = await _repository.GetByAsync(
+            x => x.OrderId == dto.OrderId,
+            includeProperties: "MaterialFeedingItems");
+
+        var existingPartBatchIds = existing?.MaterialFeedingItems
+            .Select(x => x.PartBatchId)
+            .ToHashSet() ?? [];
+        var newPartBatchIds = partBatchIds
+            .Where(id => !existingPartBatchIds.Contains(id))
+            .ToList();
+
+        if (newPartBatchIds.Count == 0)
+        {
+            existing!.ProcessedDate = dto.ProcessedDate;
+            existing.WorkerId = workerId;
+            existing.UpdatedAt = DateTime.UtcNow;
+            await _repository.UpdateAsync(existing);
+            return await GetByIdAsync(existing.Id);
+        }
 
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
         
-            var orderItems = await _orderItemRepository.GetAllAsync(x => x.OrderId == dto.OrderId);
-            var orderItemPartBatchIds = orderItems
-                .Select(x => x.PartBatchId)
-                .ToList();
-
-            // if (!ArePartBatchListsEqual(partBatchIds, orderItemPartBatchIds))
-            //     throw new InvalidOperationException("MaterialFeeding items must match Order items.");
-
-            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(partBatchIds);
-            var distinctIds = partBatchIds.Distinct().ToList();
-            if (lockedBatches.Count != distinctIds.Count)
+            var lockedBatches = await _partBatchRepository.GetByIdsWithLockAsync(newPartBatchIds);
+            if (lockedBatches.Count != newPartBatchIds.Count)
             {
-                var missingId = distinctIds.Except(lockedBatches.Select(x => x.Id)).First();
+                var missingId = newPartBatchIds.Except(lockedBatches.Select(x => x.Id)).First();
                 throw new KeyNotFoundException($"PartBatch with ID {missingId} not found.");
             }
 
@@ -196,9 +205,37 @@ public class MaterialFeedingService : IMaterialFeedingService
                     $"Part batches are not required by order: {string.Join(", ", unmatchedPartBatches.Select(batch => batch.StkNumber))}");
             }
 
-            var entity = dto.Adapt<MaterialFeeding>();
-            entity.WorkerId = workerId;
-            var saved = await _repository.AddAsync(entity);
+            MaterialFeeding saved;
+            if (existing == null)
+            {
+                saved = await _repository.AddAsync(new MaterialFeeding
+                {
+                    OrderId = dto.OrderId,
+                    ProcessedDate = dto.ProcessedDate,
+                    WorkerId = workerId,
+                    MaterialFeedingItems = newPartBatchIds.Select(partBatchId => new MaterialFeedingItem
+                    {
+                        PartBatchId = partBatchId
+                    }).ToList()
+                });
+            }
+            else
+            {
+                existing.ProcessedDate = dto.ProcessedDate;
+                existing.WorkerId = workerId;
+                existing.UpdatedAt = DateTime.UtcNow;
+
+                foreach (var partBatchId in newPartBatchIds)
+                {
+                    existing.MaterialFeedingItems.Add(new MaterialFeedingItem
+                    {
+                        MaterialFeedingId = existing.Id,
+                        PartBatchId = partBatchId
+                    });
+                }
+
+                saved = await _repository.UpdateAsync(existing);
+            }
 
             _dbContext.OrderPartStks.AddRange(lockedBatches.Select(batch => new OrderPartStk
             {
@@ -228,14 +265,18 @@ public class MaterialFeedingService : IMaterialFeedingService
             {
                 // Recalculate deficit for each OrderPart based on fed STKs
                 var batchQtyByPartId = lockedBatches
-                    .GroupBy(b => b.PartId)
-                    .ToDictionary(g => g.Key, g => g.Sum(b => b.Quantity));
+                    .GroupBy(batch => batch.PartId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.Sum(batch => (long)batch.Quantity));
 
                 foreach (var orderPart in orderParts)
                 {
                     if (batchQtyByPartId.TryGetValue(orderPart.PartId, out var fedQty))
                     {
-                        orderPart.Deficit = Math.Max(0, orderPart.Deficit - fedQty);
+                        orderPart.Deficit = fedQty >= orderPart.Deficit
+                            ? 0
+                            : orderPart.Deficit - (int)fedQty;
                         await _orderPartRepository.UpdateAsync(orderPart);
                     }
                 }

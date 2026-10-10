@@ -298,6 +298,42 @@ public class DashboardService : IDashboardService
         return result;
     }
 
+    public async Task<List<AreaStkSummaryDto>> GetStkByAreaAsync()
+    {
+        var latestHistoryIds = _dbContext.PartHistories
+            .GroupBy(history => history.PartBatchId)
+            .Select(group => group.Max(history => history.Id));
+
+        var countsByArea = await _dbContext.PartHistories
+            .Where(history => latestHistoryIds.Contains(history.Id) && history.AreaId > 0)
+            .GroupBy(history => history.AreaId)
+            .Select(group => new
+            {
+                AreaId = group.Key,
+                Count = group.Count()
+            })
+            .ToDictionaryAsync(x => x.AreaId, x => x.Count);
+
+        var total = countsByArea.Values.Sum();
+        var areas = await _dbContext.Areas
+            .OrderBy(area => area.Id)
+            .ToListAsync();
+
+        return areas.Select(area =>
+        {
+            countsByArea.TryGetValue(area.Id, out var count);
+            return new AreaStkSummaryDto
+            {
+                AreaId = area.Id,
+                AreaName = area.Name,
+                StkCount = count,
+                Percentage = total > 0
+                    ? Math.Round((double)count / total * 100, 1)
+                    : 0
+            };
+        }).ToList();
+    }
+
     public async Task<WarehouseDashboardDto> GetWarehouseDashboardDataAsync()
     {
         var allPartBatches = await _dbContext.PartBatches
@@ -430,7 +466,7 @@ public class DashboardService : IDashboardService
                 PartName = p.Name,
                 CustomerName = p.Customer != null ? p.Customer.Name : null,
                 SupplierName = p.Supplier != null ? p.Supplier.Name : null,
-                TotalQuantity = p.PartBatches.Sum(pb => pb.Quantity),
+                TotalQuantity = p.PartBatches.Sum(pb => (long)pb.Quantity),
                 StkCount = p.PartBatches.Count,
                 Status = "No Rack Assigned"
             })
@@ -524,7 +560,7 @@ public class DashboardService : IDashboardService
                 PartName = p.Name,
                 CustomerName = p.Customer != null ? p.Customer.Name : null,
                 SupplierName = p.Supplier != null ? p.Supplier.Name : null,
-                TotalQuantity = p.PartBatches.Sum(pb => pb.Quantity),
+                TotalQuantity = p.PartBatches.Sum(pb => (long)pb.Quantity),
                 StkCount = p.PartBatches.Count,
                 Status = "No Rack Assigned"
             })
@@ -649,21 +685,21 @@ public class DashboardService : IDashboardService
             var dayDate = startOfWeek.AddDays(i);
             var dayAcceptances = acceptancesInYear.Where(pa => pa.ReceivedDate.Date == dayDate.Date).ToList();
 
-            var custValues = new Dictionary<string, int>();
+            var custValues = new Dictionary<string, long>();
             foreach (var key in customerKeys)
             {
                 var sum = dayAcceptances
                     .Where(pa => (pa.PartBatch?.Part?.Customer?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 custValues[key] = sum;
             }
 
-            var suppValues = new Dictionary<string, int>();
+            var suppValues = new Dictionary<string, long>();
             foreach (var key in supplierKeys)
             {
                 var sum = dayAcceptances
                     .Where(pa => (pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 suppValues[key] = sum;
             }
 
@@ -690,21 +726,21 @@ public class DashboardService : IDashboardService
                 pa.ReceivedDate.Day >= startDay &&
                 pa.ReceivedDate.Day <= endDay).ToList();
 
-            var custValues = new Dictionary<string, int>();
+            var custValues = new Dictionary<string, long>();
             foreach (var key in customerKeys)
             {
                 var sum = weekAcceptances
                     .Where(pa => (pa.PartBatch?.Part?.Customer?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 custValues[key] = sum;
             }
 
-            var suppValues = new Dictionary<string, int>();
+            var suppValues = new Dictionary<string, long>();
             foreach (var key in supplierKeys)
             {
                 var sum = weekAcceptances
                     .Where(pa => (pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 suppValues[key] = sum;
             }
 
@@ -723,21 +759,21 @@ public class DashboardService : IDashboardService
                 pa.ReceivedDate.Year == currentYear &&
                 pa.ReceivedDate.Month == m).ToList();
 
-            var custValues = new Dictionary<string, int>();
+            var custValues = new Dictionary<string, long>();
             foreach (var key in customerKeys)
             {
                 var sum = monthAcceptances
                     .Where(pa => (pa.PartBatch?.Part?.Customer?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 custValues[key] = sum;
             }
 
-            var suppValues = new Dictionary<string, int>();
+            var suppValues = new Dictionary<string, long>();
             foreach (var key in supplierKeys)
             {
                 var sum = monthAcceptances
                     .Where(pa => (pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name ?? "") == key)
-                    .Sum(pa => pa.PartBatch?.Quantity ?? 0);
+                    .Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0));
                 suppValues[key] = sum;
             }
 

@@ -6,7 +6,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 
 public interface ISmtService
 {
-    Task<SmtResponseDto> CreateAsync(SmtRegisterDto dto);
-    Task<SmtResponseDto> FinishAsync(SmtFinishDto dto);
+    Task<List<SmtResponseDto>> CreateAsync(SmtRegisterDto dto);
+    Task<List<SmtResponseDto>> FinishAsync(SmtFinishDto dto);
     Task<PaginatedList<SmtResponseDto>> GetByAsync(SmtFilter filter);
 }
