@@ -291,15 +291,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 }
             }
 
-            // Keep distinct by LocationId, preferring the first one if duplicates exist
+            // Keep distinct by LocationId and Position
             locationDetails = locationDetails
-                .GroupBy(x => x.LocationId)
+                .GroupBy(x => (x.LocationId, Position: x.Position ?? ""))
                 .Select(g => g.First())
                 .ToList();
 
-            foreach (var detail in locationDetails)
+            foreach (var detail in locationDetails.Select(x => x.LocationId).Distinct())
             {
-                var lid = detail.LocationId;
+                var lid = detail;
                 var loc = await _locationRepository.GetByIdAsync(lid);
                 if (loc == null)
                     throw new KeyNotFoundException($"Location with ID {lid} not found.");
@@ -308,9 +308,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     throw new InvalidOperationException($"Location ID {lid} ('{loc.Name}' Level={loc.Level}) must be a valid location.");
             }
 
-            foreach (var detail in locationDetails)
+            foreach (var detail in locationDetails.Select(x => x.LocationId).Distinct())
             {
-                var lid = detail.LocationId;
+                var lid = detail;
                 var loc = await _locationRepository.GetByIdAsync(lid);
                 if (loc?.Level == "BIN")
                 {
@@ -321,31 +321,27 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 }
             }
 
-            var existingPartLocationIds = existingPart.PartLocations?.Select(pl => pl.LocationId).ToHashSet() ?? new HashSet<int>();
-            var desiredLocationIds = locationDetails.Select(x => x.LocationId).ToHashSet();
+            var desiredLocationKeys = locationDetails.Select(x => (x.LocationId, Position: x.Position ?? "")).ToHashSet();
+            var existingPartLocationKeys = existingPart.PartLocations?.Select(pl => (pl.LocationId, Position: pl.Position ?? "")).ToHashSet() ?? new HashSet<(int LocationId, string Position)>();
 
             var toRemove = existingPart.PartLocations?
-                .Where(pl => !desiredLocationIds.Contains(pl.LocationId))
+                .Where(pl => !desiredLocationKeys.Contains((pl.LocationId, pl.Position ?? "")))
                 .ToList() ?? new List<PartLocation>();
             foreach (var pl in toRemove)
             {
                 _dbContext.PartLocations.Remove(pl);
             }
 
-            // Update existing ones
-            foreach (var pl in existingPart.PartLocations ?? new List<PartLocation>())
+            // Update existing ones (just qty and timestamp)
+            var remainingExisting = existingPart.PartLocations?.Except(toRemove).ToList() ?? new List<PartLocation>();
+            foreach (var pl in remainingExisting)
             {
-                var match = locationDetails.FirstOrDefault(x => x.LocationId == pl.LocationId);
-                if (match.LocationId != 0) // if found
-                {
-                    pl.Position = match.Position ?? "";
-                    pl.Qty = existingPart.Qty;
-                }
+                pl.Qty = existingPart.Qty;
             }
 
             // Add new ones
             var toAdd = locationDetails
-                .Where(d => !existingPartLocationIds.Contains(d.LocationId))
+                .Where(d => !existingPartLocationKeys.Contains((d.LocationId, d.Position ?? "")))
                 .ToList();
             foreach (var detail in toAdd)
             {
@@ -357,9 +353,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 });
             }
 
-            foreach (var pl in existingPart.PartLocations ?? new List<PartLocation>())
+            foreach (var pl in remainingExisting)
             {
                 pl.UpdatedAt = DateTime.UtcNow;
+            }
+            foreach (var pl in toAdd)
+            {
+                // New entries will get CreatedAt/UpdatedAt set properly if EF does it or we can set it here if required
+                // Existing entity logic seems to only set UpdatedAt explicitly
             }
 
             await _dbContext.SaveChangesAsync();
