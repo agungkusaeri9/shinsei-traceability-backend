@@ -82,7 +82,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                             &&
                             (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
                             &&
-                            (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type),
+                            (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type)
+                            &&
+                            (string.IsNullOrEmpty(filter.BarcodeMatching) || x.BarcodeMatching == filter.BarcodeMatching),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
@@ -107,7 +109,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     &&
                     (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
                     &&
-                    (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type),
+                    (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type)
+                    &&
+                    (string.IsNullOrEmpty(filter.BarcodeMatching) || x.BarcodeMatching == filter.BarcodeMatching),
                 orderBy: q => q.OrderBy(x => x.Name),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
