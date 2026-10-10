@@ -8,5 +8,6 @@ namespace ShinseiTraceabilitySystemApi.Domain.Enums
         StockOut = 3,
         Register = 4,
         Finish = 5,
+        Delivered = 6,
     }
 }
