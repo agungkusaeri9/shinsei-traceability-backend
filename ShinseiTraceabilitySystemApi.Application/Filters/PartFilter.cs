@@ -6,5 +6,6 @@ namespace ShinseiTraceabilitySystemApi.Application.Filters
         public int? CustomerId { get; set; }
         public int? AreaId { get; set; }
         public string? Type { get; set; }
+        public string? BarcodeMatching { get; set; }
     }
 }
