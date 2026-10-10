@@ -39,15 +39,6 @@ public class LocationFlatDto
     public List<LocationPartDetailDto> Parts { get; set; } = new List<LocationPartDetailDto>();
 }
 
-public class LocationQrFilterDto
-{
-    public int? AreaId { get; set; }
-    public string? Rack { get; set; }
-    public List<string>? Racks { get; set; }
-    public string? Shelf { get; set; }
-    public string? Bin { get; set; }
-}
-
 public class LocationCreateDto
 {
     [System.ComponentModel.DataAnnotations.Required]
