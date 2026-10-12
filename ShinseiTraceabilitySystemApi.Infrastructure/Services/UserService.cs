@@ -88,11 +88,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (duplicate != null)
                 throw new InvalidOperationException("Username or Code already exists.");
 
+            var currentPassword = existing.Password;
             dto.Adapt(existing);
             existing.UpdatedAt = DateTime.UtcNow;
-            if (dto.Password != null && dto.PasswordConfirmation != null)
+            if (!string.IsNullOrWhiteSpace(dto.Password))
             {
                 existing.Password = _passwordHasher.HashPassword(dto.Password);
+            }
+            else
+            {
+                existing.Password = currentPassword;
             }
             var updatedEntity = await _userRepository.UpdateAsync(existing);
 
