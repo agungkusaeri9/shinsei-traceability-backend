@@ -897,7 +897,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         private async Task PopulatePartAvailabilityAsync(OrderDto dto, IEnumerable<OrderParts> orderParts)
         {
-            var parts = orderParts.ToList();
+            var parts = orderParts
+                .Where(orderPart => orderPart.Deficit > 0)
+                .ToList();
             if (!parts.Any()) return;
 
             var partIds = parts.Select(op => op.PartId).Distinct().ToList();
@@ -940,7 +942,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     continue;
                 }
 
-                var stksNeeded = (int)Math.Ceiling((double)orderPart.PartCount / partQty);
+                var stksNeeded = (int)Math.Ceiling((double)orderPart.Deficit / partQty);
                 var stksAvailable = batches.Count;
 
                 // Return only the STKs required for this part.
@@ -991,14 +993,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return true;
         }
 
-        public async Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber)
+        public async Task<SmtGetOrderResponseDto> GetByLotNumber(string lotNumber, int productId)
         {
-            var orderLot = await _orderLotService.GetByLotNumberAsync(LotNumber);
+            if (string.IsNullOrWhiteSpace(lotNumber))
+                throw new ArgumentException("LotNumber is required.");
+
+            if (productId <= 0)
+                throw new ArgumentException("ProductId must be greater than zero.");
+
+            var orderLot = await _orderLotService.GetByLotNumberAsync(lotNumber);
             if (orderLot == null)
-                throw new KeyNotFoundException("Order not found.");
+                throw new KeyNotFoundException("Order lot not found.");
 
             var orders = await _orderRepository.GetAllAsync(
-                filter: x => x.OrderLotId == orderLot.Id,
+                filter: x => x.OrderLotId == orderLot.Id && x.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
@@ -1026,16 +1034,13 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     .Select(group => new ItemDetail
                     {
                         InventoryCode = group.Key.InventoryCode,
+                        PartNumber = group.First().Part.Name,
                         Line = group.First().Line?.Adapt<LineDto>(),
                         Machine = group.First().Machine?.Adapt<MachineDto>(),
                         StkList = [.. group
                             .SelectMany(orderPart => orderPart.OrderPartStks)
-                            .Select(x => new StkDetail
-                            {
-                                STKNumber = x.PartBatch.StkNumber,
-                                PartNumber = x.PartBatch.Part.Name
-                            })
-                            .DistinctBy(x => x.STKNumber)]
+                            .Select(link => link.PartBatch.StkNumber)
+                            .Distinct()]
                     })]
             };
         }

@@ -17,7 +17,7 @@ public interface IOrderService
     Task<OrderDto> CreateByProductWithPartsAsync(OrderCreateByProductDto dto);
     Task<OrderDto> UpdateByPartAsync(int id, OrderUpdateByPartDto dto);
     Task<OrderDto> UpdateByProductAsync(int id, OrderUpdateByProductDto dto);
-    Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber);
+    Task<SmtGetOrderResponseDto> GetByLotNumber(string lotNumber, int productId);
     Task<bool> DeleteAsync(int id);
     Task<bool> DeleteOrderItemAsync(int orderId, int orderItemId, string reason);
 }

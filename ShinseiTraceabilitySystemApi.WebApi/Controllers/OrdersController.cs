@@ -103,10 +103,12 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success("Order item removed / adjusted successfully");
         }
 
-        [HttpGet("lot/{lot_number}")]
-        public async Task<IActionResult> GetByLot(string lot_number)
+        [HttpGet("lot")]
+        public async Task<IActionResult> GetByLot(
+            [FromQuery] string lotNumber,
+            [FromQuery] int productId)
         {
-            var data = await _orderService.GetByLotNumber(lot_number);
+            var data = await _orderService.GetByLotNumber(lotNumber, productId);
             return ResponseFormatter.Success(data, "Success");
         }
     }

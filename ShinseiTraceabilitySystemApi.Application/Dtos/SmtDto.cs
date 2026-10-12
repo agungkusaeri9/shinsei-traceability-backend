@@ -20,9 +20,10 @@ public class SmtGetOrderResponseDto
 public class ItemDetail
 {
     public required string InventoryCode { get; set; }
+    public required string PartNumber { get; set; }
     public LineDto? Line { get; set; }
     public MachineDto? Machine { get; set; }
-    public List<StkDetail> StkList { get; set; } = [];
+    public List<string> StkList { get; set; } = [];
 }
 
 public class StkDetail
