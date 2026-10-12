@@ -21,6 +21,8 @@ public class Part : BaseEntity<int>
 
     public string? BarcodeMatching { get; set; }
 
+    public string? BarcodeContent { get; set; }
+
     public int? SupplierId { get; set; }
 
     [ForeignKey(nameof(SupplierId))]

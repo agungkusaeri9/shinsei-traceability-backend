@@ -11,6 +11,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? Desc { get; set; }
         public string? Type { get; set; }
         public string? BarcodeMatching { get; set; }
+        public string? BarcodeContent { get; set; }
         public int? Qty { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
         public List<AreaDto> Areas { get; set; } = new();
@@ -28,6 +29,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string PartName { get; set; } = string.Empty;
         public string? Type { get; set; }
         public string? BarcodeMatching { get; set; }
+        public string? BarcodeContent { get; set; }
         public int? Qty { get; set; }
         public List<PartLocationDto> Locations { get; set; } = new();
         public List<AreaDto> Areas { get; set; } = new();
@@ -63,6 +65,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
 
         public string? BarcodeMatching { get; set; }
 
+        public string? BarcodeContent { get; set; }
+
         public int? Qty { get; set; }
 
         public List<PartDynamicLocationDto>? Locations { get; set; }
@@ -91,6 +95,8 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public string? Type { get; set; }
 
         public string? BarcodeMatching { get; set; }
+
+        public string? BarcodeContent { get; set; }
 
         public int? Qty { get; set; }
 
