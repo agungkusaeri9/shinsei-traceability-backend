@@ -806,6 +806,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BarcodeContent")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("BarcodeMatching")
                         .HasColumnType("longtext");
 
