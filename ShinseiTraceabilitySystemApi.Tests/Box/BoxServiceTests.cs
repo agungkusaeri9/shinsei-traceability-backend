@@ -18,7 +18,10 @@ public class BoxServiceTests
     public BoxServiceTests()
     {
         _repoMock = new Mock<IGenericRepository<DomainEntites.Box>>(MockBehavior.Strict);
-        _sut = new BoxService(_repoMock.Object);
+        _sut = new BoxService(
+            _repoMock.Object,
+            new Mock<IGenericRepository<AssyBox>>().Object,
+            new Mock<IGenericRepository<OrderPO>>().Object);
     }
 
     [Fact]

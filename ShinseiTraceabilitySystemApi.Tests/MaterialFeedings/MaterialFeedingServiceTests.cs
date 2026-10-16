@@ -40,6 +40,7 @@ public class MaterialFeedingServiceTests
             orderRepo?.Object ?? new Mock<IOrderRepository>().Object,
             orderItemRepo?.Object ?? new Mock<IOrderItemRepository>().Object,
             userRepo?.Object ?? new Mock<IUserRepository>().Object,
+            new Mock<IGenericRepository<OrderParts>>().Object,
             dbContext,
             currentUserService?.Object ?? new Mock<ICurrentUserService>().Object,
             partHistoryService?.Object ?? new Mock<IPartHistoryService>().Object
