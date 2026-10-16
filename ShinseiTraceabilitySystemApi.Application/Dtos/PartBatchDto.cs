@@ -14,6 +14,7 @@ public class PartBatchDto
     public MakerDto? Maker { get; set; }
     // public SupplierDto? Supplier { get; set; }
     public string? LatestHistory { get; set; }
+    public string? LatestLocation { get; set; }
     public StockInLocationDto? StockInLocation { get; set; }
     public DateTime? ExpiredDate { get; set; }
     public DateTime ReceivedDate { get; set; }

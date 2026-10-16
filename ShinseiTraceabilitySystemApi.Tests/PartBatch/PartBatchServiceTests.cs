@@ -4,6 +4,8 @@ using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using Xunit;
 
 namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
@@ -82,6 +84,39 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
             Assert.Equal("STK002", result[0].StkNumber);
         }
         
+        [Fact]
+        public void ToPartBatchDto_ShouldMapLatestHistoryLocation()
+        {
+            var batch = new PartBatch
+            {
+                Id = 1,
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 2,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 2, Name = "Warehouse 2" },
+                        Action = PartBatchHistoryAction.StockOut
+                    },
+                    new PartHistory
+                    {
+                        Id = 2,
+                        AreaId = 3,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 3, Name = "SMT" },
+                        Action = PartBatchHistoryAction.Acceptance
+                    }
+                ]
+            };
+
+            var result = PartBatchMapper.ToPartBatchDto(batch);
+
+            Assert.Equal("Acceptance", result.LatestHistory);
+            Assert.Equal("SMT", result.LatestLocation);
+        }
+
         [Fact]
         public async Task GetAvailableByPartIdAsync_ShouldThrowKeyNotFound_WhenPartNotFound()
         {

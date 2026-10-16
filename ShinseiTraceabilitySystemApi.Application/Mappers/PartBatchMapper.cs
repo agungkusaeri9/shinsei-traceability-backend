@@ -25,6 +25,10 @@ public static class PartBatchMapper
             };
         }
 
+        var latestHistory = entity.PartHistories?
+            .OrderByDescending(history => history.Id)
+            .FirstOrDefault();
+
         return new PartBatchDto
         {
             Id = entity.Id,
@@ -36,9 +40,8 @@ public static class PartBatchMapper
             ExpiredDate = entity.ExpiredDate,
             ReceivedDate = entity.ReceivedDate,
             CreatedAt = entity.CreatedAt,
-            LatestHistory = entity.PartHistories != null && entity.PartHistories.Any()
-                ? entity.PartHistories.OrderByDescending(x => x.Id).FirstOrDefault()?.Action.ToString()
-                : null,
+            LatestHistory = latestHistory?.Action.ToString(),
+            LatestLocation = latestHistory?.Area?.Name,
             StockInLocation = stockInLocation,
 
             Part = entity.Part != null ? PartMapper.ToPartNewDto(entity.Part)! : null!,

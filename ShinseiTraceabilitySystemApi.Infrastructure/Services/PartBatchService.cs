@@ -44,7 +44,7 @@ public class PartBatchService : IPartBatchService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.StkNumber.Contains(filter.Search),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
         );
 
         var dtoList = PartBatchMapper.ToPartBatchDtoList(data.Items);
@@ -64,7 +64,7 @@ public class PartBatchService : IPartBatchService
             filter: x => string.IsNullOrEmpty(filter.Search) ||
                          x.StkNumber.Contains(filter.Search),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
         );
         return PartBatchMapper.ToPartBatchDtoList(data);
     }
@@ -73,7 +73,7 @@ public class PartBatchService : IPartBatchService
     {
         var entity = await _repository.GetByAsync(
             x => x.Id == id,
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
         );
 
         if (entity == null)
