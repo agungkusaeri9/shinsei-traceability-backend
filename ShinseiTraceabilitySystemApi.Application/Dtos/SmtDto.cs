@@ -39,6 +39,11 @@ public class SmtRegisterDto
     public string? ProductSelect {get; set;}
 }
 
+public class SmtAcceptanceDto
+{
+    public required string StkNumber { get; set; }
+}
+
 public class SmtFinishDto
 {
     public string LotNumber {get; set;} = null!;

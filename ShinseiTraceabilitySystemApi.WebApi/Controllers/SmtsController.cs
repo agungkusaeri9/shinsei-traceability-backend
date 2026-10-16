@@ -34,6 +34,14 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(result, "SMT created successfully", 201);
         }
 
+        [HttpPost("acceptance")]
+        [ProducesResponseType(typeof(PartHistoryDto), 201)]
+        public async Task<IActionResult> Acceptance([FromBody] SmtAcceptanceDto dto)
+        {
+            var result = await _smtService.AcceptanceAsync(dto);
+            return ResponseFormatter.Success(result, "SMT acceptance recorded successfully", 201);
+        }
+
         [HttpPost("finish")]
         [ProducesResponseType(typeof(List<SmtResponseDto>), 200)]
         public async Task<IActionResult> Finish([FromBody] SmtFinishDto dto)
