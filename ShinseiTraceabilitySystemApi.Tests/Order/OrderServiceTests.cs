@@ -77,7 +77,8 @@ public class OrderServiceTests
             dbContext,
             currentUserServiceMock.Object,
             orderLotServiceMock.Object,
-            orderPORepositoryMock.Object
+            orderPORepositoryMock.Object,
+            new Mock<IPartHistoryService>().Object
         );
     }
 
@@ -657,5 +658,74 @@ public class OrderServiceTests
         productRepositoryMock.VerifyAll();
         productPartRepositoryMock.VerifyAll();
         partBatchRepositoryMock.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetByLotNumber_ReturnsOnlyStksWithLatestSmtAcceptance()
+    {
+        var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
+        var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
+        var lot = new OrderLot { Id = 1, LotNumber = "LOT-1" };
+        var part = new Part { Id = 1, Code = "PART-1", Name = "Part 1" };
+        var acceptedBatch = new PartBatch
+        {
+            Id = 1,
+            StkNumber = "STK-ACCEPTED",
+            Part = part,
+            PartHistories =
+            [
+                new PartHistory { Id = 1, AreaId = 2, Action = PartBatchHistoryAction.StockOut },
+                new PartHistory { Id = 2, AreaId = 3, Action = PartBatchHistoryAction.Acceptance }
+            ]
+        };
+        var movedBatch = new PartBatch
+        {
+            Id = 2,
+            StkNumber = "STK-MOVED",
+            Part = part,
+            PartHistories =
+            [
+                new PartHistory { Id = 3, AreaId = 3, Action = PartBatchHistoryAction.Acceptance },
+                new PartHistory { Id = 4, AreaId = 3, Action = PartBatchHistoryAction.Register }
+            ]
+        };
+        var orderPart = new OrderParts
+        {
+            Id = 1,
+            Part = part,
+            OrderPartStks =
+            [
+                new OrderPartStk { Id = 1, PartBatch = acceptedBatch },
+                new OrderPartStk { Id = 2, PartBatch = movedBatch }
+            ]
+        };
+        var order = new Order
+        {
+            Id = 1,
+            ProductId = 10,
+            OrderLotId = lot.Id,
+            OrderLot = lot,
+            OrderParts = [orderPart]
+        };
+
+        orderLotServiceMock
+            .Setup(service => service.GetByLotNumberAsync("LOT-1"))
+            .ReturnsAsync(lot);
+        orderRepositoryMock
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Order, bool>>>(),
+                It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
+                It.Is<string>(includes => includes.Contains("PartHistories")),
+                false))
+            .ReturnsAsync([order]);
+
+        var sut = CreateSut(
+            orderRepositoryMock,
+            orderLotServiceMock: orderLotServiceMock);
+
+        var result = await sut.GetByLotNumber("LOT-1", 10);
+
+        var detail = Assert.Single(result.Details);
+        Assert.Equal(["STK-ACCEPTED"], detail.StkList);
     }
 }

@@ -1008,7 +1008,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.OrderLotId == orderLot.Id && x.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -1018,28 +1018,37 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             // if (first.Status == OrderStatus.SmtCompleted || first.Status == OrderStatus.SmtRegister)
             //     throw new KeyNotFoundException("Order not found.");
 
+            var acceptedStks = orderList
+                .SelectMany(order => order.OrderParts)
+                .SelectMany(orderPart => orderPart.OrderPartStks
+                    .Where(link =>
+                    {
+                        var latestHistory = link.PartBatch.PartHistories.MaxBy(history => history.Id);
+                        return latestHistory?.AreaId == 3
+                            && latestHistory.Action == PartBatchHistoryAction.Acceptance;
+                    })
+                    .Select(link => new { OrderPart = orderPart, link.PartBatch }));
+
             return new SmtGetOrderResponseDto
             {
                 Customer = first.Customer?.Adapt<CustomerDto>(),
                 Product = first.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
-                Details = [.. orderList
-                    .SelectMany(order => order.OrderParts)
-                    .GroupBy(orderPart => new
+                Details = [.. acceptedStks
+                    .GroupBy(item => new
                     {
-                        InventoryCode = orderPart.Part.Code,
-                        orderPart.LineId,
-                        orderPart.MachineId
+                        InventoryCode = item.OrderPart.Part.Code,
+                        item.OrderPart.LineId,
+                        item.OrderPart.MachineId
                     })
                     .Select(group => new ItemDetail
                     {
                         InventoryCode = group.Key.InventoryCode,
-                        PartNumber = group.First().Part.Name,
-                        Line = group.First().Line?.Adapt<LineDto>(),
-                        Machine = group.First().Machine?.Adapt<MachineDto>(),
+                        PartNumber = group.First().OrderPart.Part.Name,
+                        Line = group.First().OrderPart.Line?.Adapt<LineDto>(),
+                        Machine = group.First().OrderPart.Machine?.Adapt<MachineDto>(),
                         StkList = [.. group
-                            .SelectMany(orderPart => orderPart.OrderPartStks)
-                            .Select(link => link.PartBatch.StkNumber)
+                            .Select(item => item.PartBatch.StkNumber)
                             .Distinct()]
                     })]
             };
