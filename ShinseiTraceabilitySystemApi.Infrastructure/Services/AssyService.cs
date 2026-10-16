@@ -42,6 +42,49 @@ public class AssyService : IAssyService
         _partHistoryService = partHistoryService;
     }
 
+    public async Task<PartHistoryDto> AcceptanceAsync(AssyAcceptanceDto dto)
+    {
+        var stkNumber = dto.StkNumber?.Trim();
+        if (string.IsNullOrWhiteSpace(stkNumber))
+            throw new ArgumentException("StkNumber is required.");
+
+        var partBatch = await _partBatchRepository.GetByAsync(
+            batch => batch.StkNumber == stkNumber);
+        if (partBatch == null)
+            throw new KeyNotFoundException($"PartBatch with STK {stkNumber} not found.");
+
+        var latestHistory = await _partHistoryService.GetLatestByStkNumberAsync(stkNumber);
+        var areaName = latestHistory.AreaName?.Trim();
+
+        var isWarehouse2 =
+            string.Equals(areaName, "Warehouse 2", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(areaName, "Warehouse2", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(areaName, "WH2", StringComparison.OrdinalIgnoreCase);
+
+        var isReceiving =
+            areaName?.Contains("Receiving", StringComparison.OrdinalIgnoreCase) == true ||
+            areaName?.Contains("Penerimaan", StringComparison.OrdinalIgnoreCase) == true;
+            
+        var isStockOut = string.Equals(
+            latestHistory.Action,
+            nameof(PartBatchHistoryAction.StockOut),
+            StringComparison.OrdinalIgnoreCase);
+
+        if ((!isWarehouse2 && !isReceiving) || !isStockOut)
+        {
+            throw new InvalidOperationException(
+                "STK must have its latest history in Warehouse 2 or Receiving with StockOut action.");
+        }
+
+        return await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+        {
+            StkNumber = stkNumber,
+            AreaId = AssemblyAreaId,
+            Action = PartBatchHistoryAction.Acceptance,
+            Remark = "Accepted by Assembly"
+        });
+    }
+
     public async Task<AssyDto> CreateAsync(AssyCreateDto dto)
     {
         var orderLot = await _orderLotRepository.GetByAsync(x => x.LotNumber == dto.LotNumber);
@@ -78,6 +121,36 @@ public class AssyService : IAssyService
 
         if (missingStks.Count != 0)
             throw new KeyNotFoundException($"STK numbers not found: {string.Join(", ", missingStks)}.");
+
+        var invalidStks = new List<string>();
+        foreach (var partBatch in assyBatches)
+        {
+            PartHistoryDto? latestHistory = null;
+            try
+            {
+                latestHistory = await _partHistoryService.GetLatestByStkNumberAsync(partBatch.StkNumber);
+            }
+            catch (KeyNotFoundException)
+            {
+                // No history means the STK has not passed Assembly acceptance.
+            }
+
+            var isAcceptedByAssembly =
+                latestHistory?.AreaId == AssemblyAreaId &&
+                string.Equals(
+                    latestHistory.Action,
+                    nameof(PartBatchHistoryAction.Acceptance),
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (!isAcceptedByAssembly)
+                invalidStks.Add(partBatch.StkNumber);
+        }
+
+        if (invalidStks.Count != 0)
+        {
+            throw new InvalidOperationException(
+                $"STKs must be accepted in the Assembly area before registration: {string.Join(", ", invalidStks)}.");
+        }
 
         if (smtBatches.Count == 0 && assyBatches.Count == 0)
             throw new KeyNotFoundException($"No SMT or Assy part batches found for lot {dto.LotNumber}.");
@@ -173,33 +246,8 @@ public class AssyService : IAssyService
 
             if (existing != null && existing.LotId == orderLot.Id)
             {
-                using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-                existing.UpdatedAt = DateTime.UtcNow;
-                var updated = await _assyBoxRepository.UpdateAsync(existing);
-                await CreateLotPartHistoriesAsync(
-                    orderLot,
-                    AssemblyAreaId,
-                    PartBatchHistoryAction.Finish,
-                    $"Assy finish for lot {orderLot.LotNumber}, box {box.Name}");
-                transaction.Complete();
-
-                return new AssyBoxDto
-                {
-                    Id = updated.Id,
-                    LotId = updated.LotId,
-                    LotNumber = orderLot.LotNumber,
-                    Boxes =
-                    [
-                        new BoxDetails
-                        {
-                            BoxId = updated.BoxId,
-                            BoxName = box.Name
-                        }
-                    ],
-                    UserId = updated.UserId,
-                    CreatedAt = updated.CreatedAt,
-                    UpdatedAt = updated.UpdatedAt
-                };
+                throw new ConflictException(
+                    $"Box {box.Name} is already finished for lot {orderLot.LotNumber}.");
             }
         }
 

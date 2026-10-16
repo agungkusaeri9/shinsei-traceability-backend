@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
@@ -16,7 +17,9 @@ public class AssyServiceTests
     private readonly Mock<IGenericRepository<OrderLot>> _orderLotRepositoryMock;
     private readonly Mock<IGenericRepository<DomainEntites.Box>> _boxRepositoryMock;
     private readonly Mock<IPartBatchRepository> _partBatchRepositoryMock;
+    private readonly Mock<ISmtRepository> _smtRepositoryMock;
     private readonly Mock<ICurrentUserService> _currentUserServiceMock;
+    private readonly Mock<IPartHistoryService> _partHistoryServiceMock;
     private readonly AssyService _sut;
 
     public AssyServiceTests()
@@ -26,7 +29,9 @@ public class AssyServiceTests
         _orderLotRepositoryMock = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
         _boxRepositoryMock = new Mock<IGenericRepository<DomainEntites.Box>>(MockBehavior.Strict);
         _partBatchRepositoryMock = new Mock<IPartBatchRepository>(MockBehavior.Strict);
+        _smtRepositoryMock = new Mock<ISmtRepository>(MockBehavior.Strict);
         _currentUserServiceMock = new Mock<ICurrentUserService>(MockBehavior.Strict);
+        _partHistoryServiceMock = new Mock<IPartHistoryService>(MockBehavior.Strict);
 
         _currentUserServiceMock.Setup(u => u.UserId).Returns(42);
 
@@ -36,7 +41,9 @@ public class AssyServiceTests
             _orderLotRepositoryMock.Object,
             _boxRepositoryMock.Object,
             _partBatchRepositoryMock.Object,
-            _currentUserServiceMock.Object);
+            _smtRepositoryMock.Object,
+            _currentUserServiceMock.Object,
+            _partHistoryServiceMock.Object);
     }
 
     [Fact]
@@ -219,8 +226,9 @@ public class AssyServiceTests
         Assert.Equal(200, result.Id);
         Assert.Equal(1, result.LotId);
         Assert.Equal("LOT-1", result.LotNumber);
-        Assert.Equal(5, result.BoxId);
-        Assert.Equal("BOX-A", result.BoxName);
+        Assert.Single(result.Boxes);
+        Assert.Equal(5, result.Boxes[0].BoxId);
+        Assert.Equal("BOX-A", result.Boxes[0].BoxName);
         Assert.Equal(42, result.UserId);
         _assyBoxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<AssyBox>()), Times.Once);
         _boxRepositoryMock.Verify(r => r.UpdateAsync(It.Is<DomainEntites.Box>(b => b.Used == true)), Times.Once);
@@ -254,16 +262,11 @@ public class AssyServiceTests
             .Setup(r => r.UpdateAsync(It.IsAny<AssyBox>()))
             .ReturnsAsync((AssyBox b) => b);
 
-        var before = DateTime.UtcNow;
-        var result = await _sut.FinishAsync(dto);
-        var after = DateTime.UtcNow;
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => _sut.FinishAsync(dto));
 
-        Assert.NotNull(result);
-        Assert.Equal(100, result.Id);
-        Assert.Equal("LOT-1", result.LotNumber);
-        Assert.Equal("BOX-A", result.BoxName);
-        Assert.InRange(result.UpdatedAt!.Value, before.AddSeconds(-1), after.AddSeconds(1));
+        Assert.Contains("already finished", exception.Message);
         _assyBoxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<AssyBox>()), Times.Never);
+        _assyBoxRepositoryMock.Verify(r => r.UpdateAsync(It.IsAny<AssyBox>()), Times.Never);
     }
 
     [Fact]
@@ -351,12 +354,13 @@ public class AssyServiceTests
             .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
 
         var before = DateTime.UtcNow;
-        var result = await _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" });
+        var result = await _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] });
         var after = DateTime.UtcNow;
 
         Assert.NotNull(result);
         Assert.Equal(100, result.Id);
-        Assert.Equal("BOX-A", result.BoxName);
+        Assert.Single(result.Boxes);
+        Assert.Equal("BOX-A", result.Boxes[0].BoxName);
         Assert.Equal("LOT-1", result.LotNumber);
         Assert.NotNull(result.DeliveredAt);
         Assert.InRange(result.DeliveredAt.Value, before.AddSeconds(-1), after.AddSeconds(1));
@@ -370,7 +374,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((DomainEntites.Box?)null);
 
-        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "MISSING" }));
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["MISSING"] }));
         Assert.Contains("Box with Name MISSING not found", ex.Message);
     }
 
@@ -381,7 +385,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = false });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" }));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] }));
         Assert.Equal("Box is not used yet.", ex.Message);
     }
 
@@ -396,7 +400,7 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync((AssyBox?)null);
 
-        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxName = "BOX-A" }));
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] }));
         Assert.Contains("No AssyBox record found for box BOX-A", ex.Message);
     }
 }

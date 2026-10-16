@@ -6,6 +6,11 @@ public class AssyCreateDto
     public List<string>? Stks { get; set; } = new();
 }
 
+public class AssyAcceptanceDto
+{
+    public required string StkNumber { get; set; }
+}
+
 public class AssyDto
 {
     public int LotId { get; set; }
