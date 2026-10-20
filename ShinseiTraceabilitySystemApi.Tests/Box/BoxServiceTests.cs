@@ -207,4 +207,65 @@ public class BoxServiceTests
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.DeleteAsync(10));
         Assert.Equal("Box not found.", ex.Message);
     }
+
+    [Fact]
+    public async Task GetByPONumberAsync_ReturnsOnlyUsedBoxes()
+    {
+        var assyBoxRepository = new Mock<IGenericRepository<AssyBox>>(MockBehavior.Strict);
+        var orderPORepository = new Mock<IGenericRepository<OrderPO>>(MockBehavior.Strict);
+        var orderPO = new OrderPO { Id = 1, PONumber = "PO-1" };
+        var orderLot = new OrderLot
+        {
+            Id = 1,
+            LotNumber = "LOT-1",
+            Orders = [new Order { Id = 1, OrderPOId = orderPO.Id }]
+        };
+        var assyBoxes = new List<AssyBox>
+        {
+            new()
+            {
+                Id = 1,
+                LotId = orderLot.Id,
+                OrderLot = orderLot,
+                BoxId = 1,
+                Box = new DomainEntites.Box { Id = 1, Name = "BOX-USED", Used = true }
+            },
+            new()
+            {
+                Id = 2,
+                LotId = orderLot.Id,
+                OrderLot = orderLot,
+                BoxId = 2,
+                Box = new DomainEntites.Box { Id = 2, Name = "BOX-UNUSED", Used = false }
+            }
+        };
+
+        orderPORepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<OrderPO, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(orderPO);
+        assyBoxRepository
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<AssyBox, bool>>>(),
+                It.IsAny<Func<IQueryable<AssyBox>, IOrderedQueryable<AssyBox>>>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
+            .ReturnsAsync((
+                Expression<Func<AssyBox, bool>> filter,
+                Func<IQueryable<AssyBox>, IOrderedQueryable<AssyBox>>? _,
+                string _,
+                bool _) => assyBoxes.Where(filter.Compile()).ToList());
+
+        var service = new BoxService(
+            _repoMock.Object,
+            assyBoxRepository.Object,
+            orderPORepository.Object);
+
+        var result = await service.GetByPONumberAsync(orderPO.PONumber);
+
+        var box = Assert.Single(result);
+        Assert.Equal("BOX-USED", box.Name);
+        Assert.True(box.Used);
+    }
 }
