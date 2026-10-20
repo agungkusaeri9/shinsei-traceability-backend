@@ -23,7 +23,8 @@ public class MaterialFeedingServiceTests
         Mock<IOrderItemRepository>? orderItemRepo = null,
         AppDbContext? dbContext = null,
         Mock<ICurrentUserService>? currentUserService = null,
-        Mock<IPartHistoryService>? partHistoryService = null)
+        Mock<IPartHistoryService>? partHistoryService = null,
+        Mock<IGenericRepository<OrderParts>>? orderPartRepo = null)
     {
         if (dbContext == null)
         {
@@ -40,7 +41,7 @@ public class MaterialFeedingServiceTests
             orderRepo?.Object ?? new Mock<IOrderRepository>().Object,
             orderItemRepo?.Object ?? new Mock<IOrderItemRepository>().Object,
             userRepo?.Object ?? new Mock<IUserRepository>().Object,
-            new Mock<IGenericRepository<OrderParts>>().Object,
+            orderPartRepo?.Object ?? new Mock<IGenericRepository<OrderParts>>().Object,
             dbContext,
             currentUserService?.Object ?? new Mock<ICurrentUserService>().Object,
             partHistoryService?.Object ?? new Mock<IPartHistoryService>().Object
@@ -55,6 +56,8 @@ public class MaterialFeedingServiceTests
         var orderRepoMock = new Mock<IOrderRepository>();
         var userRepoMock = new Mock<IUserRepository>();
         var orderItemRepoMock = new Mock<IOrderItemRepository>();
+        var orderPartRepoMock = new Mock<IGenericRepository<OrderParts>>();
+        var partHistoryServiceMock = new Mock<IPartHistoryService>();
 
         var dto = new MaterialFeedingCreateDto
         {
@@ -67,8 +70,8 @@ public class MaterialFeedingServiceTests
             }
         };
 
-        var partBatch1 = new PartBatch { Id = 1, Status = "AVAILABLE", StkNumber = "STK1", ExpiredDate = DateTime.Now.AddDays(1) };
-        var partBatch2 = new PartBatch { Id = 2, Status = "AVAILABLE", StkNumber = "STK2", ExpiredDate = DateTime.Now.AddDays(1) };
+        var partBatch1 = new PartBatch { Id = 1, PartId = 1, Status = "AVAILABLE", StkNumber = "STK1", ExpiredDate = DateTime.Now.AddDays(1) };
+        var partBatch2 = new PartBatch { Id = 2, PartId = 2, Status = "AVAILABLE", StkNumber = "STK2", ExpiredDate = DateTime.Now.AddDays(1) };
 
         partBatchRepoMock.Setup(r => r.GetByIdsWithLockAsync(It.IsAny<List<int>>()))
             .ReturnsAsync(new List<PartBatch> { partBatch1, partBatch2 });
@@ -104,7 +107,24 @@ public class MaterialFeedingServiceTests
                 ProcessedDate = dto.ProcessedDate
             });
 
-        var sut = CreateSut(repoMock, partBatchRepoMock, orderRepoMock, userRepoMock, orderItemRepoMock);
+        repoMock.SetupSequence(r => r.GetByAsync(
+                It.IsAny<Expression<Func<MaterialFeeding, bool>>>(), It.IsAny<string>()))
+            .ReturnsAsync((MaterialFeeding?)null)
+            .ReturnsAsync(new MaterialFeeding { Id = 1, OrderId = dto.OrderId, ProcessedDate = dto.ProcessedDate });
+        orderPartRepoMock.Setup(r => r.GetAllAsync(
+                It.IsAny<Expression<Func<OrderParts, bool>>>(),
+                It.IsAny<Func<IQueryable<OrderParts>, IOrderedQueryable<OrderParts>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([new OrderParts { Id = 1, PartId = 1, OrderId = 1 },
+                           new OrderParts { Id = 2, PartId = 2, OrderId = 1 }]);
+        partHistoryServiceMock.Setup(r => r.IsWarehouseStockInAsync(It.IsAny<string>())).ReturnsAsync(true);
+        partHistoryServiceMock.Setup(r => r.GetLatestByStkNumberAsync(It.IsAny<string>()))
+            .ReturnsAsync(new PartHistoryDto { AreaId = 1 });
+        partHistoryServiceMock.Setup(r => r.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()))
+            .ReturnsAsync(new PartHistoryDto());
+
+        var sut = CreateSut(repoMock, partBatchRepoMock, orderRepoMock, userRepoMock, orderItemRepoMock,
+            partHistoryService: partHistoryServiceMock, orderPartRepo: orderPartRepoMock);
 
         var result = await sut.CreateAsync(dto);
 

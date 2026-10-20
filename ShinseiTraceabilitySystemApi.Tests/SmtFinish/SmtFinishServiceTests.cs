@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
 
@@ -55,6 +56,10 @@ public class SmtFinishServiceTests
         _orderRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), ""))
             .ReturnsAsync(order);
+
+        _orderRepositoryMock
+            .Setup(r => r.UpdateAsync(It.Is<Order>(x => x.Id == order.Id && x.Status == OrderStatus.SmtCompleted)))
+            .ReturnsAsync((Order x) => x);
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetLastAsync())
@@ -160,6 +165,10 @@ public class SmtFinishServiceTests
         _orderRepositoryMock
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), ""))
             .ReturnsAsync(order);
+
+        _orderRepositoryMock
+            .Setup(r => r.UpdateAsync(It.Is<Order>(x => x.Id == order.Id && x.Status == OrderStatus.SmtCompleted)))
+            .ReturnsAsync((Order x) => x);
 
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetLastAsync())

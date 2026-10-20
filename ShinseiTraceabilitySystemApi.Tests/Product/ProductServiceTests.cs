@@ -50,7 +50,7 @@ public class ProductServiceTests
                 filter.Limit,
                 It.IsAny<Expression<Func<Product, bool>>?>(),
                 It.IsAny<Func<IQueryable<Product>, IOrderedQueryable<Product>>?>(),
-                "ProductParts.Part,Customer"))
+                "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"))
             .ReturnsAsync(repoResult);
 
         var result = await sut.GetAllAsync(filter);
