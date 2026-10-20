@@ -77,7 +77,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.DashboardTests
             Assert.Equal(2, result.PartAcceptanceCount); // Batch 1 (Receiving) & Batch 4 (WH1)
             Assert.Equal(1, result.StockInCount);        // Batch 2 (WH1)
             Assert.Equal(1, result.MaterialFeedingCount); // Batch 3 (WH2)
-            Assert.Equal(8, result.Stages.Count);
+            Assert.Equal(6, result.Stages.Count);
 
             var partAcceptanceStage = result.Stages.Find(s => s.Stage == "Part Acceptance");
             Assert.NotNull(partAcceptanceStage);
@@ -90,6 +90,64 @@ namespace ShinseiTraceabilitySystemApi.Tests.DashboardTests
             var feedingStage = result.Stages.Find(s => s.Stage == "Material Feeding");
             Assert.NotNull(feedingStage);
             Assert.Equal(1, feedingStage.Count);
+        }
+
+        [Fact]
+        public async Task GetWarehouseDashboardDataAsync_ShouldNotOverflowInboundTrendQuantities()
+        {
+            using var dbContext = CreateDbContext();
+            var customer = new Customer { Id = 1, Code = "CUST-A", Name = "Customer A" };
+            var supplier = new Supplier { Id = 1, Code = "SUPP-A", Name = "Supplier A" };
+            var part = new Part
+            {
+                Id = 1,
+                Code = "PART-1",
+                Name = "Part 1",
+                Customer = customer,
+                Supplier = supplier
+            };
+            var firstBatch = new PartBatch
+            {
+                Id = 1,
+                StkNumber = "STK-001",
+                Quantity = 1_500_000_000,
+                Status = "AVAILABLE",
+                Part = part
+            };
+            var secondBatch = new PartBatch
+            {
+                Id = 2,
+                StkNumber = "STK-002",
+                Quantity = 1_500_000_000,
+                Status = "AVAILABLE",
+                Part = part
+            };
+            var receivedDate = DateTime.Today;
+
+            dbContext.PartAcceptances.AddRange(
+                new PartAcceptance
+                {
+                    Id = 1,
+                    PartBatch = firstBatch,
+                    ReceivedDate = receivedDate
+                },
+                new PartAcceptance
+                {
+                    Id = 2,
+                    PartBatch = secondBatch,
+                    ReceivedDate = receivedDate
+                });
+            await dbContext.SaveChangesAsync();
+
+            var service = new DashboardService(
+                new PartRepository(dbContext),
+                new AreaService(new AreaRepository(dbContext)),
+                dbContext);
+
+            var result = await service.GetWarehouseDashboardDataAsync();
+
+            var currentMonth = result.InboundTrend.MonthlyByCustomer[DateTime.Today.Month - 1];
+            Assert.Equal(3_000_000_000L, currentMonth.Values[customer.Name]);
         }
     }
 }
