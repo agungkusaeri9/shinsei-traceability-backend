@@ -72,4 +72,159 @@ public class AssyAcceptanceServiceTests
         Assert.Contains("STK-001", exception.Message);
         assyRepository.Verify(repository => repository.AddAsync(It.IsAny<Assy>()), Times.Never);
     }
+
+    [Fact]
+    public async Task CreateAsync_WhenSmtBatchIsDelivered_DoesNotRegisterItAgain()
+    {
+        var assyRepository = new Mock<IGenericRepository<Assy>>(MockBehavior.Strict);
+        var orderLotRepository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
+        var currentUserService = new Mock<ICurrentUserService>(MockBehavior.Strict);
+        var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
+        var deliveredBatch = new PartBatch
+        {
+            Id = 1,
+            StkNumber = "STK-001",
+            PartHistories =
+            [
+                new PartHistory
+                {
+                    Id = 10,
+                    AreaId = 5,
+                    Action = PartBatchHistoryAction.Delivered
+                }
+            ]
+        };
+
+        orderLotRepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+        smtRepository
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Smt, bool>>>(),
+                It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
+                It.Is<string>(includes => includes.Contains("PartBatch.PartHistories")),
+                It.IsAny<bool>()))
+            .ReturnsAsync([
+                new Smt
+                {
+                    Id = 1,
+                    OrderId = 1,
+                    PartBatchId = deliveredBatch.Id,
+                    PartBatch = deliveredBatch,
+                    ProductSelect = string.Empty
+                }
+            ]);
+        currentUserService.Setup(service => service.UserId).Returns(42);
+
+        var service = new AssyService(
+            assyRepository.Object,
+            new Mock<IGenericRepository<AssyBox>>(MockBehavior.Strict).Object,
+            orderLotRepository.Object,
+            new Mock<IGenericRepository<Box>>(MockBehavior.Strict).Object,
+            new Mock<IPartBatchRepository>(MockBehavior.Strict).Object,
+            smtRepository.Object,
+            currentUserService.Object,
+            partHistoryService.Object);
+
+        var result = await service.CreateAsync(new AssyCreateDto
+        {
+            LotNumber = "LOT-1",
+            Stks = []
+        });
+
+        Assert.Empty(result.Parts);
+        partHistoryService.Verify(
+            history => history.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task FinishAsync_WhenBatchIsDelivered_DoesNotCreateAnotherHistory()
+    {
+        var assyRepository = new Mock<IGenericRepository<Assy>>(MockBehavior.Strict);
+        var assyBoxRepository = new Mock<IGenericRepository<AssyBox>>(MockBehavior.Strict);
+        var orderLotRepository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var boxRepository = new Mock<IGenericRepository<Box>>(MockBehavior.Strict);
+        var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
+        var currentUserService = new Mock<ICurrentUserService>(MockBehavior.Strict);
+        var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
+        var deliveredBatch = new PartBatch
+        {
+            Id = 1,
+            StkNumber = "STK-001",
+            PartHistories =
+            [
+                new PartHistory
+                {
+                    Id = 10,
+                    AreaId = 5,
+                    Action = PartBatchHistoryAction.Delivered
+                }
+            ]
+        };
+
+        orderLotRepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+        boxRepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<Box, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(new Box { Id = 1, Name = "BOX-1", Used = false });
+        assyBoxRepository
+            .Setup(repository => repository.AddAsync(It.IsAny<AssyBox>()))
+            .ReturnsAsync(new AssyBox { Id = 1, LotId = 1, BoxId = 1, UserId = 42 });
+        boxRepository
+            .Setup(repository => repository.UpdateAsync(It.IsAny<Box>()))
+            .ReturnsAsync((Box box) => box);
+        smtRepository
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Smt, bool>>>(),
+                It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
+                It.Is<string>(includes => includes.Contains("PartBatch.PartHistories")),
+                It.IsAny<bool>()))
+            .ReturnsAsync([
+                new Smt
+                {
+                    Id = 1,
+                    OrderId = 1,
+                    PartBatchId = deliveredBatch.Id,
+                    PartBatch = deliveredBatch,
+                    ProductSelect = string.Empty
+                }
+            ]);
+        assyRepository
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Assy, bool>>>(),
+                It.IsAny<Func<IQueryable<Assy>, IOrderedQueryable<Assy>>>(),
+                It.Is<string>(includes => includes.Contains("PartBatch.PartHistories")),
+                It.IsAny<bool>()))
+            .ReturnsAsync([]);
+        currentUserService.Setup(service => service.UserId).Returns(42);
+
+        var service = new AssyService(
+            assyRepository.Object,
+            assyBoxRepository.Object,
+            orderLotRepository.Object,
+            boxRepository.Object,
+            new Mock<IPartBatchRepository>(MockBehavior.Strict).Object,
+            smtRepository.Object,
+            currentUserService.Object,
+            partHistoryService.Object);
+
+        await service.FinishAsync(new AssyBoxCreateDto
+        {
+            LotNumber = "LOT-1",
+            BoxName = "BOX-1"
+        });
+
+        partHistoryService.Verify(
+            history => history.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()),
+            Times.Never);
+    }
 }

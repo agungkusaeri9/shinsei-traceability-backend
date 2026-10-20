@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Extentions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using DomainEntites = ShinseiTraceabilitySystemApi.Domain.Entites;
 
@@ -34,6 +35,21 @@ public class AssyServiceTests
         _partHistoryServiceMock = new Mock<IPartHistoryService>(MockBehavior.Strict);
 
         _currentUserServiceMock.Setup(u => u.UserId).Returns(42);
+
+        _smtRepositoryMock.Setup(r => r.GetAllAsync(
+            It.IsAny<Expression<Func<Smt, bool>>>(),
+            It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
+            It.IsAny<string>(),
+            It.IsAny<bool>())).ReturnsAsync([]);
+        _assyRepositoryMock.Setup(r => r.GetAllAsync(
+            It.IsAny<Expression<Func<Assy, bool>>>(),
+            It.IsAny<Func<IQueryable<Assy>, IOrderedQueryable<Assy>>>(),
+            It.IsAny<string>(),
+            It.IsAny<bool>())).ReturnsAsync([]);
+        _partHistoryServiceMock.Setup(r => r.GetLatestByStkNumberAsync(It.IsAny<string>()))
+            .ReturnsAsync(new PartHistoryDto { AreaId = 4, Action = nameof(PartBatchHistoryAction.Acceptance) });
+        _partHistoryServiceMock.Setup(r => r.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()))
+            .ReturnsAsync(new PartHistoryDto());
 
         _sut = new AssyService(
             _assyRepositoryMock.Object,
@@ -88,7 +104,7 @@ public class AssyServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WhenStksEmpty_CreatesAssyWithoutPartBatch()
+    public async Task CreateAsync_WhenStksEmptyAndNoSmtBatches_ThrowsKeyNotFound()
     {
         var dto = new AssyCreateDto { LotNumber = "LOT-1", Stks = new List<string>() };
 
@@ -96,20 +112,12 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
 
-        _assyRepositoryMock
-            .Setup(r => r.AddAsync(It.IsAny<Assy>()))
-            .ReturnsAsync(new Assy { Id = 50, LotId = 1, PartBatchId = null, UserId = 42, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
-
-        var result = await _sut.CreateAsync(dto);
-
-        Assert.NotNull(result);
-        Assert.Equal("LOT-1", result.LotNumber);
-        Assert.Empty(result.Parts);
-        _assyRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Assy>()), Times.Once);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateAsync(dto));
+        _assyRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Assy>()), Times.Never);
     }
 
     [Fact]
-    public async Task CreateAsync_WhenStksNull_CreatesAssyWithoutPartBatch()
+    public async Task CreateAsync_WhenStksNullAndNoSmtBatches_ThrowsKeyNotFound()
     {
         var dto = new AssyCreateDto { LotNumber = "LOT-1", Stks = null };
 
@@ -117,16 +125,8 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
 
-        _assyRepositoryMock
-            .Setup(r => r.AddAsync(It.IsAny<Assy>()))
-            .ReturnsAsync(new Assy { Id = 51, LotId = 1, PartBatchId = null, UserId = 42, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
-
-        var result = await _sut.CreateAsync(dto);
-
-        Assert.NotNull(result);
-        Assert.Equal("LOT-1", result.LotNumber);
-        Assert.Empty(result.Parts);
-        _assyRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Assy>()), Times.Once);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateAsync(dto));
+        _assyRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Assy>()), Times.Never);
     }
 
     [Fact]
@@ -334,12 +334,16 @@ public class AssyServiceTests
     public async Task CreateDeliveredAsync_WhenValid_SetsDeliveredAtAndReturnsDto()
     {
         _boxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync(new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = true });
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(),
+                It.IsAny<Func<IQueryable<DomainEntites.Box>, IOrderedQueryable<DomainEntites.Box>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = true }]);
 
         _assyBoxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync(new AssyBox { Id = 100, LotId = 1, BoxId = 5, UserId = 42, CreatedAt = DateTime.UtcNow.AddDays(-1), UpdatedAt = DateTime.UtcNow.AddDays(-1) });
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(),
+                It.IsAny<Func<IQueryable<AssyBox>, IOrderedQueryable<AssyBox>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([new AssyBox { Id = 100, LotId = 1, BoxId = 5, UserId = 42, CreatedAt = DateTime.UtcNow.AddDays(-1), UpdatedAt = DateTime.UtcNow.AddDays(-1) }]);
 
         _assyBoxRepositoryMock
             .Setup(r => r.UpdateAsync(It.IsAny<AssyBox>()))
@@ -353,9 +357,9 @@ public class AssyServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
 
-        var before = DateTime.UtcNow;
+        var before = DateTime.Now;
         var result = await _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] });
-        var after = DateTime.UtcNow;
+        var after = DateTime.Now;
 
         Assert.NotNull(result);
         Assert.Equal(100, result.Id);
@@ -371,36 +375,44 @@ public class AssyServiceTests
     public async Task CreateDeliveredAsync_WhenBoxNotFound_ThrowsKeyNotFound()
     {
         _boxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((DomainEntites.Box?)null);
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(),
+                It.IsAny<Func<IQueryable<DomainEntites.Box>, IOrderedQueryable<DomainEntites.Box>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([]);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["MISSING"] }));
-        Assert.Contains("Box with Name MISSING not found", ex.Message);
+        Assert.Contains("Boxes not found: MISSING", ex.Message);
     }
 
     [Fact]
     public async Task CreateDeliveredAsync_WhenBoxNotUsed_ThrowsInvalidOperation()
     {
         _boxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync(new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = false });
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(),
+                It.IsAny<Func<IQueryable<DomainEntites.Box>, IOrderedQueryable<DomainEntites.Box>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = false }]);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] }));
-        Assert.Equal("Box is not used yet.", ex.Message);
+        Assert.Equal("Boxes are not used yet: BOX-A.", ex.Message);
     }
 
     [Fact]
     public async Task CreateDeliveredAsync_WhenNoAssyBoxRecord_ThrowsKeyNotFound()
     {
         _boxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync(new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = true });
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<DomainEntites.Box, bool>>>(),
+                It.IsAny<Func<IQueryable<DomainEntites.Box>, IOrderedQueryable<DomainEntites.Box>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([new DomainEntites.Box { Id = 5, Name = "BOX-A", Used = true }]);
 
         _assyBoxRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(), It.IsAny<string>()))
-            .ReturnsAsync((AssyBox?)null);
+            .Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<AssyBox, bool>>>(),
+                It.IsAny<Func<IQueryable<AssyBox>, IOrderedQueryable<AssyBox>>>(),
+                It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([]);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.CreateDeliveredAsync(new AssyBoxDelivered { BoxNames = ["BOX-A"] }));
-        Assert.Contains("No AssyBox record found for box BOX-A", ex.Message);
+        Assert.Contains("No active AssyBox records found for: BOX-A", ex.Message);
     }
 }

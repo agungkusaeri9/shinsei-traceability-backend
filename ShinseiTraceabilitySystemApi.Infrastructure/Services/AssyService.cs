@@ -93,7 +93,7 @@ public class AssyService : IAssyService
 
         var smtBatches = (await _smtRepository.GetAllAsync(
             filter: smt => smt.Order!.OrderLot!.LotNumber == dto.LotNumber,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!)
             .DistinctBy(batch => batch.Id)
@@ -108,7 +108,8 @@ public class AssyService : IAssyService
         var assyBatches = requestedStks.Count == 0
             ? []
             : (await _partBatchRepository.GetAllAsync(
-                filter: batch => requestedStks.Contains(batch.StkNumber)))
+                filter: batch => requestedStks.Contains(batch.StkNumber),
+                includeProperties: "PartHistories"))
                 .DistinctBy(batch => batch.Id)
                 .ToList();
 
@@ -196,7 +197,11 @@ public class AssyService : IAssyService
             });
         }
 
-        foreach (var batch in smtBatches.Concat(assyBatches).DistinctBy(batch => batch.Id))
+        foreach (var batch in smtBatches
+                     .Concat(assyBatches)
+                     .DistinctBy(batch => batch.Id)
+                     .Where(batch => batch.PartHistories
+                         .MaxBy(history => history.Id)?.Action != PartBatchHistoryAction.Delivered))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
@@ -344,7 +349,7 @@ public class AssyService : IAssyService
             throw new KeyNotFoundException($"OrderLot with ID {lotIds[0]} not found.");
 
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-        var deliveredAt = DateTime.UtcNow;
+        var deliveredAt = DateTime.Now;
         var updatedAssyBoxes = new List<AssyBox>();
 
         foreach (var assyBox in activeAssyBoxes)
@@ -393,17 +398,21 @@ public class AssyService : IAssyService
     {
         var smtBatches = (await _smtRepository.GetAllAsync(
             filter: smt => smt.Order!.OrderLotId == orderLot.Id,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!);
 
         var assyBatches = (await _assyRepository.GetAllAsync(
             filter: assy => assy.LotId == orderLot.Id && assy.PartBatchId.HasValue,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(assy => assy.PartBatch != null)
             .Select(assy => assy.PartBatch!);
 
-        foreach (var batch in smtBatches.Concat(assyBatches).DistinctBy(batch => batch.Id))
+        foreach (var batch in smtBatches
+                     .Concat(assyBatches)
+                     .DistinctBy(batch => batch.Id)
+                     .Where(batch => batch.PartHistories
+                         .MaxBy(history => history.Id)?.Action != PartBatchHistoryAction.Delivered))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
