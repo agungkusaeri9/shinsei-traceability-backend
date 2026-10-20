@@ -1,4 +1,5 @@
 using Moq;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -58,7 +59,13 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
                 ExpiredDate = DateTime.Now.AddDays(10), 
                 StkNumber = "STK002", 
                 Quantity = 10,
-                ReceivedDate = DateTime.Now 
+                ReceivedDate = DateTime.Now,
+                PartHistories = [new PartHistory
+                {
+                    Id = 1,
+                    Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Name = "Warehouse 1" },
+                    Action = PartBatchHistoryAction.StockIn
+                }]
             };
             
             _mockPartRepo.Setup(x => x.GetByIdAsync(partId)).ReturnsAsync(part);
@@ -115,6 +122,70 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
 
             Assert.Equal("Acceptance", result.LatestHistory);
             Assert.Equal("SMT", result.LatestLocation);
+        }
+
+        [Fact]
+        public async Task GetByStkNumberAsync_ShouldReturnLatestLocation()
+        {
+            var batch = CreateBatchWithSmtHistory();
+            _mockRepo.Setup(repository => repository.GetByAsync(
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.Is<string>(includes => includes.Contains("PartHistories.Area"))))
+                .ReturnsAsync(batch);
+
+            var result = await _service.GetByStkNumberAsync(batch.StkNumber);
+
+            Assert.Equal("SMT", result.LatestLocation);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_ShouldReturnLatestLocation()
+        {
+            var batch = CreateBatchWithSmtHistory();
+            _mockRepo.Setup(repository => repository.GetByAsync(
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.Is<string>(includes => includes.Contains("PartHistories.Area"))))
+                .ReturnsAsync(batch);
+            _mockRepo.Setup(repository => repository.UpdateAsync(batch)).ReturnsAsync(batch);
+
+            var result = await _service.UpdateAsync(batch.Id, new PartBatchUpdateDto
+            {
+                PartId = batch.PartId,
+                StkNumber = batch.StkNumber,
+                Status = batch.Status,
+                Quantity = batch.Quantity,
+                ReceivedDate = batch.ReceivedDate
+            });
+
+            Assert.Equal("SMT", result!.LatestLocation);
+        }
+
+        private static PartBatch CreateBatchWithSmtHistory()
+        {
+            return new PartBatch
+            {
+                Id = 1,
+                PartId = 1,
+                Part = new Part { Id = 1, Code = "P001", Name = "Part 1" },
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                Quantity = 10,
+                ReceivedDate = DateTime.UtcNow,
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 3,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area
+                        {
+                            Id = 3,
+                            Name = "SMT"
+                        },
+                        Action = PartBatchHistoryAction.Acceptance
+                    }
+                ]
+            };
         }
 
         [Fact]

@@ -92,13 +92,15 @@ public class PartBatchService : IPartBatchService
 
     public async Task<PartBatchDto?> UpdateAsync(int id, PartBatchUpdateDto dto)
     {
-        var existing = await _repository.GetByIdAsync(id);
+        var existing = await _repository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation");
         if (existing == null) throw new KeyNotFoundException("PartBatch not found.");
 
         dto.Adapt(existing);
         existing.UpdatedAt = DateTime.UtcNow;
         var updated = await _repository.UpdateAsync(existing);
-        return updated.Adapt<PartBatchDto>();
+        return PartBatchMapper.ToPartBatchDto(updated);
     }
 
     public async Task<bool> DeleteAsync(int id)
@@ -285,7 +287,7 @@ public class PartBatchService : IPartBatchService
     {
         var entity = await _repository.GetByAsync(
             x => x.StkNumber == stkNumber,
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
         );
 
         if (entity == null)
