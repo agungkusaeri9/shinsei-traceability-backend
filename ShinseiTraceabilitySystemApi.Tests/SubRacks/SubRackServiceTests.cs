@@ -37,7 +37,7 @@ public class SubRackServiceTests
                 filter.Limit,
                 It.IsAny<Expression<Func<Location, bool>>?>(),
                 It.IsAny<Func<IQueryable<Location>, IOrderedQueryable<Location>>?>(),
-                "ParentLocation"))
+                "ParentLocation,ChildLocations,ChildLocations.PartLocations.Part"))
             .ReturnsAsync(repoResult);
 
         var result = await sut.GetAllAsync(filter);

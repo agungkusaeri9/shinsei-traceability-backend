@@ -13,6 +13,24 @@ namespace ShinseiTraceabilitySystemApi.Application.Dtos
         public DateTime UpdatedAt { get; set; }
     }
 
+    public class PartHistoryGroupDto
+    {
+        public int PartBatchId { get; set; }
+        public string StkNumber { get; set; } = string.Empty;
+        public string PartNumber { get; set; } = string.Empty;
+        public string InventoryCode { get; set; } = string.Empty;
+        public List<PartHistoryItemDto> Histories { get; set; } = [];
+    }
+
+    public class PartHistoryItemDto
+    {
+        public int AreaId { get; set; }
+        public string? AreaName { get; set; }
+        public string Action { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
     public class PartHistoryCreateDto
     {
         public required string StkNumber { get; set; }

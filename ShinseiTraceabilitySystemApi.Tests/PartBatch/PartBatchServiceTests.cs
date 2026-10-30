@@ -1,9 +1,12 @@
 using Moq;
+using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using System.Linq.Expressions;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 using Xunit;
 
 namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
@@ -56,7 +59,13 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
                 ExpiredDate = DateTime.Now.AddDays(10), 
                 StkNumber = "STK002", 
                 Quantity = 10,
-                ReceivedDate = DateTime.Now 
+                ReceivedDate = DateTime.Now,
+                PartHistories = [new PartHistory
+                {
+                    Id = 1,
+                    Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Name = "Warehouse 1" },
+                    Action = PartBatchHistoryAction.StockIn
+                }]
             };
             
             _mockPartRepo.Setup(x => x.GetByIdAsync(partId)).ReturnsAsync(part);
@@ -82,6 +91,156 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
             Assert.Equal("STK002", result[0].StkNumber);
         }
         
+        [Fact]
+        public void ToPartBatchDto_ShouldMapLatestHistoryLocation()
+        {
+            var batch = new PartBatch
+            {
+                Id = 1,
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 2,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 2, Name = "Warehouse 2" },
+                        Action = PartBatchHistoryAction.StockOut
+                    },
+                    new PartHistory
+                    {
+                        Id = 2,
+                        AreaId = 3,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 3, Name = "SMT" },
+                        Action = PartBatchHistoryAction.Acceptance
+                    }
+                ]
+            };
+
+            var result = PartBatchMapper.ToPartBatchDto(batch);
+
+            Assert.Equal("Acceptance", result.LatestHistory);
+            Assert.Equal("SMT", result.LatestLocation);
+        }
+
+        [Fact]
+        public void ToStkTrackingItemDto_ShouldMapProductionTimeline()
+        {
+            var smtDate = new DateTime(2026, 1, 1, 8, 0, 0);
+            var assemblyDate = smtDate.AddHours(1);
+            var deliveredDate = smtDate.AddHours(2);
+            var batch = new PartBatch
+            {
+                Id = 1,
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                ReceivedDate = smtDate.AddDays(-1),
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 3,
+                        Action = PartBatchHistoryAction.Finish,
+                        CreatedAt = smtDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 2,
+                        AreaId = 4,
+                        Action = PartBatchHistoryAction.Register,
+                        CreatedAt = assemblyDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 3,
+                        AreaId = 5,
+                        Action = PartBatchHistoryAction.Delivered,
+                        CreatedAt = deliveredDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 4,
+                        AreaId = 3,
+                        Action = PartBatchHistoryAction.Finish,
+                        CreatedAt = deliveredDate.AddHours(1)
+                    }
+                ]
+            };
+
+            var result = PartBatchMapper.ToStkTrackingItemDto(batch);
+
+            Assert.Equal(smtDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.Smt);
+            Assert.Equal(assemblyDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.Assembly);
+            Assert.Equal(deliveredDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.FinishGood);
+            Assert.Equal("Finish Good", result.CurrentStage);
+        }
+
+        [Fact]
+        public async Task GetByStkNumberAsync_ShouldReturnLatestLocation()
+        {
+            var batch = CreateBatchWithSmtHistory();
+            _mockRepo.Setup(repository => repository.GetByAsync(
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.Is<string>(includes => includes.Contains("PartHistories.Area"))))
+                .ReturnsAsync(batch);
+
+            var result = await _service.GetByStkNumberAsync(batch.StkNumber);
+
+            Assert.Equal("SMT", result.LatestLocation);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_ShouldReturnLatestLocation()
+        {
+            var batch = CreateBatchWithSmtHistory();
+            _mockRepo.Setup(repository => repository.GetByAsync(
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.Is<string>(includes => includes.Contains("PartHistories.Area"))))
+                .ReturnsAsync(batch);
+            _mockRepo.Setup(repository => repository.UpdateAsync(batch)).ReturnsAsync(batch);
+
+            var result = await _service.UpdateAsync(batch.Id, new PartBatchUpdateDto
+            {
+                PartId = batch.PartId,
+                StkNumber = batch.StkNumber,
+                Status = batch.Status,
+                Quantity = batch.Quantity,
+                ReceivedDate = batch.ReceivedDate
+            });
+
+            Assert.Equal("SMT", result!.LatestLocation);
+        }
+
+        private static PartBatch CreateBatchWithSmtHistory()
+        {
+            return new PartBatch
+            {
+                Id = 1,
+                PartId = 1,
+                Part = new Part { Id = 1, Code = "P001", Name = "Part 1" },
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                Quantity = 10,
+                ReceivedDate = DateTime.UtcNow,
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 3,
+                        Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area
+                        {
+                            Id = 3,
+                            Name = "SMT"
+                        },
+                        Action = PartBatchHistoryAction.Acceptance
+                    }
+                ]
+            };
+        }
+
         [Fact]
         public async Task GetAvailableByPartIdAsync_ShouldThrowKeyNotFound_WhenPartNotFound()
         {

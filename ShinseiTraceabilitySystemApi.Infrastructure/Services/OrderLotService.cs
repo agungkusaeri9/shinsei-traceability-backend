@@ -35,6 +35,31 @@ public class OrderLotService : IOrderLotService
         return new PaginatedList<OrderLotDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 
+    public async Task<List<OrderLotProductDto>> GetListProductAsync(string lotNumber)
+    {
+        var orderLot = await _orderLotRepository.GetByAsync(
+            x => x.LotNumber == lotNumber,
+            includeProperties: "Orders.Product.Customer");
+
+        if (orderLot == null)
+            throw new KeyNotFoundException($"Order lot with number {lotNumber} not found.");
+
+        return orderLot.Orders
+            .Where(order => order.Product != null)
+            .Select(order => order.Product!)
+            .DistinctBy(product => product.Id)
+            .Select(product => new OrderLotProductDto
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Code = product.Code,
+                Description = product.Description,
+                CustomerId = product.CustomerId,
+                CustomerName = product.Customer?.Name
+            })
+            .ToList();
+    }
+
     public async Task<int> ResolveOrderLotIdAsync(string? lotNumber)
     {
         if (string.IsNullOrWhiteSpace(lotNumber))

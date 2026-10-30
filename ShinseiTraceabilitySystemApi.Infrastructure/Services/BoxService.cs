@@ -91,7 +91,9 @@ public class BoxService : IBoxService
             throw new KeyNotFoundException($"Order PO with PONumber {poNumber} not found.");
 
         var assyBoxes = await _assyBoxRepository.GetAllAsync(
-            filter: ab => ab.OrderLot.Orders.Any(o => o.OrderPOId == orderPO.Id),
+            filter: ab => ab.Box != null &&
+                ab.Box.Used &&
+                ab.OrderLot.Orders.Any(o => o.OrderPOId == orderPO.Id),
             includeProperties: "Box"
         );
 

@@ -283,7 +283,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         .GroupBy(x => new { x.PartId, x.LineId, x.MachineId })
                         .Select(group =>
                         {
-                            var requiredQuantity = group.Sum(x => x.QuantityPerUnit) * dto.LotQuantity;
+                            var requiredQuantity = dto.LotQuantity;
                             return new OrderParts
                             {
                                 PartId = group.Key.PartId,
@@ -897,7 +897,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         private async Task PopulatePartAvailabilityAsync(OrderDto dto, IEnumerable<OrderParts> orderParts)
         {
-            var parts = orderParts.ToList();
+            var parts = orderParts
+                .Where(orderPart => orderPart.Deficit > 0)
+                .ToList();
             if (!parts.Any()) return;
 
             var partIds = parts.Select(op => op.PartId).Distinct().ToList();
@@ -940,7 +942,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     continue;
                 }
 
-                var stksNeeded = (int)Math.Ceiling((double)orderPart.PartCount / partQty);
+                var stksNeeded = (int)Math.Ceiling((double)orderPart.Deficit / partQty);
                 var stksAvailable = batches.Count;
 
                 // Return only the STKs required for this part.
@@ -991,16 +993,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return true;
         }
 
-        public async Task<SmtGetOrderResponseDto> GetByLotNumber(string LotNumber)
+        public async Task<SmtGetOrderResponseDto> GetByLotNumber(string lotNumber, int productId)
         {
-            var orderLot = await _orderLotService.GetByLotNumberAsync(LotNumber);
+            if (string.IsNullOrWhiteSpace(lotNumber))
+                throw new ArgumentException("LotNumber is required.");
+
+            if (productId <= 0)
+                throw new ArgumentException("ProductId must be greater than zero.");
+
+            var orderLot = await _orderLotService.GetByLotNumberAsync(lotNumber);
             if (orderLot == null)
-                throw new KeyNotFoundException("Order not found.");
+                throw new KeyNotFoundException("Order lot not found.");
 
             var orders = await _orderRepository.GetAllAsync(
-                filter: x => x.OrderLotId == orderLot.Id,
+                filter: x => x.OrderLotId == orderLot.Id && x.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,Product.ProductParts,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -1010,32 +1018,42 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             // if (first.Status == OrderStatus.SmtCompleted || first.Status == OrderStatus.SmtRegister)
             //     throw new KeyNotFoundException("Order not found.");
 
+            var acceptedStks = orderList
+                .SelectMany(order => order.OrderParts)
+                .SelectMany(orderPart => orderPart.OrderPartStks
+                    .Where(link =>
+                    {
+                        var latestHistory = link.PartBatch.PartHistories.MaxBy(history => history.Id);
+                        return latestHistory?.AreaId == 3
+                            && latestHistory.Action == PartBatchHistoryAction.Acceptance;
+                    })
+                    .Select(link => new { OrderPart = orderPart, link.PartBatch }));
+
             return new SmtGetOrderResponseDto
             {
                 Customer = first.Customer?.Adapt<CustomerDto>(),
                 Product = first.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
-                Details = [.. orderList
-                    .SelectMany(order => order.OrderParts)
-                    .GroupBy(orderPart => new
+                Details = [.. acceptedStks
+                    .GroupBy(item => new
                     {
-                        InventoryCode = orderPart.Part.Code,
-                        orderPart.LineId,
-                        orderPart.MachineId
+                        InventoryCode = item.OrderPart.Part.Code,
+                        item.OrderPart.LineId,
+                        item.OrderPart.MachineId
                     })
                     .Select(group => new ItemDetail
                     {
                         InventoryCode = group.Key.InventoryCode,
-                        Line = group.First().Line?.Adapt<LineDto>(),
-                        Machine = group.First().Machine?.Adapt<MachineDto>(),
+                        PartNumber = group.First().OrderPart.Part.Name,
+                        ZNumber = first.Product?.ProductParts
+                            .FirstOrDefault(productPart =>
+                                productPart.PartId == group.First().OrderPart.PartId)
+                            ?.JetNumber ?? 0,
+                        Line = group.First().OrderPart.Line?.Adapt<LineDto>(),
+                        Machine = group.First().OrderPart.Machine?.Adapt<MachineDto>(),
                         StkList = [.. group
-                            .SelectMany(orderPart => orderPart.OrderPartStks)
-                            .Select(x => new StkDetail
-                            {
-                                STKNumber = x.PartBatch.StkNumber,
-                                PartNumber = x.PartBatch.Part.Name
-                            })
-                            .DistinctBy(x => x.STKNumber)]
+                            .Select(item => item.PartBatch.StkNumber)
+                            .Distinct()]
                     })]
             };
         }

@@ -12,6 +12,74 @@ namespace ShinseiTraceabilitySystemApi.Tests.ProductTests;
 
 public class ProductServiceTests
 {
+    [Fact]
+    public async Task UpdateAsync_PreservesExistingPartsAndReturnsThem()
+    {
+        var repository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repository);
+        var part = new ProductPart
+        {
+            PartId = 9, Quantity = 20, JetNumber = 3, LineId = 4, MachineId = 5,
+            Part = new Part { Id = 9, Name = "Part A", Code = "PA" }
+        };
+        var product = new Product
+        {
+            Id = 1, Name = "Old", Code = "OLD", ProductParts = new List<ProductPart> { part }
+        };
+        repository.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Product, bool>>>(), "ProductParts"))
+            .ReturnsAsync(product);
+        repository.Setup(r => r.UpdateAsync(product))
+            .ReturnsAsync((Product p) =>
+            {
+                Assert.Same(part, Assert.Single(p.ProductParts));
+                Assert.Equal(20, part.Quantity);
+                Assert.Equal(3, part.JetNumber);
+                Assert.Equal(4, part.LineId);
+                Assert.Equal(5, part.MachineId);
+                return p;
+            });
+        repository.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Product, bool>>>(),
+                "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"))
+            .ReturnsAsync(product);
+
+        var result = await sut.UpdateAsync(1, new ProductUpdateDto
+        {
+            Name = "Updated", Code = "NEW", CustomerId = 7
+        });
+
+        Assert.NotNull(result);
+        Assert.Equal("Updated", result.Name);
+        Assert.Equal("NEW", result.Code);
+        Assert.Equal(7, result.CustomerId);
+        var resultPart = Assert.Single(result.Parts);
+        Assert.Equal(9, resultPart.Id);
+        Assert.Equal(20, resultPart.Quantity);
+        repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task CreateAsync_CreatesProductWithoutParts()
+    {
+        var repository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var partRepository = new Mock<IPartRepository>(MockBehavior.Strict);
+        var sut = CreateSut(repository, partRepository);
+        repository.Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Product, bool>>>(), ""))
+            .ReturnsAsync((Product?)null);
+        repository.Setup(r => r.AddAsync(It.Is<Product>(p =>
+                p.Name == "Product A" && p.Code == "A" && p.CustomerId == 7 && !p.ProductParts.Any())))
+            .ReturnsAsync((Product p) => { p.Id = 1; return p; });
+
+        var result = await sut.CreateAsync(new ProductCreateDto
+        {
+            Name = "Product A", Code = "A", CustomerId = 7
+        });
+
+        Assert.Equal(1, result.Id);
+        Assert.Empty(result.Parts);
+        partRepository.VerifyNoOtherCalls();
+        repository.VerifyAll();
+    }
+
     private static ProductService CreateSut(Mock<IProductRepository> productRepositoryMock, Mock<IPartRepository>? partRepositoryMock = null)
     {
         partRepositoryMock ??= new Mock<IPartRepository>();
@@ -50,7 +118,7 @@ public class ProductServiceTests
                 filter.Limit,
                 It.IsAny<Expression<Func<Product, bool>>?>(),
                 It.IsAny<Func<IQueryable<Product>, IOrderedQueryable<Product>>?>(),
-                "ProductParts.Part,Customer"))
+                "ProductParts.Part,ProductParts.Line,ProductParts.Machine,Customer"))
             .ReturnsAsync(repoResult);
 
         var result = await sut.GetAllAsync(filter);

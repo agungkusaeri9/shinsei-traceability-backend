@@ -222,39 +222,8 @@ public class ProductService : IProductService
         var check = await _productRepo.GetByAsync(x => x.Name == entity.Name);
         if (check != null) throw new InvalidCastException("Product already exists.");
 
-        if (dto.Parts != null && dto.Parts.Any())
-        {
-            var partIds = dto.Parts.Select(p => p.PartId).ToList();
-            var parts = await _partRepo.GetAllAsync(x => partIds.Contains(x.Id));
-            if (parts.Count() != partIds.Distinct().Count())
-                throw new KeyNotFoundException("One or more parts not found.");
-            
-            foreach (var item in dto.Parts)
-            {
-                entity.ProductParts.Add(new ProductPart
-                {
-                    PartId = item.PartId,
-                    Quantity = item.Quantity,
-                    JetNumber = item.JetNumber,
-                    LineId = item.LineId,
-                    MachineId = item.MachineId
-                });
-            }
-        }
-        
         var savedEntity = await _productRepo.AddAsync(entity);
-        var result = savedEntity.Adapt<ProductDto>();
-        
-        result.Parts = savedEntity.ProductParts.Select(mp => new PartProductDto
-        {
-            Id = mp.PartId,
-            Quantity = mp.Quantity,
-            JetNumber = mp.JetNumber,
-            LineId = mp.LineId,
-            MachineId = mp.MachineId
-        }).ToList();
-        
-        return result;
+        return savedEntity.Adapt<ProductDto>();
     }
 
     public async Task<ProductDto?> GetByIdAsync(int id)
@@ -287,41 +256,6 @@ public class ProductService : IProductService
 
         dto.Adapt(existing);
         existing.CustomerId = dto.CustomerId;
-
-        // Update parts logic
-        if (dto.Parts != null)
-        {
-            // Remove parts not in new list
-            var partsToRemove = existing.ProductParts.Where(mp => !dto.Parts.Any(p => p.PartId == mp.PartId)).ToList();
-            foreach (var part in partsToRemove)
-            {
-                existing.ProductParts.Remove(part);
-            }
-
-            // Add or update parts
-            foreach (var partDto in dto.Parts)
-            {
-                var existingPart = existing.ProductParts.FirstOrDefault(mp => mp.PartId == partDto.PartId);
-                if (existingPart != null)
-                {
-                    existingPart.Quantity = partDto.Quantity;
-                    existingPart.JetNumber = partDto.JetNumber;
-                    existingPart.LineId = partDto.LineId;
-                    existingPart.MachineId = partDto.MachineId;
-                }
-                else
-                {
-                    existing.ProductParts.Add(new ProductPart
-                    {
-                        PartId = partDto.PartId,
-                        Quantity = partDto.Quantity,
-                        JetNumber = partDto.JetNumber,
-                        LineId = partDto.LineId,
-                        MachineId = partDto.MachineId
-                    });
-                }
-            }
-        }
 
         var updatedEntity = await _productRepo.UpdateAsync(existing);
         

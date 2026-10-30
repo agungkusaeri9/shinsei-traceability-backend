@@ -6,6 +6,7 @@ namespace ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 
 public interface IOrderPOService
 {
+    Task<PaginatedList<OrderPODto>> SearchAsync(string? query, int page, int limit);
     Task<PaginatedList<OrderPODto>> GetAllAsync(BaseFilter filter);
     Task<List<OrderPODto>> GetAllWithoutPagination(BaseFilter filter);
     Task<OrderPODto> GetByIdAsync(int id);

@@ -32,7 +32,6 @@ public class ProductCreateDto
     public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? CustomerId { get; set; }
-    public List<ProductPartRequestDto> Parts { get; set; } = new List<ProductPartRequestDto>();
 }
 
 public class ProductUpdateDto
@@ -41,7 +40,6 @@ public class ProductUpdateDto
     public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? CustomerId { get; set; }
-    public List<ProductPartRequestDto> Parts { get; set; } = new List<ProductPartRequestDto>();
 }
 
 public class ProductPartRequestDto

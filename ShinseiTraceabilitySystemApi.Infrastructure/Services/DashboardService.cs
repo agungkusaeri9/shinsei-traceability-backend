@@ -647,14 +647,14 @@ public class DashboardService : IDashboardService
         var customerKeys = acceptancesInYear
             .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Part?.Customer?.Name))
             .GroupBy(pa => pa.PartBatch!.Part!.Customer!.Name)
-            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .OrderByDescending(g => g.Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0)))
             .Select(g => g.Key)
             .ToList();
 
         var supplierKeys = acceptancesInYear
             .Where(pa => !string.IsNullOrWhiteSpace(pa.PartBatch?.Supplier?.Name ?? pa.PartBatch?.Part?.Supplier?.Name))
             .GroupBy(pa => pa.PartBatch?.Supplier?.Name ?? pa.PartBatch!.Part!.Supplier!.Name)
-            .OrderByDescending(g => g.Sum(pa => pa.PartBatch?.Quantity ?? 0))
+            .OrderByDescending(g => g.Sum(pa => (long)(pa.PartBatch?.Quantity ?? 0)))
             .Select(g => g.Key)
             .ToList();
 

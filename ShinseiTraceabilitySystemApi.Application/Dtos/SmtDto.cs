@@ -20,9 +20,11 @@ public class SmtGetOrderResponseDto
 public class ItemDetail
 {
     public required string InventoryCode { get; set; }
+    public required string PartNumber { get; set; }
+    public required int ZNumber { get; set; }
     public LineDto? Line { get; set; }
     public MachineDto? Machine { get; set; }
-    public List<StkDetail> StkList { get; set; } = [];
+    public List<string> StkList { get; set; } = [];
 }
 
 public class StkDetail
@@ -38,6 +40,11 @@ public class SmtRegisterDto
     public string? ProductSelect {get; set;}
 }
 
+public class SmtAcceptanceDto
+{
+    public required string StkNumber { get; set; }
+}
+
 public class SmtFinishDto
 {
     public string LotNumber {get; set;} = null!;
@@ -50,6 +57,7 @@ public class SmtFinishDto
 public class SmtResponseDto
 {
     public int OrderId {get; set;}
+    public int UserId {get; set;}
     public string? LotNumber {get; set;}
     public string? ProductSelect {get; set;}
     public DateTime CreatedAt {get; set;}

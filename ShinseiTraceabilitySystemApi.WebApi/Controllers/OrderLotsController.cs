@@ -23,4 +23,11 @@ public class OrderLotsController : ControllerBase
         var data = await _service.SearchAsync(q, page, limit);
         return ResponseFormatter.SuccessWithPagination(data);
     }
+
+    [HttpGet("{lotNumber}")]
+    public async Task<IActionResult> GetListProduct(string lotNumber)
+    {
+        var products = await _service.GetListProductAsync(lotNumber);
+        return ResponseFormatter.Success(products);
+    }
 }

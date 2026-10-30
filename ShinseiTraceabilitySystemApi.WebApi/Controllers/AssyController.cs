@@ -34,6 +34,18 @@ public class AssyController : ControllerBase
         return ResponseFormatter.Success(result, "Created successfully");
     }
 
+    [HttpPost("Acceptance")]
+    [ProducesResponseType(typeof(PartHistoryDto), 201)]
+    public async Task<IActionResult> Acceptance([FromBody] AssyAcceptanceDto dto)
+    {
+        _logger.LogInformation(
+            "Assy acceptance request: StkNumber={StkNumber}",
+            dto.StkNumber);
+
+        var result = await _service.AcceptanceAsync(dto);
+        return ResponseFormatter.Success(result, "Assy acceptance recorded successfully", 201);
+    }
+
     [HttpPost("Finish")]
     public async Task<IActionResult> Finish([FromBody] AssyBoxCreateDto dto)
     {

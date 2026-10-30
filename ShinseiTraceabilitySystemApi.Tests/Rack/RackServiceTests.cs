@@ -206,7 +206,7 @@ public class RackServiceTests
         var entity = new Location { Id = 5, Name = "R5", Description = "D5", Level = "RACK" };
 
         locationRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations,Area"))
             .ReturnsAsync(entity);
 
         var result = await sut.GetByIdAsync(5);
@@ -226,7 +226,7 @@ public class RackServiceTests
         var sut = CreateSut(locationRepositoryMock);
 
         locationRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Location, bool>>>(), "ChildLocations,Area"))
             .ReturnsAsync((Location?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => sut.GetByIdAsync(999));

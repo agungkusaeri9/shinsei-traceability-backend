@@ -42,6 +42,49 @@ public class AssyService : IAssyService
         _partHistoryService = partHistoryService;
     }
 
+    public async Task<PartHistoryDto> AcceptanceAsync(AssyAcceptanceDto dto)
+    {
+        var stkNumber = dto.StkNumber?.Trim();
+        if (string.IsNullOrWhiteSpace(stkNumber))
+            throw new ArgumentException("StkNumber is required.");
+
+        var partBatch = await _partBatchRepository.GetByAsync(
+            batch => batch.StkNumber == stkNumber);
+        if (partBatch == null)
+            throw new KeyNotFoundException($"PartBatch with STK {stkNumber} not found.");
+
+        var latestHistory = await _partHistoryService.GetLatestByStkNumberAsync(stkNumber);
+        var areaName = latestHistory.AreaName?.Trim();
+
+        var isWarehouse2 =
+            string.Equals(areaName, "Warehouse 2", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(areaName, "Warehouse2", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(areaName, "WH2", StringComparison.OrdinalIgnoreCase);
+
+        var isReceiving =
+            areaName?.Contains("Receiving", StringComparison.OrdinalIgnoreCase) == true ||
+            areaName?.Contains("Penerimaan", StringComparison.OrdinalIgnoreCase) == true;
+            
+        var isStockOut = string.Equals(
+            latestHistory.Action,
+            nameof(PartBatchHistoryAction.StockOut),
+            StringComparison.OrdinalIgnoreCase);
+
+        if ((!isWarehouse2 && !isReceiving) || !isStockOut)
+        {
+            throw new InvalidOperationException(
+                "STK must have its latest history in Warehouse 2 or Receiving with StockOut action.");
+        }
+
+        return await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+        {
+            StkNumber = stkNumber,
+            AreaId = AssemblyAreaId,
+            Action = PartBatchHistoryAction.Acceptance,
+            Remark = "Accepted by Assembly"
+        });
+    }
+
     public async Task<AssyDto> CreateAsync(AssyCreateDto dto)
     {
         var orderLot = await _orderLotRepository.GetByAsync(x => x.LotNumber == dto.LotNumber);
@@ -50,7 +93,7 @@ public class AssyService : IAssyService
 
         var smtBatches = (await _smtRepository.GetAllAsync(
             filter: smt => smt.Order!.OrderLot!.LotNumber == dto.LotNumber,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!)
             .DistinctBy(batch => batch.Id)
@@ -65,7 +108,8 @@ public class AssyService : IAssyService
         var assyBatches = requestedStks.Count == 0
             ? []
             : (await _partBatchRepository.GetAllAsync(
-                filter: batch => requestedStks.Contains(batch.StkNumber)))
+                filter: batch => requestedStks.Contains(batch.StkNumber),
+                includeProperties: "PartHistories"))
                 .DistinctBy(batch => batch.Id)
                 .ToList();
 
@@ -78,6 +122,36 @@ public class AssyService : IAssyService
 
         if (missingStks.Count != 0)
             throw new KeyNotFoundException($"STK numbers not found: {string.Join(", ", missingStks)}.");
+
+        var invalidStks = new List<string>();
+        foreach (var partBatch in assyBatches)
+        {
+            PartHistoryDto? latestHistory = null;
+            try
+            {
+                latestHistory = await _partHistoryService.GetLatestByStkNumberAsync(partBatch.StkNumber);
+            }
+            catch (KeyNotFoundException)
+            {
+                // No history means the STK has not passed Assembly acceptance.
+            }
+
+            var isAcceptedByAssembly =
+                latestHistory?.AreaId == AssemblyAreaId &&
+                string.Equals(
+                    latestHistory.Action,
+                    nameof(PartBatchHistoryAction.Acceptance),
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (!isAcceptedByAssembly)
+                invalidStks.Add(partBatch.StkNumber);
+        }
+
+        if (invalidStks.Count != 0)
+        {
+            throw new InvalidOperationException(
+                $"STKs must be accepted in the Assembly area before registration: {string.Join(", ", invalidStks)}.");
+        }
 
         if (smtBatches.Count == 0 && assyBatches.Count == 0)
             throw new KeyNotFoundException($"No SMT or Assy part batches found for lot {dto.LotNumber}.");
@@ -107,6 +181,19 @@ public class AssyService : IAssyService
         var parts = new List<PartDetail>();
         Assy? lastSaved = null;
 
+        if (requestedStks.Count == 0)
+        {
+            lastSaved = await _assyRepository.GetByAsync(
+                assy => assy.LotId == orderLot.Id && !assy.PartBatchId.HasValue);
+
+            lastSaved ??= await _assyRepository.AddAsync(new Assy
+            {
+                LotId = orderLot.Id,
+                PartBatchId = null,
+                UserId = userId
+            });
+        }
+
         foreach (var batch in assyBatches)
         {
             lastSaved = await _assyRepository.AddAsync(new Assy
@@ -123,7 +210,18 @@ public class AssyService : IAssyService
             });
         }
 
-        foreach (var batch in smtBatches.Concat(assyBatches).DistinctBy(batch => batch.Id))
+        foreach (var batch in smtBatches
+                     .Concat(assyBatches)
+                     .DistinctBy(batch => batch.Id)
+                     .Where(batch =>
+                     {
+                         var latestHistory = batch.PartHistories.MaxBy(history => history.Id);
+                         return latestHistory == null ||
+                             (latestHistory.Action != PartBatchHistoryAction.Delivered &&
+                              !(latestHistory.AreaId == AssemblyAreaId &&
+                                latestHistory.Action is PartBatchHistoryAction.Register or
+                                    PartBatchHistoryAction.Finish));
+                     }))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
@@ -173,33 +271,8 @@ public class AssyService : IAssyService
 
             if (existing != null && existing.LotId == orderLot.Id)
             {
-                using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-                existing.UpdatedAt = DateTime.UtcNow;
-                var updated = await _assyBoxRepository.UpdateAsync(existing);
-                await CreateLotPartHistoriesAsync(
-                    orderLot,
-                    AssemblyAreaId,
-                    PartBatchHistoryAction.Finish,
-                    $"Assy finish for lot {orderLot.LotNumber}, box {box.Name}");
-                transaction.Complete();
-
-                return new AssyBoxDto
-                {
-                    Id = updated.Id,
-                    LotId = updated.LotId,
-                    LotNumber = orderLot.LotNumber,
-                    Boxes =
-                    [
-                        new BoxDetails
-                        {
-                            BoxId = updated.BoxId,
-                            BoxName = box.Name
-                        }
-                    ],
-                    UserId = updated.UserId,
-                    CreatedAt = updated.CreatedAt,
-                    UpdatedAt = updated.UpdatedAt
-                };
+                throw new ConflictException(
+                    $"Box {box.Name} is already finished for lot {orderLot.LotNumber}.");
             }
         }
 
@@ -296,7 +369,7 @@ public class AssyService : IAssyService
             throw new KeyNotFoundException($"OrderLot with ID {lotIds[0]} not found.");
 
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-        var deliveredAt = DateTime.UtcNow;
+        var deliveredAt = DateTime.Now;
         var updatedAssyBoxes = new List<AssyBox>();
 
         foreach (var assyBox in activeAssyBoxes)
@@ -345,17 +418,21 @@ public class AssyService : IAssyService
     {
         var smtBatches = (await _smtRepository.GetAllAsync(
             filter: smt => smt.Order!.OrderLotId == orderLot.Id,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!);
 
         var assyBatches = (await _assyRepository.GetAllAsync(
             filter: assy => assy.LotId == orderLot.Id && assy.PartBatchId.HasValue,
-            includeProperties: "PartBatch"))
+            includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(assy => assy.PartBatch != null)
             .Select(assy => assy.PartBatch!);
 
-        foreach (var batch in smtBatches.Concat(assyBatches).DistinctBy(batch => batch.Id))
+        foreach (var batch in smtBatches
+                     .Concat(assyBatches)
+                     .DistinctBy(batch => batch.Id)
+                     .Where(batch => batch.PartHistories
+                         .MaxBy(history => history.Id)?.Action != PartBatchHistoryAction.Delivered))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
