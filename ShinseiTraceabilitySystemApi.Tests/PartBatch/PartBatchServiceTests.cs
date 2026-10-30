@@ -125,6 +125,59 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
         }
 
         [Fact]
+        public void ToStkTrackingItemDto_ShouldMapProductionTimeline()
+        {
+            var smtDate = new DateTime(2026, 1, 1, 8, 0, 0);
+            var assemblyDate = smtDate.AddHours(1);
+            var deliveredDate = smtDate.AddHours(2);
+            var batch = new PartBatch
+            {
+                Id = 1,
+                StkNumber = "STK001",
+                Status = "AVAILABLE",
+                ReceivedDate = smtDate.AddDays(-1),
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 3,
+                        Action = PartBatchHistoryAction.Finish,
+                        CreatedAt = smtDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 2,
+                        AreaId = 4,
+                        Action = PartBatchHistoryAction.Register,
+                        CreatedAt = assemblyDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 3,
+                        AreaId = 5,
+                        Action = PartBatchHistoryAction.Delivered,
+                        CreatedAt = deliveredDate
+                    },
+                    new PartHistory
+                    {
+                        Id = 4,
+                        AreaId = 3,
+                        Action = PartBatchHistoryAction.Finish,
+                        CreatedAt = deliveredDate.AddHours(1)
+                    }
+                ]
+            };
+
+            var result = PartBatchMapper.ToStkTrackingItemDto(batch);
+
+            Assert.Equal(smtDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.Smt);
+            Assert.Equal(assemblyDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.Assembly);
+            Assert.Equal(deliveredDate.ToString("dd/MM/yyyy HH:mm"), result.Timelines.FinishGood);
+            Assert.Equal("Finish Good", result.CurrentStage);
+        }
+
+        [Fact]
         public async Task GetByStkNumberAsync_ShouldReturnLatestLocation()
         {
             var batch = CreateBatchWithSmtHistory();

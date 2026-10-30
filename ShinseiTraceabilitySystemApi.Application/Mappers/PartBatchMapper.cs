@@ -103,28 +103,33 @@ public static class PartBatchMapper
         var acceptanceHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.Acceptance);
         var stockInHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.StockIn);
         var stockOutHistory = histories.FirstOrDefault(h => h.Action == Domain.Enums.PartBatchHistoryAction.StockOut);
+        var smtHistory = histories.FirstOrDefault(h => h.AreaId == 3);
+        var assemblyHistory = histories.FirstOrDefault(h => h.AreaId == 4);
+        var deliveryHistory = histories.FirstOrDefault(h =>
+            h.AreaId == 5 || h.Action == Domain.Enums.PartBatchHistoryAction.Delivered);
 
         var latestHistory = histories.LastOrDefault();
 
         string currentStage = "Part Acceptance";
-        if (latestHistory != null)
-        {
-            if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.StockOut)
-                currentStage = "Material Feeding";
-            else if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.StockIn)
-                currentStage = "Stock In";
-            else if (latestHistory.Action == Domain.Enums.PartBatchHistoryAction.Acceptance)
-                currentStage = "Part Acceptance";
-        }
+        if (deliveryHistory != null)
+            currentStage = "Finish Good";
+        else if (assemblyHistory != null)
+            currentStage = "Assembly";
+        else if (smtHistory != null)
+            currentStage = "SMT";
+        else if (latestHistory?.Action == Domain.Enums.PartBatchHistoryAction.StockOut)
+            currentStage = "Material Feeding";
+        else if (latestHistory?.Action == Domain.Enums.PartBatchHistoryAction.StockIn)
+            currentStage = "Stock In";
 
         var timelines = new StkTimelineDatesDto
         {
             PartAcceptance = acceptanceHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? (pb.PartAcceptance?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.ReceivedDate.ToString("dd/MM/yyyy HH:mm")),
             StockIn = stockInHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
             MaterialFeeding = stockOutHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
-            Smt = null,
-            Assembly = null,
-            FinishGood = null
+            Smt = smtHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+            Assembly = assemblyHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+            FinishGood = deliveryHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm")
         };
 
         var lastUpdated = latestHistory?.CreatedAt.ToString("dd/MM/yyyy HH:mm") ?? pb.CreatedAt.ToString("dd/MM/yyyy HH:mm");

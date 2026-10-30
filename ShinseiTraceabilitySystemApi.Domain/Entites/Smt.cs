@@ -16,6 +16,9 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public required string ProductSelect {get; set;}
 
+        [Required]
+        public required int UserId { get; set; }
+
         public DateTime? PrintStart {get; set;}
         
         public DateTime? PrintEnd {get; set;}
@@ -25,5 +28,8 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
 
         [ForeignKey("PartBatchId")]
         public PartBatch? PartBatch {get; set;}
+
+        [ForeignKey("UserId")]
+        public User? User { get; set; }
     }
 }

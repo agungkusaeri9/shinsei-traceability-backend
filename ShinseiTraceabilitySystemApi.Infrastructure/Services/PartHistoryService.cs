@@ -78,26 +78,49 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return result.Adapt<PartHistoryDto>();
         }
 
-        public async Task<PaginatedList<PartHistoryDto>> GetPaginatedList(PartHistoryFilter filter)
+        public async Task<PaginatedList<PartHistoryGroupDto>> GetPaginatedList(PartHistoryFilter filter)
         {
-            Expression<Func<PartHistory, bool>>? predicate = null;
+            Expression<Func<PartBatch, bool>> predicate = partBatch =>
+                (filter.OrderId == 0 || partBatch.OrderPartStks.Any(link =>
+                    link.OrderPart.OrderId == filter.OrderId)) &&
+                (filter.PartBatchId == 0 || partBatch.Id == filter.PartBatchId) &&
+                partBatch.PartHistories.Any(history =>
+                    filter.Area == 0 || history.AreaId == filter.Area);
 
-            if (filter.Area != 0 || filter.PartBatchId != 0)
-            {
-                predicate = ph =>
-                    (filter.Area == 0 || ph.AreaId == filter.Area) &&
-                    (filter.PartBatchId == 0 || ph.PartBatchId == filter.PartBatchId);
-            }
-
-            var result = await _partHistoryRepository.GetPagedAsync(
+            var result = await _partBatchRepository.GetPagedAsync(
                 page: filter.Page,
                 limit: filter.Limit,
                 filter: predicate,
-                orderBy: q => q.OrderBy(ph => ph.Id)
+                orderBy: query => query.OrderBy(partBatch => partBatch.Id),
+                includeProperties: "Part,PartHistories,PartHistories.Area"
             );
 
-            var dtoList = result.Items.Adapt<List<PartHistoryDto>>();
-            return new PaginatedList<PartHistoryDto>(dtoList, result.Page, result.Limit, result.TotalPages, result.Total);
+            var dtoList = result.Items.Select(partBatch => new PartHistoryGroupDto
+            {
+                PartBatchId = partBatch.Id,
+                StkNumber = partBatch.StkNumber,
+                PartNumber = partBatch.Part?.Name ?? string.Empty,
+                InventoryCode = partBatch.Part?.Code ?? string.Empty,
+                Histories = partBatch.PartHistories
+                    .Where(history => filter.Area == 0 || history.AreaId == filter.Area)
+                    .OrderBy(history => history.Id)
+                    .Select(history => new PartHistoryItemDto
+                    {
+                        AreaId = history.AreaId,
+                        AreaName = history.Area?.Name,
+                        Action = history.Action.ToString(),
+                        CreatedAt = history.CreatedAt,
+                        UpdatedAt = history.UpdatedAt
+                    })
+                    .ToList()
+            }).ToList();
+
+            return new PaginatedList<PartHistoryGroupDto>(
+                dtoList,
+                result.Page,
+                result.Limit,
+                result.TotalPages,
+                result.Total);
         }
 
         public async Task<PartHistoryDto> UpdatePartHistory(int id, PartHistoryUpdateDto dto)

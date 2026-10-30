@@ -181,6 +181,19 @@ public class AssyService : IAssyService
         var parts = new List<PartDetail>();
         Assy? lastSaved = null;
 
+        if (requestedStks.Count == 0)
+        {
+            lastSaved = await _assyRepository.GetByAsync(
+                assy => assy.LotId == orderLot.Id && !assy.PartBatchId.HasValue);
+
+            lastSaved ??= await _assyRepository.AddAsync(new Assy
+            {
+                LotId = orderLot.Id,
+                PartBatchId = null,
+                UserId = userId
+            });
+        }
+
         foreach (var batch in assyBatches)
         {
             lastSaved = await _assyRepository.AddAsync(new Assy
@@ -200,8 +213,15 @@ public class AssyService : IAssyService
         foreach (var batch in smtBatches
                      .Concat(assyBatches)
                      .DistinctBy(batch => batch.Id)
-                     .Where(batch => batch.PartHistories
-                         .MaxBy(history => history.Id)?.Action != PartBatchHistoryAction.Delivered))
+                     .Where(batch =>
+                     {
+                         var latestHistory = batch.PartHistories.MaxBy(history => history.Id);
+                         return latestHistory == null ||
+                             (latestHistory.Action != PartBatchHistoryAction.Delivered &&
+                              !(latestHistory.AreaId == AssemblyAreaId &&
+                                latestHistory.Action is PartBatchHistoryAction.Register or
+                                    PartBatchHistoryAction.Finish));
+                     }))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {

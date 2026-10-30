@@ -283,7 +283,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         .GroupBy(x => new { x.PartId, x.LineId, x.MachineId })
                         .Select(group =>
                         {
-                            var requiredQuantity = group.Sum(x => x.QuantityPerUnit) * dto.LotQuantity;
+                            var requiredQuantity = dto.LotQuantity;
                             return new OrderParts
                             {
                                 PartId = group.Key.PartId,
@@ -1008,7 +1008,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var orders = await _orderRepository.GetAllAsync(
                 filter: x => x.OrderLotId == orderLot.Id && x.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,Product,Product.ProductParts,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -1045,6 +1045,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     {
                         InventoryCode = group.Key.InventoryCode,
                         PartNumber = group.First().OrderPart.Part.Name,
+                        ZNumber = first.Product?.ProductParts
+                            .FirstOrDefault(productPart =>
+                                productPart.PartId == group.First().OrderPart.PartId)
+                            ?.JetNumber ?? 0,
                         Line = group.First().OrderPart.Line?.Adapt<LineDto>(),
                         Machine = group.First().OrderPart.Machine?.Adapt<MachineDto>(),
                         StkList = [.. group

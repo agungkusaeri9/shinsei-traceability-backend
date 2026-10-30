@@ -5,6 +5,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
+using ShinseiTraceabilitySystemApi.Domain.Enums;
 
 namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
@@ -15,6 +16,34 @@ public class OrderPOService : IOrderPOService
     public OrderPOService(IGenericRepository<OrderPO> orderPORepository)
     {
         _orderPORepository = orderPORepository;
+    }
+
+    public async Task<PaginatedList<OrderPODto>> SearchAsync(string? query, int page, int limit)
+    {
+        var data = await _orderPORepository.GetPagedAsync(
+            page,
+            limit,
+            filter: po =>
+                (string.IsNullOrEmpty(query) || po.PONumber.Contains(query)) &&
+                po.Orders.Any(order => order.Status != OrderStatus.OrderDelivered),
+            orderBy: queryable => queryable.OrderBy(po => po.PONumber)
+        );
+
+        var dtoList = data.Items.Select(po => new OrderPODto
+        {
+            Id = po.Id,
+            PONumber = po.PONumber,
+            CreatedAt = po.CreatedAt,
+            UpdatedAt = po.UpdatedAt
+        }).ToList();
+
+        return new PaginatedList<OrderPODto>(
+            dtoList,
+            data.Page,
+            data.Limit,
+            data.TotalPages,
+            data.Total
+        );
     }
 
     public async Task<PaginatedList<OrderPODto>> GetAllAsync(BaseFilter filter)

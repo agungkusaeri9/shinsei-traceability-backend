@@ -13,6 +13,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     public class SmtService : ISmtService
     {
         private const int SmtAreaId = 3; // SMT area
+        private const int AssemblyAreaId = 4;
+        private const int FinishGoodAreaId = 5;
 
         private readonly ISmtRepository _smtRepository;
         private readonly IOrderRepository _orderRepository;
@@ -20,6 +22,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPartHistoryService _partHistoryService;
         private readonly IPrinterService _printerService;
         private readonly IPrinterConfigRepository _printerConfigRepository;
+        private readonly ICurrentUserService _currentUserService;
         private readonly ILogger<SmtService> _logger;
 
         public SmtService(
@@ -29,6 +32,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPartHistoryService partHistoryService,
             IPrinterService printerService,
             IPrinterConfigRepository printerConfigRepository,
+            ICurrentUserService currentUserService,
             ILogger<SmtService> logger)
         {
             _smtRepository = smtRepository;
@@ -37,6 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _partHistoryService = partHistoryService;
             _printerService = printerService;
             _printerConfigRepository = printerConfigRepository;
+            _currentUserService = currentUserService;
             _logger = logger;
         }
 
@@ -129,21 +134,29 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     // No history means the STK has not passed SMT acceptance.
                 }
 
-                var isAcceptedBySmt =
+                var isAvailableInSmt =
                     latestHistory?.AreaId == SmtAreaId &&
-                    string.Equals(
-                        latestHistory.Action,
-                        nameof(PartBatchHistoryAction.Acceptance),
-                        StringComparison.OrdinalIgnoreCase);
+                    (string.Equals(
+                         latestHistory.Action,
+                         nameof(PartBatchHistoryAction.Acceptance),
+                         StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(
+                         latestHistory.Action,
+                         nameof(PartBatchHistoryAction.Register),
+                         StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(
+                         latestHistory.Action,
+                         nameof(PartBatchHistoryAction.Finish),
+                         StringComparison.OrdinalIgnoreCase));
 
-                if (!isAcceptedBySmt)
+                if (!isAvailableInSmt)
                     invalidStks.Add(partBatch.StkNumber);
             }
 
             if (invalidStks.Count != 0)
             {
                 throw new InvalidOperationException(
-                    $"STKs must be accepted in the SMT area before registration: {string.Join(", ", invalidStks)}.");
+                    $"STKs must be available in the SMT area before registration: {string.Join(", ", invalidStks)}.");
             }
 
             var orders = (await _orderRepository.GetAllAsync(
@@ -182,7 +195,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 {
                     OrderId = order.Id,
                     PartBatchId = partBatchId,
-                    ProductSelect = dto.ProductSelect ?? string.Empty
+                    ProductSelect = dto.ProductSelect ?? string.Empty,
+                    UserId = _currentUserService.UserId
                 });
 
                 await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
@@ -195,6 +209,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 responses.Add(new SmtResponseDto
                 {
                     OrderId = result.OrderId,
+                    UserId = result.UserId,
                     LotNumber = dto.LotNumber,
                     ProductSelect = result.ProductSelect,
                     CreatedAt = result.CreatedAt,
@@ -222,7 +237,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var smts = (await _smtRepository.GetAllAsync(
                 filter: s => s.Order!.OrderLot!.LotNumber == dto.LotNumber,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Order.OrderLot,PartBatch",
+                includeProperties: "Order.OrderLot,PartBatch,PartBatch.PartHistories",
                 trackChanges: true
             )).ToList();
 
@@ -240,12 +255,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 await _smtRepository.UpdateAsync(smt);
 
-                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                var latestHistory = smt.PartBatch!.PartHistories.MaxBy(history => history.Id);
+                var isAlreadyDownstream = latestHistory?.AreaId == AssemblyAreaId ||
+                    latestHistory?.AreaId == FinishGoodAreaId;
+
+                if (!isAlreadyDownstream)
                 {
-                    StkNumber = smt.PartBatch!.StkNumber,
-                    AreaId = SmtAreaId,
-                    Action = PartBatchHistoryAction.Finish
-                });
+                    await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                    {
+                        StkNumber = smt.PartBatch.StkNumber,
+                        AreaId = SmtAreaId,
+                        Action = PartBatchHistoryAction.Finish
+                    });
+                }
             }
 
             // Print one finish label for the lot, regardless of the number of orders.
@@ -286,6 +308,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 .Select(smt => new SmtResponseDto
                 {
                     OrderId = smt.OrderId,
+                    UserId = smt.UserId,
                     LotNumber = smt.Order!.OrderLot?.LotNumber,
                     ProductSelect = smt.ProductSelect,
                     CreatedAt = smt.CreatedAt,
@@ -308,6 +331,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var dtoList = data.Items.Select(s => new SmtResponseDto
             {
                 OrderId = s.OrderId,
+                UserId = s.UserId,
                 LotNumber = s.Order!.OrderLot!.LotNumber,
                 ProductSelect = s.ProductSelect,
                 CreatedAt = s.CreatedAt,

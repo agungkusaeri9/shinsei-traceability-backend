@@ -7,7 +7,7 @@ using ShinseiTraceabilitySystemApi.WebApi.Helpers;
 
 namespace ShinseiTraceabilitySystemApi.WebApi.Controllers;
 
-// [Authorize]
+[Authorize]
 [Route("api/[controller]")]
 [ApiController]
 public class StksController : Controller
@@ -19,6 +19,7 @@ public class StksController : Controller
         _partBatchService = partBatchService;
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAllAsync([FromQuery] PartBatchFilter filter)
     {
@@ -32,6 +33,7 @@ public class StksController : Controller
     }
 
 
+    [AllowAnonymous]
     [HttpGet("timelines")]
     [HttpGet("stk-timelines")]
     public async Task<IActionResult> GetStkTimelinesAsync([FromQuery] StkTrackingTableFilter filter)
@@ -40,6 +42,7 @@ public class StksController : Controller
         return ResponseFormatter.SuccessWithPagination(paginated, "STK timelines retrieved successfully");
     }
 
+    [AllowAnonymous]
     [HttpGet("timelines/{stkNumber}")]
     public async Task<IActionResult> GetStkTimelineByStkNumberAsync(string stkNumber)
     {
@@ -49,6 +52,7 @@ public class StksController : Controller
         return ResponseFormatter.Success(data, "STK timeline retrieved successfully");
     }
 
+    [AllowAnonymous]
     [HttpGet("{stkNumber}")]
     public async Task<IActionResult> GetByStkNumberAsync(string stkNumber)
     {

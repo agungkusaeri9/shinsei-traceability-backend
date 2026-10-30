@@ -81,9 +81,6 @@ public class OrderPartRequirementCreateDto
     [Required]
     public int PartId { get; set; }
 
-    [Range(1, int.MaxValue)]
-    public int QuantityPerUnit { get; set; }
-
     public int? LineId { get; set; }
     public int? MachineId { get; set; }
 }

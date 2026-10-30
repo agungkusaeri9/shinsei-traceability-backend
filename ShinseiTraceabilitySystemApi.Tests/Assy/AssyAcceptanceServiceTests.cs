@@ -73,8 +73,12 @@ public class AssyAcceptanceServiceTests
         assyRepository.Verify(repository => repository.AddAsync(It.IsAny<Assy>()), Times.Never);
     }
 
-    [Fact]
-    public async Task CreateAsync_WhenSmtBatchIsDelivered_DoesNotRegisterItAgain()
+    [Theory]
+    [InlineData(PartBatchHistoryAction.Register)]
+    [InlineData(PartBatchHistoryAction.Finish)]
+    [InlineData(PartBatchHistoryAction.Delivered)]
+    public async Task CreateAsync_WhenSmtBatchAlreadyProcessed_DoesNotRegisterItAgain(
+        PartBatchHistoryAction latestAction)
     {
         var assyRepository = new Mock<IGenericRepository<Assy>>(MockBehavior.Strict);
         var orderLotRepository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
@@ -90,8 +94,8 @@ public class AssyAcceptanceServiceTests
                 new PartHistory
                 {
                     Id = 10,
-                    AreaId = 5,
-                    Action = PartBatchHistoryAction.Delivered
+                    AreaId = latestAction == PartBatchHistoryAction.Delivered ? 5 : 4,
+                    Action = latestAction
                 }
             ]
         };
@@ -113,10 +117,16 @@ public class AssyAcceptanceServiceTests
                     Id = 1,
                     OrderId = 1,
                     PartBatchId = deliveredBatch.Id,
+                    UserId = 42,
                     PartBatch = deliveredBatch,
                     ProductSelect = string.Empty
                 }
             ]);
+        assyRepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<Assy, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(new Assy { Id = 1, LotId = 1, PartBatchId = null, UserId = 42 });
         currentUserService.Setup(service => service.UserId).Returns(42);
 
         var service = new AssyService(
@@ -136,6 +146,94 @@ public class AssyAcceptanceServiceTests
         });
 
         Assert.Empty(result.Parts);
+        partHistoryService.Verify(
+            history => history.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenOnlyLotNumber_DoesNotDuplicateLotAssyRecord()
+    {
+        var assyRepository = new Mock<IGenericRepository<Assy>>(MockBehavior.Strict);
+        var orderLotRepository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
+        var currentUserService = new Mock<ICurrentUserService>(MockBehavior.Strict);
+        var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
+        var existingAssy = new Assy
+        {
+            Id = 1,
+            LotId = 1,
+            PartBatchId = null,
+            UserId = 42,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        var registeredBatch = new PartBatch
+        {
+            Id = 1,
+            StkNumber = "STK-001",
+            PartHistories =
+            [
+                new PartHistory
+                {
+                    Id = 1,
+                    AreaId = 4,
+                    Action = PartBatchHistoryAction.Register
+                }
+            ]
+        };
+
+        orderLotRepository
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(new OrderLot { Id = 1, LotNumber = "LOT-1" });
+        smtRepository
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Smt, bool>>>(),
+                It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>()))
+            .ReturnsAsync([
+                new Smt
+                {
+                    Id = 1,
+                    OrderId = 1,
+                    PartBatchId = registeredBatch.Id,
+                    UserId = 42,
+                    PartBatch = registeredBatch,
+                    ProductSelect = string.Empty
+                }
+            ]);
+        assyRepository
+            .SetupSequence(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<Assy, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync((Assy?)null)
+            .ReturnsAsync(existingAssy);
+        assyRepository
+            .Setup(repository => repository.AddAsync(It.Is<Assy>(assy =>
+                assy.LotId == 1 && !assy.PartBatchId.HasValue)))
+            .ReturnsAsync(existingAssy);
+        currentUserService.Setup(service => service.UserId).Returns(42);
+
+        var service = new AssyService(
+            assyRepository.Object,
+            new Mock<IGenericRepository<AssyBox>>(MockBehavior.Strict).Object,
+            orderLotRepository.Object,
+            new Mock<IGenericRepository<Box>>(MockBehavior.Strict).Object,
+            new Mock<IPartBatchRepository>(MockBehavior.Strict).Object,
+            smtRepository.Object,
+            currentUserService.Object,
+            partHistoryService.Object);
+        var dto = new AssyCreateDto { LotNumber = "LOT-1", Stks = [] };
+
+        var firstResult = await service.CreateAsync(dto);
+        var secondResult = await service.CreateAsync(dto);
+
+        Assert.Equal(existingAssy.CreatedAt, firstResult.CreatedAt);
+        Assert.Equal(existingAssy.CreatedAt, secondResult.CreatedAt);
+        assyRepository.Verify(repository => repository.AddAsync(It.IsAny<Assy>()), Times.Once);
         partHistoryService.Verify(
             history => history.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()),
             Times.Never);
@@ -194,6 +292,7 @@ public class AssyAcceptanceServiceTests
                     Id = 1,
                     OrderId = 1,
                     PartBatchId = deliveredBatch.Id,
+                    UserId = 42,
                     PartBatch = deliveredBatch,
                     ProductSelect = string.Empty
                 }

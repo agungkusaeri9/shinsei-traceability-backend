@@ -31,6 +31,16 @@ public class OrderPOsController : ControllerBase
         return ResponseFormatter.SuccessWithPagination(result, "Retrieved successfully");
     }
 
+    [HttpGet("search")]
+    public async Task<IActionResult> Search(
+        [FromQuery] string? q,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 20)
+    {
+        var result = await _service.SearchAsync(q, page, limit);
+        return ResponseFormatter.SuccessWithPagination(result);
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {

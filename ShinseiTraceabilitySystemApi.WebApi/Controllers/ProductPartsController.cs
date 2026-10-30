@@ -34,7 +34,7 @@ public class ProductPartsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateAsync([FromBody] ProductPartCreateDto dto)
+    public async Task<IActionResult> CreateAsync([FromBody] List<ProductPartCreateDto> dto)
     {
         var data = await _productPartService.CreateAsync(dto);
         return ResponseFormatter.Success(data, "ProductPart created successfully");

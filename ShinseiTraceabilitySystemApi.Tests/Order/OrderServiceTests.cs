@@ -661,12 +661,124 @@ public class OrderServiceTests
     }
 
     [Fact]
+    public async Task CreateByPartRequirementAsync_UsesLotQuantityAsRequirement()
+    {
+        var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
+        var customerRepositoryMock = new Mock<ICustomerRepository>(MockBehavior.Strict);
+        var productRepositoryMock = new Mock<IProductRepository>(MockBehavior.Strict);
+        var partRepositoryMock = new Mock<IPartRepository>(MockBehavior.Strict);
+        var partBatchRepositoryMock = new Mock<IPartBatchRepository>(MockBehavior.Strict);
+        var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
+        var orderPORepositoryMock = new Mock<IGenericRepository<OrderPO>>(MockBehavior.Strict);
+        var part = new Part { Id = 5, Code = "PART-5", Name = "Part 5", Qty = 50 };
+        var orderPO = new OrderPO { Id = 10, PONumber = "PO-1" };
+        var orderLot = new OrderLot { Id = 20, LotNumber = "LOT-1" };
+        Order? savedOrder = null;
+
+        orderRepositoryMock
+            .Setup(repository => repository.ExistsAsync(It.IsAny<Expression<Func<Order, bool>>>() ))
+            .ReturnsAsync(false);
+        customerRepositoryMock
+            .Setup(repository => repository.ExistsAsync(It.IsAny<Expression<Func<Customer, bool>>>() ))
+            .ReturnsAsync(true);
+        productRepositoryMock
+            .Setup(repository => repository.ExistsAsync(It.IsAny<Expression<Func<Product, bool>>>() ))
+            .ReturnsAsync(true);
+        partRepositoryMock
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Part, bool>>>(),
+                It.IsAny<Func<IQueryable<Part>, IOrderedQueryable<Part>>>(),
+                It.IsAny<string>(),
+                false))
+            .ReturnsAsync([part]);
+        orderLotServiceMock
+            .Setup(service => service.ResolveOrderLotIdAsync("LOT-1"))
+            .ReturnsAsync(orderLot.Id);
+        orderPORepositoryMock
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<OrderPO, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(orderPO);
+        orderRepositoryMock
+            .Setup(repository => repository.AddAsync(It.IsAny<Order>()))
+            .ReturnsAsync((Order order) =>
+            {
+                order.Id = 1;
+                order.OrderPO = orderPO;
+                order.OrderLot = orderLot;
+                foreach (var orderPart in order.OrderParts)
+                    orderPart.Part = part;
+                savedOrder = order;
+                return order;
+            });
+        orderRepositoryMock
+            .Setup(repository => repository.GetByAsync(
+                It.IsAny<Expression<Func<Order, bool>>>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(() => savedOrder);
+        partBatchRepositoryMock
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                It.IsAny<string>(),
+                false))
+            .ReturnsAsync([]);
+
+        var sut = CreateSut(
+            orderRepositoryMock,
+            customerRepositoryMock: customerRepositoryMock,
+            productRepositoryMock: productRepositoryMock,
+            partRepositoryMock: partRepositoryMock,
+            partBatchRepositoryMock: partBatchRepositoryMock,
+            orderLotServiceMock: orderLotServiceMock,
+            orderPORepositoryMock: orderPORepositoryMock);
+
+        var result = await sut.CreateByPartRequirementAsync(new OrderCreateByPartRequirementDto
+        {
+            PONumber = "PO-1",
+            CustomerId = 1,
+            ProductId = 2,
+            PCBModelFace = 'A',
+            OrderNumber = "ORD-1",
+            LotNumber = "LOT-1",
+            Date = DateTime.UtcNow,
+            LotQuantity = 100,
+            Parts =
+            [
+                new OrderPartRequirementCreateDto { PartId = part.Id }
+            ]
+        });
+
+        var requirement = Assert.Single(savedOrder!.OrderParts);
+        Assert.Equal(100, requirement.PartCount);
+        Assert.Equal(100, requirement.Deficit);
+        Assert.Equal(2, Assert.Single(result.MissingParts).StkCount);
+    }
+
+    [Fact]
     public async Task GetByLotNumber_ReturnsOnlyStksWithLatestSmtAcceptance()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
         var lot = new OrderLot { Id = 1, LotNumber = "LOT-1" };
         var part = new Part { Id = 1, Code = "PART-1", Name = "Part 1" };
+        var product = new Product
+        {
+            Id = 10,
+            Name = "Product 1",
+            Code = "PRODUCT-1",
+            ProductParts =
+            [
+                new ProductPart
+                {
+                    Id = 1,
+                    ProductId = 10,
+                    PartId = part.Id,
+                    Quantity = 1,
+                    JetNumber = 12
+                }
+            ]
+        };
         var acceptedBatch = new PartBatch
         {
             Id = 1,
@@ -692,6 +804,7 @@ public class OrderServiceTests
         var orderPart = new OrderParts
         {
             Id = 1,
+            PartId = part.Id,
             Part = part,
             OrderPartStks =
             [
@@ -702,7 +815,8 @@ public class OrderServiceTests
         var order = new Order
         {
             Id = 1,
-            ProductId = 10,
+            ProductId = product.Id,
+            Product = product,
             OrderLotId = lot.Id,
             OrderLot = lot,
             OrderParts = [orderPart]
@@ -715,7 +829,9 @@ public class OrderServiceTests
             .Setup(repository => repository.GetAllAsync(
                 It.IsAny<Expression<Func<Order, bool>>>(),
                 It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
-                It.Is<string>(includes => includes.Contains("PartHistories")),
+                It.Is<string>(includes =>
+                    includes.Contains("PartHistories") &&
+                    includes.Contains("Product.ProductParts")),
                 false))
             .ReturnsAsync([order]);
 
@@ -726,6 +842,7 @@ public class OrderServiceTests
         var result = await sut.GetByLotNumber("LOT-1", 10);
 
         var detail = Assert.Single(result.Details);
+        Assert.Equal(12, detail.ZNumber);
         Assert.Equal(["STK-ACCEPTED"], detail.StkList);
     }
 }

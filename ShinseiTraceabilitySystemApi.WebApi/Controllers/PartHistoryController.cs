@@ -31,7 +31,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         public async Task<IActionResult> GetPartHistory([FromQuery] PartHistoryFilter filter)
         {
             var result = await _service.GetPaginatedList(filter);
-            return ResponseFormatter.Success(result, "Part history obtained successfully");
+            return ResponseFormatter.SuccessWithPagination(result, "Part history obtained successfully");
         }
 
         [HttpGet("{id:int}")]

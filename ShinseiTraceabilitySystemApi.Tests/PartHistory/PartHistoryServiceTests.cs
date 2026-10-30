@@ -157,68 +157,107 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartHistoryTests
         }
 
         [Fact]
-        public async Task GetPaginatedList_ShouldReturnMappedDtos_WithFilter()
+        public async Task GetPaginatedList_ShouldGroupHistoriesByPartBatch()
         {
-            // Arrange
             var filter = new PartHistoryFilter
             {
                 Page = 1,
                 Limit = 10,
                 Area = 2,
-                PartBatchId = 3
+                PartBatchId = 3,
+                OrderId = 7
             };
-
-            var entities = new List<PartHistory>
+            var warehouse = new ShinseiTraceabilitySystemApi.Domain.Entites.Area
             {
-                new PartHistory
-                {
-                    Id = 1,
-                    AreaId = 2,
-                    PartBatchId = 3,
-                    CreatedAt = DateTime.Now.AddDays(-2),
-                    UpdatedAt = DateTime.Now.AddDays(-1)
-                },
-                new PartHistory
-                {
-                    Id = 2,
-                    AreaId = 2,
-                    PartBatchId = 3,
-                    CreatedAt = DateTime.Now.AddDays(-1),
-                    UpdatedAt = DateTime.Now
-                }
+                Id = 2,
+                Name = "Warehouse 2"
             };
-
-            var pagedResult = new PaginatedList<PartHistory>(
-                entities,
+            var batch = new PartBatch
+            {
+                Id = 3,
+                StkNumber = "STK-003",
+                Part = new Part
+                {
+                    Id = 5,
+                    Name = "PART-001",
+                    Code = "INV-001"
+                },
+                OrderPartStks =
+                [
+                    new OrderPartStk
+                    {
+                        Id = 1,
+                        OrderPart = new OrderParts { Id = 1, OrderId = 7 }
+                    }
+                ],
+                PartHistories =
+                [
+                    new PartHistory
+                    {
+                        Id = 1,
+                        AreaId = 2,
+                        Area = warehouse,
+                        PartBatchId = 3,
+                        Action = ShinseiTraceabilitySystemApi.Domain.Enums.PartBatchHistoryAction.StockIn,
+                        CreatedAt = DateTime.Now.AddDays(-2),
+                        UpdatedAt = DateTime.Now.AddDays(-1)
+                    },
+                    new PartHistory
+                    {
+                        Id = 2,
+                        AreaId = 3,
+                        PartBatchId = 3,
+                        Action = ShinseiTraceabilitySystemApi.Domain.Enums.PartBatchHistoryAction.Acceptance,
+                        CreatedAt = DateTime.Now.AddDays(-1),
+                        UpdatedAt = DateTime.Now
+                    }
+                ]
+            };
+            var batchForAnotherOrder = new PartBatch
+            {
+                Id = 3,
+                OrderPartStks =
+                [
+                    new OrderPartStk
+                    {
+                        OrderPart = new OrderParts { OrderId = 99 }
+                    }
+                ],
+                PartHistories =
+                [
+                    new PartHistory { AreaId = 2 }
+                ]
+            };
+            var pagedResult = new PaginatedList<PartBatch>(
+                [batch],
                 page: 1,
                 limit: 10,
                 totalPages: 1,
-                total: entities.Count
-            );
+                total: 1);
 
-            _partHistoryRepositoryMock
-                .Setup(r => r.GetPagedAsync(
+            _partBatchRepositoryMock
+                .Setup(repository => repository.GetPagedAsync(
                     filter.Page,
                     filter.Limit,
-                    It.IsAny<Expression<Func<PartHistory, bool>>>(),
-                    It.IsAny<Func<IQueryable<PartHistory>, IOrderedQueryable<PartHistory>>>(),
-                    ""
-                ))
+                    It.Is<Expression<Func<PartBatch, bool>>>(predicate =>
+                        predicate.Compile()(batch) &&
+                        !predicate.Compile()(batchForAnotherOrder)),
+                    It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                    It.Is<string>(includes => includes.Contains("PartHistories.Area"))))
                 .ReturnsAsync(pagedResult);
 
-            // Act
             var result = await _service.GetPaginatedList(filter);
 
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(filter.Page, result.Page);
-            Assert.Equal(filter.Limit, result.Limit);
-            Assert.Equal(entities.Count, result.Items.Count);
-            Assert.All(result.Items, dto =>
-            {
-                Assert.Equal(2, dto.AreaId);
-                Assert.Equal(3, dto.PartBatchId);
-            });
+            var item = Assert.Single(result.Items);
+            Assert.Equal(3, item.PartBatchId);
+            Assert.Equal("STK-003", item.StkNumber);
+            Assert.Equal("PART-001", item.PartNumber);
+            Assert.Equal("INV-001", item.InventoryCode);
+
+            var history = Assert.Single(item.Histories);
+            Assert.Equal(2, history.AreaId);
+            Assert.Equal("Warehouse 2", history.AreaName);
+            Assert.Equal("StockIn", history.Action);
         }
 
         [Fact]

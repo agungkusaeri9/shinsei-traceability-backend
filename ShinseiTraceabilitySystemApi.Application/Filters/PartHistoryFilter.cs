@@ -16,5 +16,7 @@
             get => part_batch_id;
             set => part_batch_id = value;
         }
+
+        public int OrderId { get; set; }
     }
 }
