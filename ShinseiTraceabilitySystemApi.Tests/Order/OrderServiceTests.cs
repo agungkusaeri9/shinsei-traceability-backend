@@ -756,7 +756,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByLotNumber_ReturnsOnlyStksWithLatestSmtAcceptance()
+    public async Task GetByLotNumber_InheritsFirstCompleteRouteForIncompleteRouting()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
@@ -801,15 +801,43 @@ public class OrderServiceTests
                 new PartHistory { Id = 4, AreaId = 3, Action = PartBatchHistoryAction.Register }
             ]
         };
+        var partiallyRoutedBatch = new PartBatch
+        {
+            Id = 3,
+            StkNumber = "STK-PARTIAL-ROUTE",
+            Part = part,
+            PartHistories =
+            [
+                new PartHistory { Id = 5, AreaId = 3, Action = PartBatchHistoryAction.Acceptance }
+            ]
+        };
+        var line = new Line { Id = 1, Name = "Line 1" };
+        var machine = new Machine { Id = 1, Name = "Machine 1" };
         var orderPart = new OrderParts
         {
             Id = 1,
             PartId = part.Id,
             Part = part,
+            LineId = line.Id,
+            Line = line,
+            MachineId = machine.Id,
+            Machine = machine,
             OrderPartStks =
             [
                 new OrderPartStk { Id = 1, PartBatch = acceptedBatch },
                 new OrderPartStk { Id = 2, PartBatch = movedBatch }
+            ]
+        };
+        var partiallyRoutedOrderPart = new OrderParts
+        {
+            Id = 2,
+            PartId = part.Id,
+            Part = part,
+            LineId = 7,
+            MachineId = null,
+            OrderPartStks =
+            [
+                new OrderPartStk { Id = 3, PartBatch = partiallyRoutedBatch }
             ]
         };
         var order = new Order
@@ -819,7 +847,7 @@ public class OrderServiceTests
             Product = product,
             OrderLotId = lot.Id,
             OrderLot = lot,
-            OrderParts = [orderPart]
+            OrderParts = [orderPart, partiallyRoutedOrderPart]
         };
 
         orderLotServiceMock
@@ -843,6 +871,10 @@ public class OrderServiceTests
 
         var detail = Assert.Single(result.Details);
         Assert.Equal(12, detail.ZNumber);
-        Assert.Equal(["STK-ACCEPTED"], detail.StkList);
+        Assert.Equal(line.Id, detail.Line?.Id);
+        Assert.Equal(machine.Id, detail.Machine?.Id);
+        Assert.Equal(
+            ["STK-ACCEPTED", "STK-MOVED", "STK-PARTIAL-ROUTE"],
+            detail.StkList);
     }
 }
