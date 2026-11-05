@@ -5,7 +5,7 @@ using ShinseiTraceabilitySystemApi.Domain.Common;
 namespace ShinseiTraceabilitySystemApi.Domain.Entites;
 
 [Table("part_batches")]
-public class PartBatch : BaseEntity<int>
+public class PartBatch : BaseEntity<int>, IActivityLogExcluded
 {
     [Required]
     [MaxLength(50)]

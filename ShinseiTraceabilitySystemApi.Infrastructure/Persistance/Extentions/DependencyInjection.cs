@@ -59,6 +59,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtService, SmtService>();
             services.AddScoped<IPrinterConfigService, PrinterConfigService>();
             services.AddScoped<IDashboardService, DashboardService>();
+            services.AddScoped<IActivityLogService, ActivityLogService>();
 
 
 
@@ -103,6 +104,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtRepository, SmtRepository>();
             services.AddScoped<IPartAreaRepository, PartAreaRepository>();
             services.AddScoped<IPrinterConfigRepository, PrinterConfigRepository>();
+            services.AddScoped<IActivityLogRepository, ActivityLogRepository>();
 
             return services;
         }

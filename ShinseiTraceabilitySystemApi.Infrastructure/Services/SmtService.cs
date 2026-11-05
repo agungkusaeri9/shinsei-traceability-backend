@@ -24,6 +24,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         private readonly IPrinterConfigRepository _printerConfigRepository;
         private readonly ICurrentUserService _currentUserService;
         private readonly ILogger<SmtService> _logger;
+        private readonly IActivityLogService? _activityLogService;
 
         public SmtService(
             ISmtRepository smtRepository,
@@ -33,7 +34,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             IPrinterService printerService,
             IPrinterConfigRepository printerConfigRepository,
             ICurrentUserService currentUserService,
-            ILogger<SmtService> logger)
+            ILogger<SmtService> logger,
+            IActivityLogService? activityLogService = null)
         {
             _smtRepository = smtRepository;
             _orderRepository = orderRepository;
@@ -43,6 +45,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _printerConfigRepository = printerConfigRepository;
             _currentUserService = currentUserService;
             _logger = logger;
+            _activityLogService = activityLogService;
         }
 
         public async Task<PartHistoryDto> AcceptanceAsync(SmtAcceptanceDto dto)
@@ -63,7 +66,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var isWarehouse2 =
                 string.Equals(areaName, "Warehouse 2", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(areaName, "Warehouse2", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(areaName, "WH2", StringComparison.OrdinalIgnoreCase);
+                string.Equals(areaName, "WH2", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(areaName, "Warehouse 1", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(areaName, "Warehouse1", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(areaName, "WH1", StringComparison.OrdinalIgnoreCase);
 
             var isReceiving =
                 areaName?.Contains("Receiving", StringComparison.OrdinalIgnoreCase) == true ||
@@ -77,20 +83,34 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if ((!isWarehouse2 && !isReceiving) || !isStockOut)
             {
                 throw new InvalidOperationException(
-                    "STK must have its latest history in Warehouse 2 or Receiving with StockOut action.");
+                    "STK must have its latest history in Warehouse 1, Warehouse 2, or Receiving with StockOut action.");
             }
 
-            return await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+            var history = await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
                 StkNumber = stkNumber,
                 AreaId = SmtAreaId,
                 Action = PartBatchHistoryAction.Acceptance,
                 Remark = "Accepted by SMT"
             });
+
+            if (_activityLogService != null)
+            {
+                var actor = _currentUserService.Username ?? "System";
+                await _activityLogService.LogAsync(
+                    "ACCEPTANCE",
+                    "SMT",
+                    stkNumber,
+                    $"{actor} melakukan ACCEPTANCE pada SMT (STK: {stkNumber})");
+            }
+
+            return history;
         }
 
         public async Task<List<SmtResponseDto>> CreateAsync(SmtRegisterDto dto)
         {
+            using var logScope = _activityLogService?.SuppressLogs(typeof(Smt), typeof(Order));
+
             var partBatchIds = dto.PartBatchIds?.Distinct().ToList() ?? [];
             if (partBatchIds.Count == 0)
                 throw new InvalidOperationException("PartBatchIds cannot be empty.");
@@ -167,6 +187,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     AreaId = SmtAreaId,
                     Action = PartBatchHistoryAction.Register
                 });
+
+                if (_activityLogService != null)
+                {
+                    var actor = _currentUserService.Username ?? "System";
+                    await _activityLogService.LogAsync(
+                        "REGISTER",
+                        "SMT",
+                        partBatch.StkNumber,
+                        $"{actor} melakukan REGISTER pada SMT (STK: {partBatch.StkNumber})");
+                }
 
                 responses.Add(new SmtResponseDto
                 {
