@@ -6,7 +6,7 @@ using ShinseiTraceabilitySystemApi.Domain.Enums;
 namespace ShinseiTraceabilitySystemApi.Domain.Entites
 {
     [Table("part_histories")]
-    public class PartHistory : BaseEntity<int>
+    public class PartHistory : BaseEntity<int>, IActivityLogExcluded
     {
         [Required]
         public int PartBatchId { get; set; }

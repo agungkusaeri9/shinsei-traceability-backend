@@ -133,6 +133,9 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task<MaterialFeedingDto> CreateAsync(MaterialFeedingCreateDto dto)
     {
+        using var logScope = _dbContext.ExcludeActivityLogs(
+            typeof(MaterialFeedingItem), typeof(OrderPartStk), typeof(OrderParts), typeof(Order));
+
         var partBatchIds = dto.MaterialFeedingItems
              .Select(x => x.PartBatchId)
              .Distinct()
@@ -301,6 +304,9 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task<MaterialFeedingDto?> UpdateAsync(int id, MaterialFeedingUpdateDto dto)
     {
+        using var logScope = _dbContext.ExcludeActivityLogs(
+            typeof(MaterialFeedingItem), typeof(OrderPartStk), typeof(OrderParts), typeof(Order));
+
         using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
@@ -393,6 +399,9 @@ public class MaterialFeedingService : IMaterialFeedingService
 
     public async Task DeleteAsync(int id)
     {
+        using var logScope = _dbContext.ExcludeActivityLogs(
+            typeof(MaterialFeedingItem), typeof(OrderPartStk), typeof(OrderParts), typeof(Order));
+
         var existing = await _repository.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("MaterialFeeding not found.");
         await _repository.DeleteAsync(existing);

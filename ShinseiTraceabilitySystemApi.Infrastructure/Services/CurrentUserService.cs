@@ -21,4 +21,8 @@ public class CurrentUserService : ICurrentUserService
             return int.TryParse(val, out var id) && id > 0 ? id : 1;
         }
     }
+
+    public string? Username => _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Name);
+
+    public string? RoleName => _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role);
 }

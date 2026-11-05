@@ -10,12 +10,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "BarcodeContent",
-                table: "parts",
-                type: "longtext",
-                nullable: true)
-                .Annotation("MySql:CharSet", "utf8mb4");
+            migrationBuilder.Sql(@"
+                SET @col_exists = (
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'parts'
+                      AND COLUMN_NAME = 'BarcodeContent'
+                );
+                SET @sql = IF(@col_exists = 0,
+                    'ALTER TABLE `parts` ADD `BarcodeContent` longtext CHARACTER SET utf8mb4 NULL;',
+                    'SELECT 1;'
+                );
+                PREPARE stmt FROM @sql;
+                EXECUTE stmt;
+                DEALLOCATE PREPARE stmt;
+            ");
         }
 
         /// <inheritdoc />

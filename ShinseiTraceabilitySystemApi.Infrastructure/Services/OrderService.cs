@@ -242,6 +242,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<OrderDto> CreateByPartRequirementAsync(OrderCreateByPartRequirementDto dto)
         {
+            using var logScope = _dbContext.ExcludeActivityLogs(
+                typeof(Order), typeof(OrderPO), typeof(OrderLot));
+
             if (await _orderRepository.ExistsAsync(x => x.OrderNumber == dto.OrderNumber))
                 throw new InvalidOperationException("OrderNumber already exists.");
 
