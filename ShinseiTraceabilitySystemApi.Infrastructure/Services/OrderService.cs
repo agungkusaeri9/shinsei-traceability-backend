@@ -1021,12 +1021,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var acceptedStks = orderList
                 .SelectMany(order => order.OrderParts)
                 .SelectMany(orderPart => orderPart.OrderPartStks
-                    .Where(link =>
-                    {
-                        var latestHistory = link.PartBatch.PartHistories.MaxBy(history => history.Id);
-                        return latestHistory?.AreaId == 3
-                            && latestHistory.Action == PartBatchHistoryAction.Acceptance;
-                    })
+                    .Where(link => link.PartBatch.PartHistories.Any(history =>
+                        history.AreaId == 3 &&
+                        history.Action == PartBatchHistoryAction.Acceptance))
                     .Select(link => new { OrderPart = orderPart, link.PartBatch }));
 
             return new SmtGetOrderResponseDto
