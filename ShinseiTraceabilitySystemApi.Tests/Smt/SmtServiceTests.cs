@@ -72,64 +72,7 @@ public class SmtServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WhenLatestHistoryIsNotSmtAcceptance_Throws()
-    {
-        var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
-        var partBatchRepository = new Mock<IPartBatchRepository>(MockBehavior.Strict);
-        var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
-
-        smtRepository
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<Smt, bool>>>(),
-                It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
-                It.IsAny<string>(),
-                It.IsAny<bool>()))
-            .ReturnsAsync([]);
-
-        partBatchRepository
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<PartBatch, bool>>>(),
-                It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
-                It.IsAny<string>(),
-                It.IsAny<bool>()))
-            .ReturnsAsync([new PartBatch { Id = 1, StkNumber = "STK-001" }]);
-
-        partHistoryService
-            .Setup(service => service.GetLatestByStkNumberAsync("STK-001"))
-            .ReturnsAsync(new PartHistoryDto
-            {
-                PartBatchId = 1,
-                AreaId = 2,
-                AreaName = "Warehouse 2",
-                Action = nameof(PartBatchHistoryAction.StockOut)
-            });
-
-        var service = new SmtService(
-            smtRepository.Object,
-            new Mock<IOrderRepository>(MockBehavior.Strict).Object,
-            partBatchRepository.Object,
-            partHistoryService.Object,
-            new Mock<IPrinterService>(MockBehavior.Strict).Object,
-            new Mock<IPrinterConfigRepository>(MockBehavior.Strict).Object,
-            CurrentUserService,
-            NullLogger<SmtService>.Instance);
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateAsync(new SmtRegisterDto
-            {
-                LotNumber = "LOT-1",
-                PartBatchIds = [1]
-            }));
-
-        Assert.Contains("STK-001", exception.Message);
-        smtRepository.Verify(repository => repository.AddAsync(It.IsAny<Smt>()), Times.Never);
-    }
-
-    [Theory]
-    [InlineData(PartBatchHistoryAction.Register)]
-    [InlineData(PartBatchHistoryAction.Finish)]
-    public async Task CreateAsync_WhenStkIsAlreadyUsedByAnotherLotAndStillInSmt_AllowsRegistration(
-        PartBatchHistoryAction latestAction)
+    public async Task CreateAsync_WhenStkIsAssignedToLot_DoesNotValidateLatestArea()
     {
         var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
         var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
@@ -183,15 +126,6 @@ public class SmtServiceTests
                 It.IsAny<string>(),
                 It.IsAny<bool>()))
             .ReturnsAsync([batch]);
-        partHistoryService
-            .Setup(service => service.GetLatestByStkNumberAsync(batch.StkNumber))
-            .ReturnsAsync(new PartHistoryDto
-            {
-                PartBatchId = batch.Id,
-                AreaId = 3,
-                AreaName = "SMT",
-                Action = latestAction.ToString()
-            });
         orderRepository
             .Setup(repository => repository.GetAllAsync(
                 It.IsAny<Expression<Func<Order, bool>>>(),

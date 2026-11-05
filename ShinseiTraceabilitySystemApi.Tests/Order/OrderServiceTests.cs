@@ -756,7 +756,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByLotNumber_ReturnsOnlyStksWithLatestSmtAcceptance()
+    public async Task GetByLotNumber_ReturnsStksThatHaveSmtAcceptance()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
@@ -843,6 +843,6 @@ public class OrderServiceTests
 
         var detail = Assert.Single(result.Details);
         Assert.Equal(12, detail.ZNumber);
-        Assert.Equal(["STK-ACCEPTED"], detail.StkList);
+        Assert.Equal(["STK-ACCEPTED", "STK-MOVED"], detail.StkList);
     }
 }

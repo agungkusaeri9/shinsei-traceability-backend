@@ -121,44 +121,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (missingPartBatchIds.Any())
                 throw new KeyNotFoundException($"PartBatches not found: {string.Join(", ", missingPartBatchIds)}.");
 
-            var invalidStks = new List<string>();
-            foreach (var partBatch in partBatches)
-            {
-                PartHistoryDto? latestHistory = null;
-                try
-                {
-                    latestHistory = await _partHistoryService.GetLatestByStkNumberAsync(partBatch.StkNumber);
-                }
-                catch (KeyNotFoundException)
-                {
-                    // No history means the STK has not passed SMT acceptance.
-                }
-
-                var isAvailableInSmt =
-                    latestHistory?.AreaId == SmtAreaId &&
-                    (string.Equals(
-                         latestHistory.Action,
-                         nameof(PartBatchHistoryAction.Acceptance),
-                         StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(
-                         latestHistory.Action,
-                         nameof(PartBatchHistoryAction.Register),
-                         StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(
-                         latestHistory.Action,
-                         nameof(PartBatchHistoryAction.Finish),
-                         StringComparison.OrdinalIgnoreCase));
-
-                if (!isAvailableInSmt)
-                    invalidStks.Add(partBatch.StkNumber);
-            }
-
-            if (invalidStks.Count != 0)
-            {
-                throw new InvalidOperationException(
-                    $"STKs must be available in the SMT area before registration: {string.Join(", ", invalidStks)}.");
-            }
-
             var orders = (await _orderRepository.GetAllAsync(
                 filter: o => o.OrderLot!.LotNumber == dto.LotNumber,
                 orderBy: q => q.OrderBy(o => o.Id),
