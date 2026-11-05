@@ -1024,7 +1024,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     .Where(link => link.PartBatch.PartHistories.Any(history =>
                         history.AreaId == 3 &&
                         history.Action == PartBatchHistoryAction.Acceptance))
-                    .Select(link => new { OrderPart = orderPart, link.PartBatch }));
+                    .Select(link => new { OrderPart = orderPart, link.PartBatch }))
+                .ToList();
+
+            var firstCompleteRouteByInventoryCode = acceptedStks
+                .Where(item =>
+                    item.OrderPart.LineId.HasValue &&
+                    item.OrderPart.MachineId.HasValue)
+                .GroupBy(item => item.OrderPart.Part.Code)
+                .ToDictionary(group => group.Key, group => group.First().OrderPart);
 
             return new SmtGetOrderResponseDto
             {
@@ -1032,25 +1040,46 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 Product = first.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
                 Details = [.. acceptedStks
-                    .GroupBy(item => new
+                    .GroupBy(item =>
                     {
-                        InventoryCode = item.OrderPart.Part.Code,
-                        item.OrderPart.LineId,
-                        item.OrderPart.MachineId
+                        var routing = item.OrderPart;
+                        if ((!routing.LineId.HasValue || !routing.MachineId.HasValue) &&
+                            firstCompleteRouteByInventoryCode.TryGetValue(
+                                routing.Part.Code,
+                                out var completeRouting))
+                        {
+                            routing = completeRouting;
+                        }
+
+                        return new
+                        {
+                            InventoryCode = item.OrderPart.Part.Code,
+                            routing.LineId,
+                            routing.MachineId
+                        };
                     })
-                    .Select(group => new ItemDetail
+                    .Select(group =>
                     {
-                        InventoryCode = group.Key.InventoryCode,
-                        PartNumber = group.First().OrderPart.Part.Name,
-                        ZNumber = first.Product?.ProductParts
-                            .FirstOrDefault(productPart =>
-                                productPart.PartId == group.First().OrderPart.PartId)
-                            ?.JetNumber ?? 0,
-                        Line = group.First().OrderPart.Line?.Adapt<LineDto>(),
-                        Machine = group.First().OrderPart.Machine?.Adapt<MachineDto>(),
-                        StkList = [.. group
-                            .Select(item => item.PartBatch.StkNumber)
-                            .Distinct()]
+                        var routedOrderPart = group
+                            .Select(item => item.OrderPart)
+                            .FirstOrDefault(orderPart =>
+                                orderPart.LineId == group.Key.LineId &&
+                                orderPart.MachineId == group.Key.MachineId);
+
+                        return new ItemDetail
+                        {
+                            InventoryCode = group.Key.InventoryCode,
+                            PartNumber = group.First().OrderPart.Part.Name,
+                            ZNumber = first.Product?.ProductParts
+                                .FirstOrDefault(productPart =>
+                                    productPart.PartId == group.First().OrderPart.PartId)
+                                ?.JetNumber ?? 0,
+                            Line = routedOrderPart?.Line?.Adapt<LineDto>(),
+                            Machine = routedOrderPart?.Machine?.Adapt<MachineDto>(),
+                            StkList = [.. group
+                                .Select(item => item.PartBatch.StkNumber)
+                                .Distinct()]
+                        };
                     })]
             };
         }
