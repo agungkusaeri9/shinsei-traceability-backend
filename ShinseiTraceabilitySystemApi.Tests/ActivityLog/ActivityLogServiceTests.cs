@@ -200,7 +200,7 @@ public class ActivityLogServiceTests
             var order = new Order
             {
                 OrderNumber = "ORD-001",
-                OrderPOId = 1,
+                OrderPoLotId = 1,
                 PCBModelFace = 'A',
                 OrderType = "Normal"
             };
@@ -231,12 +231,12 @@ public class ActivityLogServiceTests
 
         await using var db = new AppDbContext(options);
 
-        using (db.ExcludeActivityLogs(typeof(Order), typeof(OrderPO), typeof(OrderLot)))
+        using (db.ExcludeActivityLogs(typeof(Order), typeof(OrderPO), typeof(OrderLot), typeof(OrderPoLot)))
         {
             var order = new Order
             {
                 OrderNumber = "ORD-002",
-                OrderPOId = 1,
+                OrderPoLotId = 1,
                 PCBModelFace = 'A',
                 OrderType = "PART",
                 OrderParts = new List<OrderParts>

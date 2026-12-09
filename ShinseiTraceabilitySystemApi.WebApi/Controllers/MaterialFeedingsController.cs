@@ -45,6 +45,13 @@ public class MaterialFeedingsController : ControllerBase
         return ResponseFormatter.Success(result, "Created successfully");
     }
 
+    [HttpPost("ByOrderNumbers")]
+    public async Task<IActionResult> CreateByOrderNumbers([FromBody] MaterialFeedingCreateByOrderNumbersDto dto)
+    {
+        var result = await _service.CreateByOrderNumbersAsync(dto);
+        return ResponseFormatter.Success(result, "Created successfully");
+    }
+
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] MaterialFeedingUpdateDto dto)
     {

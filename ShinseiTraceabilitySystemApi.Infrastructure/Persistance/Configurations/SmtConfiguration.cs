@@ -9,10 +9,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
         public void Configure(EntityTypeBuilder<Smt> builder)
         {
             builder
-               .HasOne(s => s.Order)
+               .HasOne(s => s.Lot)
                .WithMany()
-               .HasForeignKey(s => s.OrderId)
-               .OnDelete(DeleteBehavior.Cascade);
+               .HasForeignKey(s => s.LotId)
+               .OnDelete(DeleteBehavior.Restrict);
 
             builder
                .HasOne(s => s.PartBatch)

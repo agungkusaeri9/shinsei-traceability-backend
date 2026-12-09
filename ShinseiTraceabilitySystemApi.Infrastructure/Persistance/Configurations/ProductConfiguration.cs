@@ -22,13 +22,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey(pp => pp.ProductId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Relationship: Product -> Orders (One-to-Many)
-            // Note: Product does not have a navigation property for Orders, but Order has ProductId
-            builder
-                .HasMany<Order>()
-                .WithOne(o => o.Product)
-                .HasForeignKey(o => o.ProductId)
-                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

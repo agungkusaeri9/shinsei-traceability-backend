@@ -93,6 +93,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<ISmtPartFinishRepository, SmtFinishRepository>();
             services.AddScoped<IGenericRepository<OrderAndSmtLot>, GenericRepository<OrderAndSmtLot>>();
             services.AddScoped<IGenericRepository<OrderLot>, GenericRepository<OrderLot>>();
+            services.AddScoped<IGenericRepository<OrderLotProduct>, GenericRepository<OrderLotProduct>>();
             services.AddScoped<IGenericRepository<OrderPO>, GenericRepository<OrderPO>>();
             services.AddScoped<IGenericRepository<Assy>, GenericRepository<Assy>>();
             services.AddScoped<IGenericRepository<AssyBox>, GenericRepository<AssyBox>>();

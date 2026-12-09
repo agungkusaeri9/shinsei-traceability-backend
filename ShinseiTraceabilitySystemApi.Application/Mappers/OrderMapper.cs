@@ -8,10 +8,11 @@ public static class OrderMapper
 {
     public static OrderDto ToOrderDto(Order entity)
     {
+        var product = entity.OrderLotProduct?.Product;
         return new OrderDto
         {
             Id = entity.Id,
-            PONumber = entity.OrderPO?.PONumber,
+            PONumber = entity.OrderPoLot?.OrderPO?.PONumber,
             Customer = entity.Customer != null ? new CustomerDto
             {
                 Id = entity.Customer.Id,
@@ -25,16 +26,16 @@ public static class OrderMapper
             } : null,
             PCBModelFace = entity.PCBModelFace,
             OrderNumber = entity.OrderNumber,
-            LotNumber = entity.OrderLot?.LotNumber,
-            LotQuantity = entity.LotQuantity ?? 0,
-            Product = entity.Product != null ? new ProductDto
+            LotNumber = entity.OrderPoLot?.OrderLot?.LotNumber,
+            LotQuantity = entity.OrderLotProduct?.Quantity ?? 0,
+            Product = product != null ? new ProductDto
             {
-                Id = entity.Product.Id,
-                Name = entity.Product.Name,
-                Code = entity.Product.Code,
-                CustomerId = entity.Product.CustomerId,
-                CreatedAt = entity.Product.CreatedAt,
-                UpdatedAt = entity.Product.UpdatedAt
+                Id = product.Id,
+                Name = product.Name,
+                Code = product.Code,
+                CustomerId = product.CustomerId,
+                CreatedAt = product.CreatedAt,
+                UpdatedAt = product.UpdatedAt
             } : null,
             Date = entity.Date,
             OrderType = entity.OrderType,
@@ -67,13 +68,13 @@ public static class OrderMapper
         return new OrderSimpleDto
         {
             Id = e.Id,
-            PoNumber = e.OrderPO?.PONumber ?? string.Empty,
-            ProductName = e.Product?.Name ?? string.Empty,
+            PoNumber = e.OrderPoLot?.OrderPO?.PONumber ?? string.Empty,
+            ProductName = e.OrderLotProduct?.Product?.Name ?? string.Empty,
             CustomerName = e.Customer?.Name ?? string.Empty,
             PCBModelFace = e.PCBModelFace.ToString(),
             OrderNumber = e.OrderNumber,
-            LotNumber = e.OrderLot?.LotNumber ?? string.Empty,
-            LotQuantity = e.LotQuantity ?? 0,
+            LotNumber = e.OrderPoLot?.OrderLot?.LotNumber ?? string.Empty,
+            LotQuantity = e.OrderLotProduct?.Quantity ?? 0,
             OrderStatus = e.Status,
             StkCounter = e.OrderItems?.Count ?? 0,
             OrderType = e.OrderType,

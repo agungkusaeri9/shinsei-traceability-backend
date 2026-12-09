@@ -218,7 +218,15 @@ public class BoxServiceTests
         {
             Id = 1,
             LotNumber = "LOT-1",
-            Orders = [new Order { Id = 1, OrderPOId = orderPO.Id }]
+            OrderPoLots =
+            [
+                new OrderPoLot
+                {
+                    Id = 1,
+                    OrderPOId = orderPO.Id,
+                    OrderPO = orderPO
+                }
+            ]
         };
         var assyBoxes = new List<AssyBox>
         {

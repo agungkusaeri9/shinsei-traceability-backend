@@ -187,8 +187,15 @@ public class AssyFinishServiceTests
         {
             Id = 12,
             OrderNumber = "ORD-12",
-            OrderPOId = 1,
-            OrderPO = new OrderPO { Id = 1, PONumber = "PO-12" },
+            OrderPoLotId = 1,
+            OrderPoLot = new OrderPoLot
+            {
+                Id = 1,
+                OrderPOId = 1,
+                OrderPO = new OrderPO { Id = 1, PONumber = "PO-12" },
+                OrderLotId = 1,
+                OrderLot = new OrderLot { Id = 1, LotNumber = "LOT-12" }
+            },
             PCBModelFace = 'F',
             OrderType = "Mass",
             Date = DateTime.UtcNow
@@ -210,7 +217,7 @@ public class AssyFinishServiceTests
         };
 
         _assyRegisterRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>(), "Order"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>(), "Order.OrderPoLot.OrderPO,Order.OrderPoLot.OrderLot"))
             .ReturnsAsync(assyRegister);
 
         var result = await _sut.GetDetailAsync(smtLotNumber);
@@ -231,7 +238,7 @@ public class AssyFinishServiceTests
         const string smtLotNumber = "999.28022026.120000";
 
         _assyRegisterRepositoryMock
-            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>(), "Order"))
+            .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<AssyRegister, bool>>>(), "Order.OrderPoLot.OrderPO,Order.OrderPoLot.OrderLot"))
             .ReturnsAsync((AssyRegister?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.GetDetailAsync(smtLotNumber));

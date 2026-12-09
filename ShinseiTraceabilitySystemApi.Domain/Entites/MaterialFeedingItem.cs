@@ -11,6 +11,12 @@ public class MaterialFeedingItem : BaseEntity<int>
     [ForeignKey("MaterialFeedingId")]
     public MaterialFeeding? MaterialFeeding { get; set; }
 
+    [Column("allocated_quantity")]
+    public int? AllocatedQuantity { get; set; }
+
+    [Column("surplus")]
+    public int? Surplus { get; set; }
+
     public int PartBatchId { get; set; }
     [ForeignKey("PartBatchId")]
     public PartBatch? PartBatch { get; set; }

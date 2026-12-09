@@ -18,18 +18,43 @@ public class OrderPOServiceTests
         {
             Id = 1,
             PONumber = "PO-001",
-            Orders =
+            OrderPoLots =
             [
-                new Order { Id = 1, Status = OrderStatus.Created }
+                new OrderPoLot
+                {
+                    OrderLot = new OrderLot
+                    {
+                        Id = 1,
+                        LotNumber = "LOT-1",
+                        OrderLotProducts =
+                        [
+                            new OrderLotProduct
+                            {
+                                ProductId = 10, Quantity = 100,
+                                Product = new Product { Id = 10, Name = "Product A", Code = "A" }
+                            },
+                            new OrderLotProduct
+                            {
+                                ProductId = 20, Quantity = 250,
+                                Product = new Product { Id = 20, Name = "Product B", Code = "B" }
+                            }
+                        ]
+                    },
+                    Orders = [new Order { Id = 1, Status = OrderStatus.Created }]
+                }
             ]
         };
         var deliveredPO = new OrderPO
         {
             Id = 2,
             PONumber = "PO-001-DELIVERED",
-            Orders =
+            OrderPoLots =
             [
-                new Order { Id = 2, Status = OrderStatus.OrderDelivered }
+                new OrderPoLot
+                {
+                    OrderLot = new OrderLot { Id = 2, LotNumber = "LOT-2" },
+                    Orders = [new Order { Id = 2, Status = OrderStatus.OrderDelivered }]
+                }
             ]
         };
         var pagedResult = new PaginatedList<OrderPO>(
@@ -47,7 +72,7 @@ public class OrderPOServiceTests
                     predicate.Compile()(activePO) &&
                     !predicate.Compile()(deliveredPO)),
                 It.IsAny<Func<IQueryable<OrderPO>, IOrderedQueryable<OrderPO>>>(),
-                It.IsAny<string>()))
+                "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer"))
             .ReturnsAsync(pagedResult);
 
         var service = new OrderPOService(repository.Object);
@@ -57,6 +82,10 @@ public class OrderPOServiceTests
         var item = Assert.Single(result.Items);
         Assert.Equal(activePO.Id, item.Id);
         Assert.Equal(activePO.PONumber, item.PONumber);
+        var lot = Assert.Single(item.Lots);
+        Assert.Equal(1, lot.Id);
+        Assert.Equal("LOT-1", lot.LotNumber);
+        Assert.Equal(new int?[] { 100, 250 }, lot.Products.Select(product => product.Quantity));
         Assert.Equal(1, result.Total);
     }
 }

@@ -107,7 +107,7 @@ public class SmtFinishServiceTests
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "OrderAndSmtLots,OrderAndSmtLots.Order"))
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"))
             .ReturnsAsync(savedEntity);
 
         var result = await _sut.CreateAsync(dto);
@@ -215,7 +215,7 @@ public class SmtFinishServiceTests
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "OrderAndSmtLots,OrderAndSmtLots.Order"))
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"))
             .ReturnsAsync(savedEntity);
 
         var result = await _sut.CreateAsync(dto);
@@ -253,7 +253,7 @@ public class SmtFinishServiceTests
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "OrderAndSmtLots,OrderAndSmtLots.Order"))
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"))
             .ReturnsAsync(entity);
 
         var result = await _sut.GetByIdAsync(7);
@@ -273,7 +273,7 @@ public class SmtFinishServiceTests
         _smtPartFinishRepositoryMock
             .Setup(r => r.GetByAsync(
                 It.IsAny<Expression<Func<SmtPartFinish, bool>>>(),
-                "OrderAndSmtLots,OrderAndSmtLots.Order"))
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"))
             .ReturnsAsync((SmtPartFinish?)null);
 
         var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.GetByIdAsync(99));
@@ -362,7 +362,7 @@ public class SmtFinishServiceTests
                 filter.Limit,
                 null,
                 It.IsAny<Func<IQueryable<SmtPartFinish>, IOrderedQueryable<SmtPartFinish>>>(),
-                "OrderAndSmtLots,OrderAndSmtLots.Order"))
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"))
             .ReturnsAsync(repoResult);
 
         var result = await _sut.GetPaginatedAsync(filter);

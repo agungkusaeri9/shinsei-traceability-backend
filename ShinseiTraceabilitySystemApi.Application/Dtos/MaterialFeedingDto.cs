@@ -26,6 +26,13 @@ public class MaterialFeedingCreateDto
     public List<MaterialFeedingItemCreateDto> MaterialFeedingItems { get; set; } = new();
 }
 
+public class MaterialFeedingCreateByOrderNumbersDto
+{
+    public List<string> OrderNumbers { get; set; } = new();
+    public DateTime ProcessedDate { get; set; }
+    public List<MaterialFeedingItemCreateDto> MaterialFeedingItems { get; set; } = new();
+}
+
 public class MaterialFeedingUpdateDto
 {
     public int OrderId { get; set; }
@@ -51,6 +58,8 @@ public class MaterialFeedingItemDto
     public string? PartName { get; set; }
 
     public int Quantity { get; set; }
+
+    public int? Surplus { get; set; }
 
     public DateTime? ExpiredDate { get; set; }
 

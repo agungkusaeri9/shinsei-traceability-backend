@@ -93,7 +93,7 @@ public class BoxService : IBoxService
         var assyBoxes = await _assyBoxRepository.GetAllAsync(
             filter: ab => ab.Box != null &&
                 ab.Box.Used &&
-                ab.OrderLot.Orders.Any(o => o.OrderPOId == orderPO.Id),
+                ab.OrderLot.OrderPoLots.Any(reference => reference.OrderPOId == orderPO.Id),
             includeProperties: "Box"
         );
 

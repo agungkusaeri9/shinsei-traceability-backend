@@ -8,7 +8,7 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
     public class Smt : BaseEntity<int>
     {
         [Required]
-        public int OrderId {get; set;}
+        public int LotId {get; set;}
 
         [Required]
         public int PartBatchId {get; set;}
@@ -23,8 +23,8 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         
         public DateTime? PrintEnd {get; set;}
 
-        [ForeignKey("OrderId")]
-        public Order? Order {get; set;}
+        [ForeignKey(nameof(LotId))]
+        public OrderLot? Lot {get; set;}
 
         [ForeignKey("PartBatchId")]
         public PartBatch? PartBatch {get; set;}

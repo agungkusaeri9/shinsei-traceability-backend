@@ -92,6 +92,63 @@ namespace ShinseiTraceabilitySystemApi.Tests.DashboardTests
             Assert.Equal(1, feedingStage.Count);
         }
 
+        [Theory]
+        [InlineData(false, 3_000_000_000L)]
+        [InlineData(true, 2_500_000_000L)]
+        public async Task GetWarehouseDashboardDataAsync_CountsDistinctFedStksAndUsesAllocatedQuantities(
+            bool allocationAware, long expectedQuantity)
+        {
+            using var context = CreateDbContext();
+            var part = new Part { Name = "Part 1", Code = "PART-1" };
+            var firstBatch = new PartBatch { Part = part, StkNumber = "STK-1", Quantity = 1_500_000_000, Status = "Used" };
+            var secondBatch = new PartBatch { Part = part, StkNumber = "STK-2", Quantity = 1_500_000_000, Status = "Used" };
+            var firstFeeding = new MaterialFeeding
+            {
+                OrderId = 1, WorkerId = 1, ProcessedDate = DateTime.Today,
+                MaterialFeedingItems =
+                [
+                    new MaterialFeedingItem
+                    {
+                        PartBatch = firstBatch, AllocatedQuantity = allocationAware ? 500_000_000 : null,
+                        Surplus = allocationAware ? 0 : null
+                    },
+                    new MaterialFeedingItem
+                    {
+                        PartBatch = secondBatch, AllocatedQuantity = allocationAware ? 1_500_000_000 : null,
+                        Surplus = allocationAware ? 0 : null
+                    }
+                ]
+            };
+            context.MaterialFeedings.Add(firstFeeding);
+            if (allocationAware)
+            {
+                context.MaterialFeedings.Add(new MaterialFeeding
+                {
+                    OrderId = 2, WorkerId = 1, ProcessedDate = DateTime.Today,
+                    MaterialFeedingItems = [new MaterialFeedingItem
+                    {
+                        PartBatch = firstBatch, AllocatedQuantity = 500_000_000, Surplus = 500_000_000
+                    }]
+                });
+            }
+            context.MaterialFeedings.Add(new MaterialFeeding
+            {
+                OrderId = 3, WorkerId = 1, ProcessedDate = DateTime.Today.AddMonths(-1),
+                MaterialFeedingItems = [new MaterialFeedingItem
+                {
+                    PartBatch = new PartBatch { Part = part, StkNumber = "STK-OLD", Quantity = 1000, Status = "Used" },
+                    AllocatedQuantity = 800, Surplus = 200
+                }]
+            });
+            await context.SaveChangesAsync();
+            var service = new DashboardService(new PartRepository(context), new AreaService(new AreaRepository(context)), context);
+
+            var result = await service.GetWarehouseDashboardDataAsync();
+
+            Assert.Equal(2, result.TotalMaterialFeeding);
+            Assert.Equal(expectedQuantity, result.TotalMaterialFeedingQuantity);
+        }
+
         [Fact]
         public async Task GetWarehouseDashboardDataAsync_ShouldNotOverflowInboundTrendQuantities()
         {

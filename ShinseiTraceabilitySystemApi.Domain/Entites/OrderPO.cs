@@ -9,5 +9,5 @@ public class OrderPO : BaseEntity<int>
 {
     [Required]
     public string PONumber { get; set; } = null!;
-    public ICollection<Order> Orders { get; set; } = null!;
+    public ICollection<OrderPoLot> OrderPoLots { get; set; } = new List<OrderPoLot>();
 }

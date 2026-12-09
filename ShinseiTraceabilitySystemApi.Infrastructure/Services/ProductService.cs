@@ -56,7 +56,7 @@ public class ProductService : IProductService
             if (entity != null)
             {
                 dto.CustomerName = entity.Customer?.Name;
-                dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+                dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
                 {
                     Id = mp.PartId,
                     Name = mp.Part?.Name,
@@ -93,7 +93,7 @@ public class ProductService : IProductService
             if (entity != null)
             {
                 dto.CustomerName = entity.Customer?.Name;
-                dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+                dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
                 {
                     Id = mp.PartId,
                     Name = mp.Part?.Name,
@@ -233,7 +233,7 @@ public class ProductService : IProductService
         
         var dto = entity.Adapt<ProductDto>();
         dto.CustomerName = entity.Customer?.Name;
-        dto.Parts = entity.ProductParts.Select(mp => new PartProductDto
+        dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
         {
             Id = mp.PartId,
             Name = mp.Part?.Name,

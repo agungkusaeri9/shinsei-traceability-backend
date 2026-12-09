@@ -61,6 +61,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance
         public DbSet<OrderAndSmtLot> OrderAndSmtLots { get; set; }
         public DbSet<OrderLot> OrderLots { get; set; }
         public DbSet<OrderPO> OrderPOs { get; set; }
+        public DbSet<OrderPoLot> OrderPoLots { get; set; }
+        public DbSet<OrderLotProduct> OrderLotProducts { get; set; }
         public DbSet<AssyRegister> AssyRegisters { get; set; }
         public DbSet<AssyFinish> AssyFinishes {get; set;}
         public DbSet<Assy> Assys { get; set; }

@@ -36,6 +36,7 @@ public class StkDetail
 public class SmtRegisterDto
 {
     public required string LotNumber {get; set;}
+    public int ProductId {get; set;}
     public List<int> PartBatchIds {get; set;} = [];
     public string? ProductSelect {get; set;}
 }
@@ -56,7 +57,7 @@ public class SmtFinishDto
 
 public class SmtResponseDto
 {
-    public int OrderId {get; set;}
+    public int LotId {get; set;}
     public int UserId {get; set;}
     public string? LotNumber {get; set;}
     public string? ProductSelect {get; set;}
