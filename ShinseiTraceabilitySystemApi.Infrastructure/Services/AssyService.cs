@@ -10,6 +10,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services;
 
 public class AssyService : IAssyService
 {
+    private const int SmtAreaId = 3;
     private const int AssemblyAreaId = 4;
     private const int FinishGoodAreaId = 5;
 
@@ -92,7 +93,7 @@ public class AssyService : IAssyService
             throw new KeyNotFoundException($"OrderLot with LotNumber {dto.LotNumber} not found.");
 
         var smtBatches = (await _smtRepository.GetAllAsync(
-            filter: smt => smt.Order!.OrderLot!.LotNumber == dto.LotNumber,
+            filter: smt => smt.Lot!.LotNumber == dto.LotNumber,
             includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!)
@@ -122,6 +123,9 @@ public class AssyService : IAssyService
 
         if (missingStks.Count != 0)
             throw new KeyNotFoundException($"STK numbers not found: {string.Join(", ", missingStks)}.");
+
+        if (assyBatches.GroupBy(batch => batch.PartId).Any(group => group.Count() > 1))
+            throw new InvalidOperationException("Only one DTO STK per part can be registered in a request.");
 
         var invalidStks = new List<string>();
         foreach (var partBatch in assyBatches)
@@ -181,6 +185,37 @@ public class AssyService : IAssyService
         var parts = new List<PartDetail>();
         Assy? lastSaved = null;
 
+        if (assyBatches.Count != 0)
+        {
+            var incomingByPartId = assyBatches.ToDictionary(batch => batch.PartId);
+            var incomingPartIds = incomingByPartId.Keys.ToList();
+            var incomingBatchIds = assyBatches.Select(batch => batch.Id).ToList();
+            var previousBatches = (await _assyRepository.GetAllAsync(
+                filter: assy => assy.PartBatchId.HasValue &&
+                    !incomingBatchIds.Contains(assy.PartBatchId.Value) &&
+                    incomingPartIds.Contains(assy.PartBatch!.PartId) &&
+                    assy.PartBatch.PartHistories.Any(history =>
+                        history.AreaId == AssemblyAreaId &&
+                        history.Action == PartBatchHistoryAction.Register &&
+                        !assy.PartBatch.PartHistories.Any(newer => newer.Id > history.Id)),
+                includeProperties: "PartBatch"))
+                .Where(assy => assy.PartBatch != null)
+                .Select(assy => assy.PartBatch!)
+                .DistinctBy(batch => batch.Id);
+
+            foreach (var previousBatch in previousBatches)
+            {
+                var incoming = incomingByPartId[previousBatch.PartId];
+                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                {
+                    StkNumber = previousBatch.StkNumber,
+                    AreaId = AssemblyAreaId,
+                    Action = PartBatchHistoryAction.Finish,
+                    Remark = $"Replaced by STK {incoming.StkNumber} for lot {dto.LotNumber}"
+                });
+            }
+        }
+
         if (requestedStks.Count == 0)
         {
             lastSaved = await _assyRepository.GetByAsync(
@@ -210,18 +245,14 @@ public class AssyService : IAssyService
             });
         }
 
-        foreach (var batch in smtBatches
-                     .Concat(assyBatches)
-                     .DistinctBy(batch => batch.Id)
-                     .Where(batch =>
+        foreach (var batch in assyBatches
+                     .Concat(smtBatches.Where(batch =>
                      {
                          var latestHistory = batch.PartHistories.MaxBy(history => history.Id);
-                         return latestHistory == null ||
-                             (latestHistory.Action != PartBatchHistoryAction.Delivered &&
-                              !(latestHistory.AreaId == AssemblyAreaId &&
-                                latestHistory.Action is PartBatchHistoryAction.Register or
-                                    PartBatchHistoryAction.Finish));
+                         return latestHistory?.AreaId == SmtAreaId &&
+                             latestHistory.Action == PartBatchHistoryAction.Finish;
                      }))
+                     .DistinctBy(batch => batch.Id))
         {
             await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
             {
@@ -417,7 +448,7 @@ public class AssyService : IAssyService
         string remark)
     {
         var smtBatches = (await _smtRepository.GetAllAsync(
-            filter: smt => smt.Order!.OrderLotId == orderLot.Id,
+            filter: smt => smt.LotId == orderLot.Id,
             includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(smt => smt.PartBatch != null)
             .Select(smt => smt.PartBatch!);
@@ -426,10 +457,34 @@ public class AssyService : IAssyService
             filter: assy => assy.LotId == orderLot.Id && assy.PartBatchId.HasValue,
             includeProperties: "PartBatch,PartBatch.PartHistories"))
             .Where(assy => assy.PartBatch != null)
-            .Select(assy => assy.PartBatch!);
+            .Select(assy => assy.PartBatch!)
+            .ToList();
 
-        foreach (var batch in smtBatches
-                     .Concat(assyBatches)
+        var batches = smtBatches.Concat(assyBatches);
+        if (action == PartBatchHistoryAction.Finish)
+        {
+            var dtoBatchIds = assyBatches.Select(batch => batch.Id).ToHashSet();
+            batches = smtBatches.Where(batch =>
+            {
+                var latest = batch.PartHistories.MaxBy(history => history.Id);
+                return !dtoBatchIds.Contains(batch.Id) &&
+                    latest?.AreaId == AssemblyAreaId &&
+                    latest.Action == PartBatchHistoryAction.Register;
+            });
+        }
+
+        if (action == PartBatchHistoryAction.Delivered)
+        {
+            batches = batches.Where(batch =>
+            {
+                var latest = batch.PartHistories.MaxBy(history => history.Id);
+                return latest?.AreaId == AssemblyAreaId &&
+                    (latest.Action == PartBatchHistoryAction.Register ||
+                     latest.Action == PartBatchHistoryAction.Finish);
+            });
+        }
+
+        foreach (var batch in batches
                      .DistinctBy(batch => batch.Id)
                      .Where(batch => batch.PartHistories
                          .MaxBy(history => history.Id)?.Action != PartBatchHistoryAction.Delivered))

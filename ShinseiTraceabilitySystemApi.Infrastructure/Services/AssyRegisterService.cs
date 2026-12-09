@@ -132,7 +132,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var smtPartFinish = await _smtPartFinishRepository.GetByAsync(
                 predicate: spf => spf.RunningNumber == number && spf.LotDate.Date == date.Date, 
-                includeProperties: "OrderAndSmtLots,OrderAndSmtLots.Order"
+                includeProperties: "OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderPoLot.OrderLot"
             );
 
             if (smtPartFinish == null)

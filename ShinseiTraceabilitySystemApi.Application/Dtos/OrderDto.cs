@@ -26,6 +26,13 @@ public class OrderDto
     public DateTime UpdatedAt { get; set; }
 }
 
+public class OrderCombinedRequirementsDto
+{
+    public List<OrderSimpleDto> Orders { get; set; } = [];
+    public List<OrderPartDto> AvailableParts { get; set; } = [];
+    public List<OrderPartDto> MissingParts { get; set; } = [];
+}
+
 public class OrderPartDto
 {
     public string? StkNumber { get; set; }
@@ -126,6 +133,31 @@ public class OrderCreateByProductDto: OrderCreateDto
     public int? LotQuantity { get; set; }
     [Required]
     public List<OrderItemCreateByStkDto> OrderItems { get; set; } = new();
+}
+
+public class OrderCreateByProductWithPartsDto : OrderCreateDto
+{
+    public string? ProductCode { get; set; }
+
+    [Required]
+    public int? ProductId { get; set; }
+
+    [Required]
+    [Range(1, int.MaxValue, ErrorMessage = "LotQuantity must be greater than 0.")]
+    public int? LotQuantity { get; set; }
+
+    [Required]
+    [MinLength(1)]
+    public List<OrderProductPartRequirementCreateDto> Parts { get; set; } = [];
+}
+
+public class OrderProductPartRequirementCreateDto
+{
+    [Range(1, int.MaxValue)]
+    public int PartId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int Quantity { get; set; }
 }
 
 public class OrderItemCreateByStkDto

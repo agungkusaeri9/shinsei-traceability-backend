@@ -81,8 +81,8 @@ public class AssyServiceTests
                 It.IsAny<bool>()))
             .ReturnsAsync(new List<PartBatch>
             {
-                new() { Id = 10, StkNumber = "STK001" },
-                new() { Id = 20, StkNumber = "STK002" }
+                new() { Id = 10, PartId = 101, StkNumber = "STK001" },
+                new() { Id = 20, PartId = 202, StkNumber = "STK002" }
             });
 
         _assyRepositoryMock

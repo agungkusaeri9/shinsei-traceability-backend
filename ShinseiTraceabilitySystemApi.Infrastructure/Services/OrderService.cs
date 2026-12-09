@@ -80,6 +80,38 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return created.Id;
         }
 
+        private async Task<int> ResolveOrderPoLotIdAsync(
+            string? poNumber,
+            string? lotNumber)
+        {
+            var orderPOId = await ResolveOrderPOIdAsync(poNumber);
+            var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(lotNumber);
+            var existing = await _dbContext.OrderPoLots
+                .FirstOrDefaultAsync(reference =>
+                    reference.OrderPOId == orderPOId &&
+                    reference.OrderLotId == orderLotId);
+
+            if (existing != null) return existing.Id;
+
+            var reference = new OrderPoLot
+            {
+                OrderPOId = orderPOId,
+                OrderLotId = orderLotId
+            };
+            _dbContext.OrderPoLots.Add(reference);
+            await _dbContext.SaveChangesAsync();
+            return reference.Id;
+        }
+
+        private async Task<int> ResolveOrderLotProductIdAsync(int orderPoLotId, int productId, int? quantity)
+        {
+            var lotId = await _dbContext.OrderPoLots
+                .Where(reference => reference.Id == orderPoLotId)
+                .Select(reference => reference.OrderLotId)
+                .SingleAsync();
+            return await _orderLotService.ResolveOrderLotProductIdAsync(lotId, productId, quantity);
+        }
+
         private async Task<bool> IsBatchInWarehouseAsync(PartBatch batch)
         {
             var latestHistory = await _dbContext.PartHistories
@@ -98,19 +130,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _orderRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPO!.PONumber.Contains(filter.Search)) &&
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPoLot.OrderPO.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
-                             (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
+                             (!filter.ProductId.HasValue || (x.OrderLotProduct != null && x.OrderLotProduct.ProductId == filter.ProductId)) &&
                              (!filter.LineId.HasValue || x.OrderItems.Any(oi => oi.LineId == filter.LineId)) &&
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
                              (!filter.DateTo.HasValue || x.Date <= filter.DateTo) &&
-                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPO!.PONumber.Contains(filter.PONumber)) &&
+                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPoLot.OrderPO.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot,OrderPO"
+                includeProperties: "Customer,OrderLotProduct.Product,OrderItems,UpdatedByUser,OrderPoLot.OrderLot,OrderPoLot.OrderPO"
             );
             var dtoList = OrderMapper.ToOrderSimpleDtoList(data.Items);
             return new PaginatedList<OrderSimpleDto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
@@ -119,19 +151,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<List<OrderSimpleDto>> GetAllWithoutPagination(OrderFilter filter)
         {
             var data = await _orderRepository.GetAllAsync(
-                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPO!.PONumber.Contains(filter.Search)) &&
+                filter: x => (string.IsNullOrEmpty(filter.Search) || x.OrderNumber.Contains(filter.Search) || x.OrderPoLot.OrderPO.PONumber.Contains(filter.Search)) &&
                              (!filter.CustomerId.HasValue || x.CustomerId == filter.CustomerId) &&
                              (string.IsNullOrEmpty(filter.OrderType) || x.OrderType == filter.OrderType) &&
                              (string.IsNullOrEmpty(filter.Status) || x.Status == filter.Status) &&
-                             (!filter.ProductId.HasValue || x.ProductId == filter.ProductId) &&
+                             (!filter.ProductId.HasValue || (x.OrderLotProduct != null && x.OrderLotProduct.ProductId == filter.ProductId)) &&
                              (!filter.LineId.HasValue || x.OrderItems.Any(oi => oi.LineId == filter.LineId)) &&
                              (!filter.MachineId.HasValue || x.OrderItems.Any(oi => oi.MachineId == filter.MachineId)) &&
                              (!filter.DateFrom.HasValue || x.Date >= filter.DateFrom) &&
                              (!filter.DateTo.HasValue || x.Date <= filter.DateTo) &&
-                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPO!.PONumber.Contains(filter.PONumber)) &&
+                             (string.IsNullOrEmpty(filter.PONumber) || x.OrderPoLot.OrderPO.PONumber.Contains(filter.PONumber)) &&
                              (string.IsNullOrEmpty(filter.OrderNumber) || x.OrderNumber.Contains(filter.OrderNumber)),
                 orderBy: q => q.OrderByDescending(x => x.CreatedAt),
-                includeProperties: "Customer,Product,OrderItems,UpdatedByUser,OrderLot,OrderPO"
+                includeProperties: "Customer,OrderLotProduct.Product,OrderItems,UpdatedByUser,OrderPoLot.OrderLot,OrderPoLot.OrderPO"
             );
             return OrderMapper.ToOrderSimpleDtoList(data);
         }
@@ -211,8 +243,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 entity.Status = OrderStatus.Created;
                 entity.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 entity.CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : null;
-                entity.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
-                entity.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
+                entity.OrderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
 
                 var partMap = validPartBatches.ToDictionary(x => x.Id);
 
@@ -243,7 +274,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<OrderDto> CreateByPartRequirementAsync(OrderCreateByPartRequirementDto dto)
         {
             using var logScope = _dbContext.ExcludeActivityLogs(
-                typeof(Order), typeof(OrderPO), typeof(OrderLot));
+                typeof(Order), typeof(OrderPO), typeof(OrderLot), typeof(OrderPoLot));
 
             if (await _orderRepository.ExistsAsync(x => x.OrderNumber == dto.OrderNumber))
                 throw new InvalidOperationException("OrderNumber already exists.");
@@ -270,15 +301,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             await using var transaction = await _dbContext.Database.BeginTransactionAsync();
             try
             {
+                var orderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
                 var order = new Order
                 {
-                    OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber),
+                    OrderPoLotId = orderPoLotId,
                     CustomerId = dto.CustomerId is > 0 ? dto.CustomerId : null,
-                    ProductId = dto.ProductId,
+                    OrderLotProductId = await ResolveOrderLotProductIdAsync(orderPoLotId, dto.ProductId, dto.LotQuantity),
                     PCBModelFace = dto.PCBModelFace,
                     OrderNumber = dto.OrderNumber,
-                    OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber),
-                    LotQuantity = dto.LotQuantity,
                     Date = dto.Date,
                     OrderType = "PART",
                     Status = OrderStatus.Created,
@@ -386,12 +416,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
-                if (!string.IsNullOrWhiteSpace(dto.LotNumber))
-                    existingOrder.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
-                existingOrder.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
+                existingOrder.OrderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
                 existingOrder.Date = dto.Date;
-                existingOrder.ProductId = null;
-                existingOrder.LotQuantity = null;
+                existingOrder.OrderLotProductId = null;
+                existingOrder.OrderLotProduct = null;
                 existingOrder.OrderType = "PART";
                 existingOrder.UpdatedAt = DateTime.UtcNow;
 
@@ -556,19 +584,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     );
 
                 // 9. Buat Order
-                var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
-                var orderPoId = await ResolveOrderPOIdAsync(dto.PONumber);
+                var orderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
+                var orderLotProductId = await ResolveOrderLotProductIdAsync(orderPoLotId, product.Id, dto.LotQuantity);
                 var order = new Order
                 {
-                    OrderPOId = orderPoId,
+                    OrderPoLotId = orderPoLotId,
                     CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
                     PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
                     PCBModelFace = dto.PCBModelFace,
                     OrderNumber = dto.OrderNumber,
-                    OrderLotId = orderLotId,
-                    LotQuantity = dto.LotQuantity,
                     Date = dto.Date,
-                    ProductId = product.Id,
+                    OrderLotProductId = orderLotProductId,
                     OrderType = "PRODUCT",
                     Status = OrderStatus.Created,
                     OrderItems = new List<OrderItem>()
@@ -604,8 +630,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
         }
 
-        public async Task<OrderDto> CreateByProductWithPartsAsync(OrderCreateByProductDto dto)
+        public async Task<OrderDto> CreateByProductWithPartsAsync(OrderCreateByProductWithPartsDto dto)
         {
+            if (dto.Parts == null || dto.Parts.Count == 0)
+                throw new ArgumentException("Order must have at least one part requirement.");
+
+            if (dto.Parts.Any(part => part == null || part.PartId <= 0 || part.Quantity <= 0))
+                throw new ArgumentException("Each part requirement must have a positive PartId and Quantity.");
+
+            if (dto.Parts.Select(part => part.PartId).Distinct().Count() != dto.Parts.Count)
+                throw new ArgumentException("Part requirements must not contain duplicate PartIds.");
+
             await ValidateOrder(dto);
 
             Product? product = null;
@@ -637,26 +672,28 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         $"Product with ID {product.Id} does not have any parts."
                     );
 
-                // 2. Hitung total kebutuhan per part
-                var requiredMap = productParts.ToDictionary(
-                    x => x.PartId,
-                    x => x.Quantity * (dto.LotQuantity ?? 0)
-                );
+                var productPartById = productParts.ToDictionary(part => part.PartId);
+                var invalidPartIds = dto.Parts
+                    .Where(part => !productPartById.ContainsKey(part.PartId))
+                    .Select(part => part.PartId)
+                    .ToList();
+
+                if (invalidPartIds.Count > 0)
+                    throw new ArgumentException(
+                        $"Parts do not belong to product {product.Id}: {string.Join(", ", invalidPartIds)}.");
 
                 // 3. Buat Order (tanpa OrderItems, tanpa validasi STK)
-                var orderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
-                var orderPoId = await ResolveOrderPOIdAsync(dto.PONumber);
+                var orderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
+                var orderLotProductId = await ResolveOrderLotProductIdAsync(orderPoLotId, product.Id, dto.LotQuantity);
                 var order = new Order
                 {
-                    OrderPOId = orderPoId,
+                    OrderPoLotId = orderPoLotId,
                     CustomerId = (dto.CustomerId.HasValue && dto.CustomerId.Value > 0) ? dto.CustomerId.Value : product.CustomerId,
                     PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null,
                     PCBModelFace = dto.PCBModelFace,
                     OrderNumber = dto.OrderNumber,
-                    OrderLotId = orderLotId,
-                    LotQuantity = dto.LotQuantity,
                     Date = dto.Date,
-                    ProductId = product.Id,
+                    OrderLotProductId = orderLotProductId,
                     OrderType = "PRODUCT",
                     Status = OrderStatus.Created,
                     OrderItems = new List<OrderItem>(),
@@ -664,15 +701,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 };
 
                 // 4. Simpan kebutuhan part ke OrderParts (Deficit = PartCount saat pertama dibuat)
-                foreach (var productPart in productParts)
+                foreach (var requestedPart in dto.Parts)
                 {
-                    var partCount = requiredMap[productPart.PartId];
+                    var productPart = productPartById[requestedPart.PartId];
                     order.OrderParts.Add(new OrderParts
                     {
                         OrderId = order.Id,
-                        PartId = productPart.PartId,
-                        PartCount = partCount,
-                        Deficit = partCount,
+                        PartId = requestedPart.PartId,
+                        PartCount = requestedPart.Quantity,
+                        Deficit = requestedPart.Quantity,
                         LineId = productPart.LineId,
                         MachineId = productPart.MachineId
                     });
@@ -832,12 +869,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 existingOrder.PCBModelId = (dto.PCBModelId.HasValue && dto.PCBModelId.Value > 0) ? dto.PCBModelId.Value : null;
                 existingOrder.PCBModelFace = dto.PCBModelFace;
                 existingOrder.OrderNumber = dto.OrderNumber;
-                if (!string.IsNullOrWhiteSpace(dto.LotNumber))
-                    existingOrder.OrderLotId = await _orderLotService.ResolveOrderLotIdAsync(dto.LotNumber);
-                existingOrder.OrderPOId = await ResolveOrderPOIdAsync(dto.PONumber);
+                existingOrder.OrderPoLotId = await ResolveOrderPoLotIdAsync(dto.PONumber, dto.LotNumber);
+                existingOrder.OrderLotProductId = await ResolveOrderLotProductIdAsync(
+                    existingOrder.OrderPoLotId, dto.ProductId!.Value, dto.LotQuantity);
                 existingOrder.Date = dto.Date;
-                existingOrder.ProductId = dto.ProductId;
-                existingOrder.LotQuantity = dto.LotQuantity;
                 existingOrder.OrderType = "PRODUCT";
                 existingOrder.UpdatedAt = DateTime.UtcNow;
 
@@ -876,12 +911,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.Id == id,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO,OrderParts,OrderParts.Part"
+                includeProperties: "Customer,OrderLotProduct.Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderParts,OrderParts.Part"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
 
             var dto = OrderMapper.ToOrderDto(entity);
-            await PopulatePartAvailabilityAsync(dto, entity.OrderParts);
+            await PopulatePartAvailabilityAsync(dto.AvailableParts, dto.MissingParts, entity.OrderParts);
             return dto;
         }
 
@@ -889,19 +924,66 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var entity = await _orderRepository.GetByAsync(
                 x => x.OrderNumber == orderNumber,
-                includeProperties: "Customer,Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderLot,OrderPO,OrderParts,OrderParts.Part"
+                includeProperties: "Customer,OrderLotProduct.Product,OrderItems,OrderItems.PartBatch,OrderItems.PartBatch.Part,OrderItems.PartBatch.Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,OrderItems.PartBatch.Maker,OrderItems.PartBatch.Supplier,OrderItems.Line,OrderItems.Machine,MaterialFeedings,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderParts,OrderParts.Part"
             );
             if (entity == null) throw new KeyNotFoundException("Order not found.");
 
             var dto = OrderMapper.ToOrderDto(entity);
-            await PopulatePartAvailabilityAsync(dto, entity.OrderParts);
+            await PopulatePartAvailabilityAsync(dto.AvailableParts, dto.MissingParts, entity.OrderParts);
             return dto;
         }
 
-        private async Task PopulatePartAvailabilityAsync(OrderDto dto, IEnumerable<OrderParts> orderParts)
+        public async Task<OrderCombinedRequirementsDto> GetByOrderNumbersAsync(IEnumerable<string> orderNumbers)
+        {
+            var requestedNumbers = orderNumbers?.ToList() ?? [];
+            if (requestedNumbers.Count == 0)
+                throw new ArgumentException("At least one order number is required.");
+            if (requestedNumbers.Any(string.IsNullOrWhiteSpace))
+                throw new ArgumentException("Order numbers cannot be blank.");
+
+            requestedNumbers = requestedNumbers
+                .Select(number => number.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var orders = (await _orderRepository.GetAllAsync(
+                filter: order => requestedNumbers.Contains(order.OrderNumber),
+                includeProperties: "Customer,OrderLotProduct.Product,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderItems,UpdatedByUser,OrderParts.Part"))
+                .ToList();
+            if (orders.GroupBy(order => order.OrderNumber, StringComparer.OrdinalIgnoreCase)
+                .Any(group => group.Count() > 1))
+                throw new InvalidOperationException("Multiple orders share an order number; resolve duplicate order numbers before combining requirements.");
+
+            var ordersByNumber = orders.ToDictionary(order => order.OrderNumber, StringComparer.OrdinalIgnoreCase);
+            var missingNumbers = requestedNumbers.Where(number => !ordersByNumber.ContainsKey(number)).ToList();
+            if (missingNumbers.Count != 0)
+                throw new KeyNotFoundException($"Orders not found: {string.Join(", ", missingNumbers)}.");
+
+            var selectedOrders = requestedNumbers.Select(number => ordersByNumber[number]).ToList();
+            var result = new OrderCombinedRequirementsDto
+            {
+                Orders = selectedOrders.Select(OrderMapper.ToOrderSimpleDto).ToList()
+            };
+            await PopulatePartAvailabilityAsync(
+                result.AvailableParts, result.MissingParts,
+                selectedOrders.SelectMany(order => order.OrderParts));
+            return result;
+        }
+
+        private async Task PopulatePartAvailabilityAsync(
+            List<OrderPartDto> availableParts,
+            List<OrderPartDto> missingParts,
+            IEnumerable<OrderParts> orderParts)
         {
             var parts = orderParts
                 .Where(orderPart => orderPart.Deficit > 0)
+                .GroupBy(orderPart => orderPart.PartId)
+                .Select(group => new
+                {
+                    PartId = group.Key,
+                    Part = group.First().Part,
+                    Deficit = group.Sum(orderPart => (long)orderPart.Deficit)
+                })
                 .ToList();
             if (!parts.Any()) return;
 
@@ -936,7 +1018,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 if (partQty <= 0)
                 {
                     // Cannot calculate required STKs — treat requirement as missing
-                    dto.MissingParts.Add(new OrderPartDto
+                    missingParts.Add(new OrderPartDto
                     {
                         PartId = orderPart.PartId,
                         PartNumber = orderPart.Part!.Name,
@@ -945,13 +1027,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     continue;
                 }
 
-                var stksNeeded = (int)Math.Ceiling((double)orderPart.Deficit / partQty);
+                var requiredStks = Math.Ceiling((decimal)orderPart.Deficit / partQty);
+                if (requiredStks > int.MaxValue)
+                    throw new InvalidOperationException($"The STK requirement for part {orderPart.PartId} exceeds the supported limit.");
+                var stksNeeded = (int)requiredStks;
                 var stksAvailable = batches.Count;
 
                 // Return only the STKs required for this part.
                 foreach (var batch in batches.Take(stksNeeded))
                 {
-                    dto.AvailableParts.Add(new OrderPartDto
+                    availableParts.Add(new OrderPartDto
                     {
                         StkNumber = batch.StkNumber,
                         PartId = batch.Id,
@@ -963,7 +1048,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 // Deficit entry when available STKs are not enough
                 if (stksAvailable < stksNeeded)
                 {
-                    dto.MissingParts.Add(new OrderPartDto
+                    missingParts.Add(new OrderPartDto
                     {
                         PartId = orderPart.PartId,
                         PartNumber = orderPart.Part!.Name,
@@ -1009,9 +1094,10 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 throw new KeyNotFoundException("Order lot not found.");
 
             var orders = await _orderRepository.GetAllAsync(
-                filter: x => x.OrderLotId == orderLot.Id && x.ProductId == productId,
+                filter: x => x.OrderPoLot.OrderLotId == orderLot.Id &&
+                    x.OrderLotProduct != null && x.OrderLotProduct.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,Product,Product.ProductParts,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderLot,OrderPO"
+                includeProperties: "Customer,OrderLotProduct.Product.ProductParts,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderPoLot.OrderLot,OrderPoLot.OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -1022,13 +1108,68 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             //     throw new KeyNotFoundException("Order not found.");
 
             var acceptedStks = orderList
-                .SelectMany(order => order.OrderParts)
-                .SelectMany(orderPart => orderPart.OrderPartStks
-                    .Where(link => link.PartBatch.PartHistories.Any(history =>
+                .SelectMany(order => order.OrderParts.SelectMany(orderPart => orderPart.OrderPartStks
+                    .Select(link => link.PartBatch)
+                    .Where(batch => batch.PartHistories.Any(history =>
                         history.AreaId == 3 &&
                         history.Action == PartBatchHistoryAction.Acceptance))
-                    .Select(link => new { OrderPart = orderPart, link.PartBatch }))
+                    .Select(batch => new { OrderPart = orderPart, PartBatch = batch })))
                 .ToList();
+
+            var orderParts = orderList.SelectMany(order => order.OrderParts).ToList();
+            var partIds = orderParts.Select(part => part.PartId).Distinct().ToList();
+            var unassignedBatches = await _dbContext.PartBatches
+                .AsNoTracking()
+                .Where(batch =>
+                    partIds.Contains(batch.PartId) &&
+                    !batch.OrderPartStks.Any() &&
+                    batch.PartHistories.Any(history =>
+                        history.AreaId == 3 &&
+                        history.Action == PartBatchHistoryAction.Acceptance &&
+                        !batch.PartHistories.Any(newer => newer.Id > history.Id)) &&
+                    !_dbContext.Smts.Any(smt =>
+                        smt.LotId == orderLot.Id && smt.PartBatchId == batch.Id))
+                .ToListAsync();
+
+            acceptedStks.AddRange(unassignedBatches.SelectMany(batch => orderParts
+                .Where(orderPart => orderPart.PartId == batch.PartId)
+                .Select(orderPart => new { OrderPart = orderPart, PartBatch = batch })));
+
+            var activeSmts = await _dbContext.Smts
+                .AsNoTracking()
+                .Where(smt =>
+                    smt.LotId != orderLot.Id &&
+                    partIds.Contains(smt.PartBatch!.PartId) &&
+                    !_dbContext.Smts.Any(newer =>
+                        newer.PartBatchId == smt.PartBatchId && newer.Id > smt.Id) &&
+                    smt.PartBatch.PartHistories.Any(history =>
+                        history.AreaId == 3 &&
+                        history.Action == PartBatchHistoryAction.Register &&
+                        !smt.PartBatch.PartHistories.Any(newer => newer.Id > history.Id)))
+                .Include(smt => smt.PartBatch)
+                .ToListAsync();
+
+            var sourceLotIds = activeSmts.Select(smt => smt.LotId).Distinct().ToList();
+            var sourceOrders = activeSmts.Count == 0 ? [] : (await _orderRepository.GetAllAsync(
+                filter: order => sourceLotIds.Contains(order.OrderPoLot.OrderLotId) &&
+                    order.OrderParts.Any(part => partIds.Contains(part.PartId)),
+                includeProperties: "OrderPoLot,OrderLotProduct.Product.ProductParts,OrderParts"))
+                .ToList();
+            var sourceOrdersByLot = sourceOrders.ToLookup(order => order.OrderPoLot.OrderLotId);
+            var targetPositions = partIds.ToDictionary(
+                partId => partId, partId => FindUniqueSmtPosition(orderList, partId));
+
+            foreach (var smt in activeSmts)
+            {
+                var batch = smt.PartBatch!;
+                var sourcePosition = FindUniqueSmtPosition(sourceOrdersByLot[smt.LotId], batch.PartId);
+                if (!sourcePosition.HasValue || sourcePosition != targetPositions[batch.PartId])
+                    continue;
+
+                acceptedStks.AddRange(orderParts
+                    .Where(orderPart => orderPart.PartId == batch.PartId)
+                    .Select(orderPart => new { OrderPart = orderPart, PartBatch = batch }));
+            }
 
             var firstCompleteRouteByInventoryCode = acceptedStks
                 .Where(item =>
@@ -1040,7 +1181,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return new SmtGetOrderResponseDto
             {
                 Customer = first.Customer?.Adapt<CustomerDto>(),
-                Product = first.Product?.Adapt<ProductDto>(),
+                Product = first.OrderLotProduct?.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
                 Details = [.. acceptedStks
                     .GroupBy(item =>
@@ -1073,7 +1214,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         {
                             InventoryCode = group.Key.InventoryCode,
                             PartNumber = group.First().OrderPart.Part.Name,
-                            ZNumber = first.Product?.ProductParts
+                            ZNumber = first.OrderLotProduct?.Product?.ProductParts
                                 .FirstOrDefault(productPart =>
                                     productPart.PartId == group.First().OrderPart.PartId)
                                 ?.JetNumber ?? 0,
@@ -1085,6 +1226,45 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         };
                     })]
             };
+        }
+
+        private static (int ProductId, int PartId, int JetNumber, int LineId, int MachineId)?
+            FindUniqueSmtPosition(IEnumerable<Order> orders, int partId)
+        {
+            (int ProductId, int PartId, int JetNumber, int LineId, int MachineId)? position = null;
+            foreach (var order in orders.Where(order => order.OrderParts.Any(part => part.PartId == partId)))
+            {
+                var routes = order.OrderParts
+                    .Where(part => part.PartId == partId)
+                    .SelectMany(part => (order.OrderLotProduct?.Product?.ProductParts ?? [])
+                        .Where(bom => bom.PartId == partId &&
+                            (!part.LineId.HasValue || bom.LineId == part.LineId) &&
+                            (!part.MachineId.HasValue || bom.MachineId == part.MachineId))
+                        .Select(bom => new
+                        {
+                            ProductId = order.OrderLotProduct?.ProductId,
+                            bom.JetNumber,
+                            LineId = part.LineId ?? bom.LineId,
+                            MachineId = part.MachineId ?? bom.MachineId
+                        }))
+                    .Distinct()
+                    .ToList();
+
+                if (routes.Count != 1)
+                    return null;
+
+                var route = routes[0];
+                if (route.ProductId is not > 0 || route.LineId is not > 0 || route.MachineId is not > 0)
+                    return null;
+
+                var current = (route.ProductId.Value, partId, route.JetNumber,
+                    route.LineId.Value, route.MachineId.Value);
+                if (position.HasValue && position.Value != current)
+                    return null;
+
+                position = current;
+            }
+            return position;
         }
 
         public async Task<bool> DeleteOrderItemAsync(int orderId, int orderItemId, string reason)

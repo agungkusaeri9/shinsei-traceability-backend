@@ -80,7 +80,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
             var assyRegister = await _assyRegisterRepository.GetByAsync(
                 predicate: ar => ar.SmtFinish.RunningNumber == number && ar.SmtFinish.LotDate.Date == date.Date,
-                includeProperties: "Order"
+                includeProperties: "Order.OrderPoLot.OrderPO,Order.OrderPoLot.OrderLot"
             );
 
             if (assyRegister == null)

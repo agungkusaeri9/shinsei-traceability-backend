@@ -17,11 +17,25 @@ public class OrderLotsController : ControllerBase
         _service = service;
     }
 
+    [HttpGet]
+    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int limit = 20)
+    {
+        var data = await _service.GetAllAsync(page, limit);
+        return ResponseFormatter.SuccessWithPagination(data);
+    }
+
     [HttpGet("search")]
     public async Task<IActionResult> Search([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int limit = 20)
     {
         var data = await _service.SearchAsync(q, page, limit);
         return ResponseFormatter.SuccessWithPagination(data);
+    }
+
+    [HttpGet("{lotNumber}/stk-history")]
+    public async Task<IActionResult> GetStkHistory(string lotNumber, [FromQuery] int productId)
+    {
+        var histories = await _service.GetStkHistoryAsync(lotNumber, productId);
+        return ResponseFormatter.Success(histories);
     }
 
     [HttpGet("{lotNumber}")]

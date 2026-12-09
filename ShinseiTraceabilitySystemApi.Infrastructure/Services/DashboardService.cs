@@ -413,10 +413,11 @@ public class DashboardService : IDashboardService
                           mfi.MaterialFeeding.ProcessedDate >= startOfMonth &&
                           mfi.MaterialFeeding.ProcessedDate < startOfNextMonth);
 
-        int totalMaterialFeeding = await materialFeedingItemsQuery.CountAsync();
+        int totalMaterialFeeding = await materialFeedingItemsQuery
+            .Select(item => item.PartBatchId).Distinct().CountAsync();
 
         long totalMaterialFeedingQuantity = await materialFeedingItemsQuery
-            .SumAsync(mfi => (long)(mfi.PartBatch != null ? mfi.PartBatch.Quantity : 0));
+            .SumAsync(item => (long)(item.AllocatedQuantity ?? (item.PartBatch != null ? item.PartBatch.Quantity : 0)));
 
         // Total Part di Warehouse (total seluruh master part terdaftar di sistem)
         int totalPartsInWarehouse = await _dbContext.Parts.CountAsync();

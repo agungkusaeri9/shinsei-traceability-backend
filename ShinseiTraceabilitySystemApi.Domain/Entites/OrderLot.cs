@@ -11,5 +11,6 @@ public class OrderLot : BaseEntity<int>
     [MaxLength(50)]
     public string LotNumber { get; set; } = null!;
 
-    public ICollection<Order> Orders { get; set; } = new List<Order>();
+    public ICollection<OrderLotProduct> OrderLotProducts { get; set; } = new List<OrderLotProduct>();
+    public ICollection<OrderPoLot> OrderPoLots { get; set; } = new List<OrderPoLot>();
 }

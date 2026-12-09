@@ -73,7 +73,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             // Re-fetch with includes for mapping
             var fullEntity = await _smtPartFinishRepository.GetByAsync(
                 spf => spf.Id == result.Id,
-                "OrderAndSmtLots,OrderAndSmtLots.Order");
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product");
 
             return fullEntity.Adapt<SmtPartFinishDto>();
         }
@@ -91,7 +91,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             var exist = await _smtPartFinishRepository.GetByAsync(
                 spf => spf.Id == id,
-                "OrderAndSmtLots,OrderAndSmtLots.Order");
+                "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product");
             if (exist == null)
                 throw new KeyNotFoundException("Part finish not found");
 
@@ -105,7 +105,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 limit: filter.Limit,
                 filter: null,
                 orderBy: spr => spr.OrderBy(spr => spr.Id),
-                includeProperties: "OrderAndSmtLots,OrderAndSmtLots.Order"
+                includeProperties: "OrderAndSmtLots.Order.OrderPoLot.OrderLot,OrderAndSmtLots.Order.OrderPoLot.OrderPO,OrderAndSmtLots.Order.OrderLotProduct.Product"
             );
 
             var dtoList = result.Items.Adapt<List<SmtPartFinishDto>>();

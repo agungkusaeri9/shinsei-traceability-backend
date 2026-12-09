@@ -22,21 +22,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasForeignKey(o => o.PCBModelId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            // Note: Product -> Order is already configured in ProductConfiguration.cs
-            // Note: Line/Machine relationships are now on OrderItem
-
-            // Relationship: OrderLot -> Orders (Many-to-One)
             builder
-                .HasOne(o => o.OrderLot)
-                .WithMany(l => l.Orders)
-                .HasForeignKey(o => o.OrderLotId)
+                .HasOne(o => o.OrderLotProduct)
+                .WithMany()
+                .HasForeignKey(o => o.OrderLotProductId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Relationship: OrderPO -> Orders (Many-to-One)
             builder
-                .HasOne(o => o.OrderPO)
-                .WithMany(po => po.Orders)
-                .HasForeignKey(o => o.OrderPOId)
+                .HasOne(o => o.OrderPoLot)
+                .WithMany(reference => reference.Orders)
+                .HasForeignKey(o => o.OrderPoLotId)
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }

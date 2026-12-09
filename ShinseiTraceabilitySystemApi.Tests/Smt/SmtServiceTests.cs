@@ -15,6 +15,18 @@ public class SmtServiceTests
     private static ICurrentUserService CurrentUserService =>
         Mock.Of<ICurrentUserService>(service => service.UserId == 42);
 
+    private static OrderPoLot CreateOrderPoLot(int id, string lotNumber)
+    {
+        return new OrderPoLot
+        {
+            Id = id,
+            OrderPOId = id,
+            OrderPO = new OrderPO { Id = id, PONumber = $"PO-{id}" },
+            OrderLotId = id,
+            OrderLot = new OrderLot { Id = id, LotNumber = lotNumber }
+        };
+    }
+
     [Fact]
     public async Task AcceptanceAsync_WhenLatestHistoryIsWarehouse2StockOut_CreatesAcceptanceHistory()
     {
@@ -78,31 +90,43 @@ public class SmtServiceTests
         var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
         var partBatchRepository = new Mock<IPartBatchRepository>(MockBehavior.Strict);
         var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
-        var batch = new PartBatch { Id = 1, StkNumber = "STK-001" };
+        var batch = new PartBatch { Id = 1, PartId = 11, StkNumber = "STK-001" };
         var otherLotSmt = new Smt
         {
             Id = 1,
-            OrderId = 20,
+            LotId = 2,
             PartBatchId = batch.Id,
             ProductSelect = string.Empty,
             UserId = 42,
-            Order = new Order
-            {
-                Id = 20,
-                OrderLot = new OrderLot { Id = 2, LotNumber = "LOT-OTHER" }
-            }
+            Lot = new OrderLot { Id = 2, LotNumber = "LOT-OTHER" }
         };
         var targetOrder = new Order
         {
             Id = 10,
             Status = OrderStatus.Created,
-            OrderLot = new OrderLot { Id = 1, LotNumber = "LOT-1" },
+            OrderPoLotId = 1,
+            OrderPoLot = CreateOrderPoLot(1, "LOT-1"),
+            OrderLotProduct = new OrderLotProduct
+            {
+                ProductId = 10,
+                Product = new Product
+                {
+                    Id = 10,
+                    ProductParts =
+                    [
+                        new ProductPart { PartId = 11, JetNumber = 12, LineId = 3, MachineId = 4 }
+                    ]
+                }
+            },
             OrderParts =
             [
                 new OrderParts
                 {
                     Id = 1,
                     OrderId = 10,
+                    PartId = 11,
+                    LineId = 3,
+                    MachineId = 4,
                     OrderPartStks =
                     [
                         new OrderPartStk { Id = 1, PartBatchId = batch.Id }
@@ -159,6 +183,7 @@ public class SmtServiceTests
         var result = await service.CreateAsync(new SmtRegisterDto
         {
             LotNumber = "LOT-1",
+            ProductId = 10,
             PartBatchIds = [batch.Id]
         });
 
@@ -175,15 +200,11 @@ public class SmtServiceTests
         var existingSmt = new Smt
         {
             Id = 1,
-            OrderId = 10,
+            LotId = 1,
             PartBatchId = 1,
             ProductSelect = string.Empty,
             UserId = 42,
-            Order = new Order
-            {
-                Id = 10,
-                OrderLot = new OrderLot { Id = 1, LotNumber = "LOT-1" }
-            }
+            Lot = new OrderLot { Id = 1, LotNumber = "LOT-1" }
         };
 
         smtRepository
@@ -209,6 +230,7 @@ public class SmtServiceTests
             service.CreateAsync(new SmtRegisterDto
             {
                 LotNumber = "LOT-1",
+                ProductId = 10,
                 PartBatchIds = [1]
             }));
 
@@ -219,21 +241,23 @@ public class SmtServiceTests
     public async Task FinishAsync_WhenPrintingFails_Throws()
     {
         var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository.Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Order, bool>>>(),
+                It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
+                It.IsAny<string>(), true))
+            .ReturnsAsync([]);
         var partHistoryService = new Mock<IPartHistoryService>(MockBehavior.Strict);
         var printerService = new Mock<IPrinterService>(MockBehavior.Strict);
         var printerConfigRepository = new Mock<IPrinterConfigRepository>(MockBehavior.Strict);
         var smt = new Smt
         {
             Id = 1,
-            OrderId = 10,
+            LotId = 30,
             PartBatchId = 20,
             ProductSelect = string.Empty,
             UserId = 42,
-            Order = new Order
-            {
-                Id = 10,
-                OrderLot = new OrderLot { Id = 30, LotNumber = "LOT-1" }
-            },
+            Lot = new OrderLot { Id = 30, LotNumber = "LOT-1" },
             PartBatch = new PartBatch { Id = 20, StkNumber = "STK-001" }
         };
 
@@ -247,9 +271,6 @@ public class SmtServiceTests
         smtRepository
             .Setup(repository => repository.UpdateAsync(smt))
             .ReturnsAsync(smt);
-        partHistoryService
-            .Setup(service => service.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()))
-            .ReturnsAsync(new PartHistoryDto());
         printerConfigRepository
             .Setup(repository => repository.GetByAsync(
                 It.IsAny<Expression<Func<ShinseiTraceabilitySystemApi.Domain.Entites.PrinterConfig, bool>>>(),
@@ -268,7 +289,7 @@ public class SmtServiceTests
 
         var service = new SmtService(
             smtRepository.Object,
-            new Mock<IOrderRepository>(MockBehavior.Strict).Object,
+            orderRepository.Object,
             new Mock<IPartBatchRepository>(MockBehavior.Strict).Object,
             partHistoryService.Object,
             printerService.Object,
@@ -280,12 +301,14 @@ public class SmtServiceTests
             service.FinishAsync(new SmtFinishDto { LotNumber = "LOT-1" }));
 
         Assert.Equal("Printer unavailable", exception.Message);
+        partHistoryService.Verify(service => service.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()), Times.Never);
     }
 
     [Theory]
+    [InlineData(3)]
     [InlineData(4)]
     [InlineData(5)]
-    public async Task FinishAsync_WhenBatchIsAlreadyDownstream_DoesNotCreateSmtHistory(
+    public async Task FinishAsync_DoesNotCreateSmtHistory(
         int latestAreaId)
     {
         var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
@@ -297,19 +320,27 @@ public class SmtServiceTests
         {
             Id = 10,
             Status = OrderStatus.SmtRegister,
-            OrderLot = new OrderLot { Id = 30, LotNumber = "LOT-1" }
+            OrderPoLotId = 30,
+            OrderPoLot = CreateOrderPoLot(30, "LOT-1"),
+            OrderParts = [new OrderParts { PartId = 11 }]
         };
+        orderRepository.Setup(repository => repository.GetAllAsync(
+                It.Is<Expression<Func<Order, bool>>>(predicate => predicate.Compile()(order)),
+                It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
+                It.IsAny<string>(), true))
+            .ReturnsAsync([order]);
         var smt = new Smt
         {
             Id = 1,
-            OrderId = order.Id,
-            Order = order,
+            LotId = order.OrderPoLot.OrderLotId,
+            Lot = order.OrderPoLot.OrderLot,
             PartBatchId = 20,
             ProductSelect = string.Empty,
             UserId = 42,
             PartBatch = new PartBatch
             {
                 Id = 20,
+                PartId = 11,
                 StkNumber = "STK-001",
                 PartHistories =
                 [
@@ -329,7 +360,7 @@ public class SmtServiceTests
             .Setup(repository => repository.GetAllAsync(
                 It.IsAny<Expression<Func<Smt, bool>>>(),
                 It.IsAny<Func<IQueryable<Smt>, IOrderedQueryable<Smt>>>(),
-                It.Is<string>(includes => includes.Contains("PartBatch.PartHistories")),
+                "Lot,PartBatch",
                 true))
             .ReturnsAsync([smt]);
         smtRepository
@@ -364,8 +395,13 @@ public class SmtServiceTests
             CurrentUserService,
             NullLogger<SmtService>.Instance);
 
-        await service.FinishAsync(new SmtFinishDto { LotNumber = "LOT-1" });
+        var response = Assert.Single(await service.FinishAsync(new SmtFinishDto { LotNumber = "LOT-1" }));
 
+        Assert.Equal(30, response.LotId);
+        Assert.Equal(OrderStatus.SmtCompleted, order.Status);
+        Assert.NotNull(smt.PrintStart);
+        printerService.Verify(service => service.PrintSmtFinishAsync(
+            It.IsAny<PrintSmtFinish>(), It.IsAny<CancellationToken>()), Times.Once);
         partHistoryService.Verify(
             history => history.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()),
             Times.Never);

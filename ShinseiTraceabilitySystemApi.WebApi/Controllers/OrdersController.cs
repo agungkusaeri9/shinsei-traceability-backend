@@ -46,6 +46,13 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(data, "Retrieved order successfully");
         }
 
+        [HttpGet("ByOrderNumbers")]
+        public async Task<IActionResult> GetByOrderNumbers([FromQuery] string[] orderNumbers)
+        {
+            var data = await _orderService.GetByOrderNumbersAsync(orderNumbers);
+            return ResponseFormatter.Success(data, "Retrieved combined order requirements successfully");
+        }
+
         [HttpPost("ByPart")]
         public async Task<IActionResult> CreateByPart([FromBody] OrderCreateByPartDto dto)
         {
@@ -75,7 +82,7 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
         }
 
         [HttpPost("ByProductWithParts")]
-        public async Task<IActionResult> CreateByProductWithParts([FromBody] OrderCreateByProductDto dto)
+        public async Task<IActionResult> CreateByProductWithParts([FromBody] OrderCreateByProductWithPartsDto dto)
         {
             var data = await _orderService.CreateByProductWithPartsAsync(dto);
             return ResponseFormatter.Success(data, "Created order successfully", 201);

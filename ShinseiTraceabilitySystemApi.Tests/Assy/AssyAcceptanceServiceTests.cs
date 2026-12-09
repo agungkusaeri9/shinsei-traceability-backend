@@ -115,7 +115,7 @@ public class AssyAcceptanceServiceTests
                 new Smt
                 {
                     Id = 1,
-                    OrderId = 1,
+                    LotId = 1,
                     PartBatchId = deliveredBatch.Id,
                     UserId = 42,
                     PartBatch = deliveredBatch,
@@ -198,7 +198,7 @@ public class AssyAcceptanceServiceTests
                 new Smt
                 {
                     Id = 1,
-                    OrderId = 1,
+                    LotId = 1,
                     PartBatchId = registeredBatch.Id,
                     UserId = 42,
                     PartBatch = registeredBatch,
@@ -290,7 +290,7 @@ public class AssyAcceptanceServiceTests
                 new Smt
                 {
                     Id = 1,
-                    OrderId = 1,
+                    LotId = 1,
                     PartBatchId = deliveredBatch.Id,
                     UserId = 42,
                     PartBatch = deliveredBatch,

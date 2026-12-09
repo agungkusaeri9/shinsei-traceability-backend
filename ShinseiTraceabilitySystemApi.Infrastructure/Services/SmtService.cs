@@ -13,8 +13,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
     public class SmtService : ISmtService
     {
         private const int SmtAreaId = 3; // SMT area
-        private const int AssemblyAreaId = 4;
-        private const int FinishGoodAreaId = 5;
 
         private readonly ISmtRepository _smtRepository;
         private readonly IOrderRepository _orderRepository;
@@ -111,13 +109,24 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         {
             using var logScope = _activityLogService?.SuppressLogs(typeof(Smt), typeof(Order));
 
+            _logger.LogInformation(
+                    "Registering SMT ProductId={ProductId}, " +
+                    "LotNumber={LotNumber}",
+                    dto.ProductId,
+                    dto.LotNumber);
+
+            if (dto.ProductId <= 0)
+                throw new ArgumentException("ProductId must be greater than zero.");
+
             var partBatchIds = dto.PartBatchIds?.Distinct().ToList() ?? [];
             if (partBatchIds.Count == 0)
                 throw new InvalidOperationException("PartBatchIds cannot be empty.");
 
+            using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+
             var existingPartBatchIds = (await _smtRepository.GetAllAsync(
                 filter: smt =>
-                    smt.Order!.OrderLot!.LotNumber == dto.LotNumber &&
+                    smt.Lot!.LotNumber == dto.LotNumber &&
                     partBatchIds.Contains(smt.PartBatchId)
             ))
             .Select(smt => smt.PartBatchId)
@@ -131,7 +140,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             }
 
             var partBatches = (await _partBatchRepository.GetAllAsync(
-                filter: pb => partBatchIds.Contains(pb.Id)
+                filter: pb => partBatchIds.Contains(pb.Id),
+                includeProperties: "PartHistories"
             )).ToList();
             var partBatchById = partBatches.ToDictionary(pb => pb.Id);
             var missingPartBatchIds = partBatchIds
@@ -142,51 +152,111 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 throw new KeyNotFoundException($"PartBatches not found: {string.Join(", ", missingPartBatchIds)}.");
 
             var orders = (await _orderRepository.GetAllAsync(
-                filter: o => o.OrderLot!.LotNumber == dto.LotNumber,
+                filter: o => o.OrderPoLot.OrderLot.LotNumber == dto.LotNumber &&
+                    o.OrderLotProduct != null && o.OrderLotProduct.ProductId == dto.ProductId,
                 orderBy: q => q.OrderBy(o => o.Id),
-                includeProperties: "OrderLot,OrderParts.OrderPartStks",
+                includeProperties: "OrderPoLot.OrderLot,OrderParts.OrderPartStks,OrderLotProduct.Product.ProductParts",
                 trackChanges: true
             )).ToList();
 
             if (orders.Count == 0)
-                throw new KeyNotFoundException($"Orders with lot number {dto.LotNumber} not found.");
+                throw new KeyNotFoundException($"Orders for product {dto.ProductId} with lot number {dto.LotNumber} not found.");
 
-            var orderByPartBatchId = orders
-                .SelectMany(order => order.OrderParts
-                    .SelectMany(orderPart => orderPart.OrderPartStks
-                        .Select(stk => new { stk.PartBatchId, Order = order })))
-                .GroupBy(x => x.PartBatchId)
-                .ToDictionary(group => group.Key, group => group.First().Order);
+            var lotId = orders.Select(order => order.OrderPoLot.OrderLotId).Distinct().Single();
+            var positionByPartBatchId = partBatchIds.ToDictionary(id => id,
+                id => ResolvePosition(orders, id, partBatchById[id].PartId));
 
-            var unassignedPartBatchIds = partBatchIds
-                .Where(id => !orderByPartBatchId.ContainsKey(id))
+            if (positionByPartBatchId.Values.Distinct().Count() != partBatchIds.Count)
+                throw new InvalidOperationException("Only one STK per SMT position can be registered in a request.");
+
+            var partIds = partBatches.Select(batch => batch.PartId).Distinct().ToList();
+            var previousSmts = (await _smtRepository.GetAllAsync(
+                filter: smt => !partBatchIds.Contains(smt.PartBatchId) &&
+                    partIds.Contains(smt.PartBatch!.PartId) &&
+                    smt.PartBatch.PartHistories.Any(history =>
+                        history.AreaId == SmtAreaId && history.Action == PartBatchHistoryAction.Register &&
+                        !smt.PartBatch.PartHistories.Any(newer => newer.Id > history.Id)),
+                orderBy: query => query.OrderByDescending(smt => smt.Id),
+                includeProperties: "PartBatch"))
+                .OrderByDescending(smt => smt.Id)
+                .DistinctBy(smt => smt.PartBatchId)
                 .ToList();
 
-            if (unassignedPartBatchIds.Any())
+            var previousLotIds = previousSmts.Select(smt => smt.LotId).Distinct().ToList();
+            var previousOrders = previousSmts.Count == 0 ? [] : (await _orderRepository.GetAllAsync(
+                filter: order => previousLotIds.Contains(order.OrderPoLot.OrderLotId) &&
+                    order.OrderParts.Any(part => partIds.Contains(part.PartId)),
+                includeProperties: "OrderPoLot,OrderLotProduct.Product.ProductParts,OrderParts.OrderPartStks"))
+                .ToList();
+            var previousOrdersByLot = previousOrders.ToLookup(order => order.OrderPoLot.OrderLotId);
+
+            var previousBatchByPosition = new Dictionary<
+                (int ProductId, int PartId, int JetNumber, int LineId, int MachineId), PartBatch>();
+            foreach (var previousSmt in previousSmts)
             {
-                throw new KeyNotFoundException(
-                    $"PartBatches are not assigned to lot {dto.LotNumber}: {string.Join(", ", unassignedPartBatchIds)}.");
+                var batch = previousSmt.PartBatch!;
+                var batchOrders = previousOrdersByLot[previousSmt.LotId]
+                    .Where(order => order.OrderParts.Any(part => part.PartId == batch.PartId))
+                    .ToList();
+                var assignedOrders = batchOrders
+                    .Where(order => order.OrderParts.Any(part => part.PartId == batch.PartId &&
+                        part.OrderPartStks.Any(link => link.PartBatchId == batch.Id)))
+                    .ToList();
+
+                // Keep routing-based resolution for legacy SMT records without assignments.
+                if (assignedOrders.Count > 0)
+                    batchOrders = assignedOrders;
+
+                if (!batchOrders.Any(order => positionByPartBatchId.Values.Any(position =>
+                    position.ProductId == order.OrderLotProduct?.ProductId)))
+                {
+                    continue;
+                }
+
+                var position = ResolvePosition(batchOrders, batch.Id, batch.PartId);
+                if (!positionByPartBatchId.ContainsValue(position))
+                    continue;
+
+                if (!previousBatchByPosition.TryAdd(position, batch))
+                    throw new InvalidOperationException(
+                        $"Multiple active STKs were found at SMT position {position}; resolve them before registering a replacement.");
             }
 
             var responses = new List<SmtResponseDto>();
             foreach (var partBatchId in partBatchIds)
             {
-                var order = orderByPartBatchId[partBatchId];
                 var partBatch = partBatchById[partBatchId];
+                var position = positionByPartBatchId[partBatchId];
+
+                if (previousBatchByPosition.TryGetValue(positionByPartBatchId[partBatchId], out var previousBatch))
+                {
+                    await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                    {
+                        StkNumber = previousBatch.StkNumber,
+                        AreaId = SmtAreaId,
+                        Action = PartBatchHistoryAction.Finish,
+                        Remark = $"Replaced by STK {partBatch.StkNumber} for lot {dto.LotNumber}"
+                    });
+                }
+
                 var result = await _smtRepository.AddAsync(new Smt
                 {
-                    OrderId = order.Id,
+                    LotId = lotId,
                     PartBatchId = partBatchId,
                     ProductSelect = dto.ProductSelect ?? string.Empty,
                     UserId = _currentUserService.UserId
                 });
 
-                await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                if (!partBatch.PartHistories.Any(history =>
+                    history.AreaId == SmtAreaId && history.Action == PartBatchHistoryAction.Register))
                 {
-                    StkNumber = partBatch.StkNumber,
-                    AreaId = SmtAreaId,
-                    Action = PartBatchHistoryAction.Register
-                });
+                    await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
+                    {
+                        StkNumber = partBatch.StkNumber,
+                        AreaId = SmtAreaId,
+                        Action = PartBatchHistoryAction.Register
+                    });
+                }
 
                 if (_activityLogService != null)
                 {
@@ -200,7 +270,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
                 responses.Add(new SmtResponseDto
                 {
-                    OrderId = result.OrderId,
+                    LotId = result.LotId,
                     UserId = result.UserId,
                     LotNumber = dto.LotNumber,
                     ProductSelect = result.ProductSelect,
@@ -211,25 +281,96 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 });
             }
 
-            foreach (var order in orderByPartBatchId.Values.DistinctBy(order => order.Id))
+            foreach (var order in orders.Where(order => order.OrderParts.Any(part =>
+                partIds.Contains(part.PartId))))
             {
+                foreach (var orderPart in order.OrderParts)
+                {
+                    foreach (var batch in partBatches.Where(batch => batch.PartId == orderPart.PartId))
+                    {
+                        if (!orderPart.OrderPartStks.Any(link => link.PartBatchId == batch.Id))
+                        {
+                            orderPart.OrderPartStks.Add(new OrderPartStk
+                            {
+                                OrderPartId = orderPart.Id,
+                                PartBatchId = batch.Id
+                            });
+                        }
+                    }
+                }
+
                 if (order.Status != OrderStatus.Partial)
                 {
                     order.Status = OrderStatus.SmtRegister;
                     order.UpdatedAt = DateTime.UtcNow;
-                    await _orderRepository.UpdateAsync(order);
                 }
+
+                await _orderRepository.UpdateAsync(order);
             }
 
+            transaction.Complete();
             return responses;
+        }
+
+        private (int ProductId, int PartId, int JetNumber, int LineId, int MachineId)
+            ResolvePosition(IEnumerable<Order> orders, int partBatchId, int partId)
+        {
+            var positions = orders
+                .Where(order => order.OrderParts.Any(part => part.PartId == partId))
+                .Select(order => ResolvePosition(order, partBatchId, partId))
+                .Distinct()
+                .ToList();
+
+            if (positions.Count != 1)
+                throw new InvalidOperationException($"PartBatch {partBatchId} has missing or ambiguous SMT routing.");
+
+            return positions[0];
+        }
+
+        private (int ProductId, int PartId, int JetNumber, int LineId, int MachineId)
+            ResolvePosition(Order order, int partBatchId, int partId)
+        {
+            var positions = order.OrderParts
+                .Where(part => part.PartId == partId)
+                .SelectMany(part => (order.OrderLotProduct?.Product?.ProductParts ?? [])
+                    .Where(productPart => productPart.PartId == partId &&
+                        (!part.LineId.HasValue || productPart.LineId == part.LineId) &&
+                        (!part.MachineId.HasValue || productPart.MachineId == part.MachineId))
+                    .Select(productPart => new
+                    {
+                        ProductId = order.OrderLotProduct?.ProductId,
+                        productPart.JetNumber,
+                        LineId = part.LineId ?? productPart.LineId,
+                        MachineId = part.MachineId ?? productPart.MachineId
+                    }))
+                .Distinct()
+                .ToList();
+
+            _logger.LogInformation(
+                "SMT routing candidates: OrderId={OrderId}, " +
+                "PartBatchId={PartBatchId}, PartId={PartId}, Positions={@Positions}",
+                order.Id,
+                partBatchId,
+                partId,
+                positions);
+
+            if (positions.Count != 1)
+                throw new InvalidOperationException($"PartBatch {partBatchId} with has missing or ambiguous SMT routing.");
+
+            var position = positions[0];
+            if (position.ProductId is not > 0 || position.LineId is not > 0 || position.MachineId is not > 0)
+                throw new InvalidOperationException($"PartBatch {partBatchId} requires a product, line, and machine for SMT registration.");
+
+            return (position.ProductId.Value, partId, position.JetNumber,
+                position.LineId.Value, position.MachineId.Value);
         }
 
         public async Task<List<SmtResponseDto>> FinishAsync(SmtFinishDto dto)
         {
             var smts = (await _smtRepository.GetAllAsync(
-                filter: s => s.Order!.OrderLot!.LotNumber == dto.LotNumber,
+                filter: s => s.Lot!.LotNumber == dto.LotNumber,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Order.OrderLot,PartBatch,PartBatch.PartHistories",
+                includeProperties: "Lot,PartBatch",
                 trackChanges: true
             )).ToList();
 
@@ -237,6 +378,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 throw new KeyNotFoundException($"SMT with lot number {dto.LotNumber} not found.");
 
             using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+            var lotId = smts.Select(smt => smt.LotId).Distinct().Single();
+            var registeredPartIds = smts.Select(smt => smt.PartBatch!.PartId).Distinct().ToList();
+            var orders = await _orderRepository.GetAllAsync(
+                filter: order => order.OrderPoLot.OrderLotId == lotId &&
+                    order.OrderParts.Any(part => registeredPartIds.Contains(part.PartId)),
+                trackChanges: true);
             var now = DateTime.Now;
             foreach (var smt in smts)
             {
@@ -246,20 +393,6 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     smt.PrintEnd = now;
 
                 await _smtRepository.UpdateAsync(smt);
-
-                var latestHistory = smt.PartBatch!.PartHistories.MaxBy(history => history.Id);
-                var isAlreadyDownstream = latestHistory?.AreaId == AssemblyAreaId ||
-                    latestHistory?.AreaId == FinishGoodAreaId;
-
-                if (!isAlreadyDownstream)
-                {
-                    await _partHistoryService.CreatePartHistory(new PartHistoryCreateDto
-                    {
-                        StkNumber = smt.PartBatch.StkNumber,
-                        AreaId = SmtAreaId,
-                        Action = PartBatchHistoryAction.Finish
-                    });
-                }
             }
 
             // Print one finish label for the lot, regardless of the number of orders.
@@ -283,7 +416,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 throw;
             }
 
-            foreach (var order in smts.Select(x => x.Order!).DistinctBy(x => x.Id))
+            foreach (var order in orders)
             {
                 if (order.Status != OrderStatus.Partial)
                 {
@@ -296,12 +429,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             transaction.Complete();
 
             return smts
-                .DistinctBy(smt => smt.OrderId)
+                .DistinctBy(smt => smt.LotId)
                 .Select(smt => new SmtResponseDto
                 {
-                    OrderId = smt.OrderId,
+                    LotId = smt.LotId,
                     UserId = smt.UserId,
-                    LotNumber = smt.Order!.OrderLot?.LotNumber,
+                    LotNumber = smt.Lot!.LotNumber,
                     ProductSelect = smt.ProductSelect,
                     CreatedAt = smt.CreatedAt,
                     UpdatedAt = smt.UpdatedAt,
@@ -315,16 +448,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             var data = await _smtRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: s => string.IsNullOrEmpty(filter.Search) || s.Order!.OrderLot!.LotNumber.Contains(filter.Search),
+                filter: s => string.IsNullOrEmpty(filter.Search) || s.Lot!.LotNumber.Contains(filter.Search),
                 orderBy: q => q.OrderByDescending(s => s.Id),
-                includeProperties: "Order.OrderLot"
+                includeProperties: "Lot"
             );
 
             var dtoList = data.Items.Select(s => new SmtResponseDto
             {
-                OrderId = s.OrderId,
+                LotId = s.LotId,
                 UserId = s.UserId,
-                LotNumber = s.Order!.OrderLot!.LotNumber,
+                LotNumber = s.Lot!.LotNumber,
                 ProductSelect = s.ProductSelect,
                 CreatedAt = s.CreatedAt,
                 UpdatedAt = s.UpdatedAt,

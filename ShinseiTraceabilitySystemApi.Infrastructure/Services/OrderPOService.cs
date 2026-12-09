@@ -4,6 +4,7 @@ using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
+using ShinseiTraceabilitySystemApi.Application.Mappers;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Domain.Enums;
 
@@ -25,17 +26,13 @@ public class OrderPOService : IOrderPOService
             limit,
             filter: po =>
                 (string.IsNullOrEmpty(query) || po.PONumber.Contains(query)) &&
-                po.Orders.Any(order => order.Status != OrderStatus.OrderDelivered),
-            orderBy: queryable => queryable.OrderBy(po => po.PONumber)
+                po.OrderPoLots.Any(reference =>
+                    reference.Orders.Any(order => order.Status != OrderStatus.OrderDelivered)),
+            orderBy: queryable => queryable.OrderBy(po => po.PONumber),
+            includeProperties: "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer"
         );
 
-        var dtoList = data.Items.Select(po => new OrderPODto
-        {
-            Id = po.Id,
-            PONumber = po.PONumber,
-            CreatedAt = po.CreatedAt,
-            UpdatedAt = po.UpdatedAt
-        }).ToList();
+        var dtoList = data.Items.Select(ToDto).ToList();
 
         return new PaginatedList<OrderPODto>(
             dtoList,
@@ -52,9 +49,10 @@ public class OrderPOService : IOrderPOService
             filter.Page,
             filter.Limit,
             filter: x => string.IsNullOrEmpty(filter.Search) || x.PONumber.Contains(filter.Search),
-            orderBy: q => q.OrderBy(x => x.Id)
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer"
         );
-        var dtoList = data.Items.Adapt<List<OrderPODto>>();
+        var dtoList = data.Items.Select(ToDto).ToList();
         return new PaginatedList<OrderPODto>(dtoList, data.Page, data.Limit, data.TotalPages, data.Total);
     }
 
@@ -62,16 +60,19 @@ public class OrderPOService : IOrderPOService
     {
         var data = await _orderPORepository.GetAllAsync(
             filter: x => string.IsNullOrEmpty(filter.Search) || x.PONumber.Contains(filter.Search),
-            orderBy: q => q.OrderBy(x => x.Id)
+            orderBy: q => q.OrderBy(x => x.Id),
+            includeProperties: "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer"
         );
-        return data.Adapt<List<OrderPODto>>();
+        return data.Select(ToDto).ToList();
     }
 
     public async Task<OrderPODto> GetByIdAsync(int id)
     {
-        var entity = await _orderPORepository.GetByIdAsync(id);
+        var entity = await _orderPORepository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer");
         if (entity == null) throw new KeyNotFoundException("Order PO not found.");
-        return entity.Adapt<OrderPODto>();
+        return ToDto(entity);
     }
 
     public async Task<OrderPODto> CreateAsync(OrderPOCreateDto dto)
@@ -81,12 +82,14 @@ public class OrderPOService : IOrderPOService
         if (check != null) throw new InvalidCastException("Order PO already exists.");
 
         var saved = await _orderPORepository.AddAsync(entity);
-        return saved.Adapt<OrderPODto>();
+        return ToDto(saved);
     }
 
     public async Task<OrderPODto?> UpdateAsync(int id, OrderPOUpdateDto dto)
     {
-        var existing = await _orderPORepository.GetByIdAsync(id);
+        var existing = await _orderPORepository.GetByAsync(
+            x => x.Id == id,
+            includeProperties: "OrderPoLots.OrderLot.OrderLotProducts.Product.Customer");
         if (existing == null) throw new KeyNotFoundException("Order PO not found.");
 
         var duplicate = await _orderPORepository.GetByAsync(x => x.PONumber == dto.PONumber && x.Id != id);
@@ -95,7 +98,27 @@ public class OrderPOService : IOrderPOService
         dto.Adapt(existing);
         existing.UpdatedAt = DateTime.UtcNow;
         var updated = await _orderPORepository.UpdateAsync(existing);
-        return updated.Adapt<OrderPODto>();
+        return ToDto(updated);
+    }
+
+    private static OrderPODto ToDto(OrderPO po)
+    {
+        return new OrderPODto
+        {
+            Id = po.Id,
+            PONumber = po.PONumber,
+            Lots = po.OrderPoLots
+                .Select(reference => new OrderLotReferenceDto
+                {
+                    Id = reference.OrderLot.Id,
+                    LotNumber = reference.OrderLot.LotNumber,
+                    Products = reference.OrderLot.OrderLotProducts.ToProductDtos()
+                })
+                .DistinctBy(lot => lot.Id)
+                .ToList(),
+            CreatedAt = po.CreatedAt,
+            UpdatedAt = po.UpdatedAt
+        };
     }
 
     public async Task<bool> DeleteAsync(int id)
