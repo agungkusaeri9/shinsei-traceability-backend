@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Mapster;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
@@ -36,15 +37,17 @@ public class PartBatchService : IPartBatchService
         _areaService = areaService;
     }
 
+    private const string PartBatchDetailIncludes =
+        "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation";
+
     public async Task<PaginatedList<PartBatchDto>> GetAllAsync(PartBatchFilter filter)
     {
         var data = await _repository.GetPagedAsync(
             filter.Page,
             filter.Limit,
-            filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.StkNumber.Contains(filter.Search),
+            filter: BuildListFilter(filter),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: PartBatchDetailIncludes
         );
 
         var dtoList = PartBatchMapper.ToPartBatchDtoList(data.Items);
@@ -61,12 +64,26 @@ public class PartBatchService : IPartBatchService
     public async Task<List<PartBatchDto>> GetAllWithoutPagination(PartBatchFilter filter)
     {
         var data = await _repository.GetAllAsync(
-            filter: x => string.IsNullOrEmpty(filter.Search) ||
-                         x.StkNumber.Contains(filter.Search),
+            filter: BuildListFilter(filter),
             orderBy: q => q.OrderByDescending(x => x.Id),
-            includeProperties: "Part,Part.Supplier,Part.Customer,Part.PartLocations,Part.PartLocations.Location,Part.PartLocations.Location.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation,Part.PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Maker,Supplier,PartHistories,PartHistories.Area,WhStockIns,WhStockIns.Location,WhStockIns.Location.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation,WhStockIns.Location.ParentLocation.ParentLocation.ParentLocation"
+            includeProperties: PartBatchDetailIncludes
         );
         return PartBatchMapper.ToPartBatchDtoList(data);
+    }
+
+    private static Expression<Func<PartBatch, bool>> BuildListFilter(PartBatchFilter filter)
+    {
+        var search = filter.Search?.Trim();
+        var area = filter.Area?.Trim().ToLower();
+        var hasHistoryFilter = filter.AreaId.HasValue || !string.IsNullOrEmpty(area) || filter.Action.HasValue;
+
+        return x =>
+            (string.IsNullOrEmpty(search) || x.StkNumber.Contains(search)) &&
+            (!hasHistoryFilter || x.PartHistories.Any(history =>
+                !x.PartHistories.Any(newer => newer.Id > history.Id) &&
+                (!filter.AreaId.HasValue || history.AreaId == filter.AreaId.Value) &&
+                (string.IsNullOrEmpty(area) || (history.Area != null && history.Area.Name.ToLower() == area)) &&
+                (!filter.Action.HasValue || history.Action == filter.Action.Value)));
     }
 
     public async Task<PartBatchDto> GetByIdAsync(int id)

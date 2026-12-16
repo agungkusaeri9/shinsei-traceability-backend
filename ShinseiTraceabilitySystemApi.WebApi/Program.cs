@@ -12,6 +12,7 @@ using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 using System.Text;
+using System.Text.Json.Serialization;
 
 using Serilog;
 using Serilog.Events;
@@ -131,11 +132,16 @@ builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddApplicationServices();
 
 // 7. Controllers & API Tools
-builder.Services.AddControllers(); // Pindah ke sini agar auth ter-register dulu
+builder.Services.AddControllers() // Pindah ke sini agar auth ter-register dulu
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new() { Title = "Shinsei Traceability System API", Version = "v1" });
+    c.UseInlineDefinitionsForEnums();
     c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
     {
         Name = "Authorization",

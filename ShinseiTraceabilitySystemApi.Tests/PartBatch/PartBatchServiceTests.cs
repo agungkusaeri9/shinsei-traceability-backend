@@ -1,5 +1,7 @@
 using Moq;
+using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
+using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
@@ -250,6 +252,189 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
 
             // Act & Assert
             await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.GetAvailableByPartIdAsync(partId));
+        }
+
+        [Fact]
+        public async Task GetAllAsync_FiltersByLatestHistoryAreaId()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            SetupPagedFilterEvaluation(batches);
+
+            var result = await _service.GetAllAsync(new PartBatchFilter { AreaId = 3 });
+
+            Assert.Single(result.Items);
+            Assert.Equal("STK-SMT-REG", result.Items[0].StkNumber);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_FiltersByLatestHistoryAreaNameCaseInsensitive()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            SetupPagedFilterEvaluation(batches);
+
+            var result = await _service.GetAllAsync(new PartBatchFilter { Area = "  smt " });
+
+            Assert.Single(result.Items);
+            Assert.Equal("STK-SMT-REG", result.Items[0].StkNumber);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_FiltersByLatestHistoryAction()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            SetupPagedFilterEvaluation(batches);
+
+            var result = await _service.GetAllAsync(new PartBatchFilter { Action = PartBatchHistoryAction.StockIn });
+
+            Assert.Single(result.Items);
+            Assert.Equal("STK-WH-IN", result.Items[0].StkNumber);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_FiltersByLatestHistoryAreaAndActionTogether()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            SetupPagedFilterEvaluation(batches);
+
+            var matchingByAreaId = await _service.GetAllAsync(new PartBatchFilter
+            {
+                AreaId = 3,
+                Action = PartBatchHistoryAction.Register
+            });
+            var matchingByAreaName = await _service.GetAllAsync(new PartBatchFilter
+            {
+                Area = "Warehouse 1",
+                Action = PartBatchHistoryAction.StockIn
+            });
+            var mismatched = await _service.GetAllAsync(new PartBatchFilter
+            {
+                AreaId = 3,
+                Action = PartBatchHistoryAction.StockIn
+            });
+
+            Assert.Single(matchingByAreaId.Items);
+            Assert.Equal("STK-SMT-REG", matchingByAreaId.Items[0].StkNumber);
+            Assert.Single(matchingByAreaName.Items);
+            Assert.Equal("STK-WH-IN", matchingByAreaName.Items[0].StkNumber);
+            Assert.Empty(mismatched.Items);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_WithoutAreaOrActionFilter_IncludesBatchesWithoutHistory()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            SetupPagedFilterEvaluation(batches);
+
+            var result = await _service.GetAllAsync(new PartBatchFilter());
+
+            Assert.Equal(4, result.Items.Count);
+        }
+
+        [Fact]
+        public async Task GetAllWithoutPagination_FiltersBySearchAreaIdAndAction()
+        {
+            var batches = CreateSampleBatchesForFiltering();
+            _mockRepo.Setup(repo => repo.GetAllAsync(
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<bool>()))
+                .ReturnsAsync((
+                    Expression<Func<PartBatch, bool>>? predicate,
+                    Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>? orderBy,
+                    string _,
+                    bool _) =>
+                {
+                    var query = batches.AsQueryable();
+                    if (predicate != null) query = query.Where(predicate);
+                    if (orderBy != null) query = orderBy(query);
+                    return query.ToList();
+                });
+
+            var result = await _service.GetAllWithoutPagination(new PartBatchFilter
+            {
+                Search = "STK-ASSY",
+                AreaId = 4,
+                Action = PartBatchHistoryAction.Finish
+            });
+
+            Assert.Single(result);
+            Assert.Equal("STK-ASSY-FIN", result[0].StkNumber);
+        }
+
+        private void SetupPagedFilterEvaluation(List<PartBatch> batches)
+        {
+            _mockRepo.Setup(repo => repo.GetPagedAsync(
+                    It.IsAny<int>(),
+                    It.IsAny<int>(),
+                    It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                    It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                    It.IsAny<string>()))
+                .ReturnsAsync((
+                    int page,
+                    int limit,
+                    Expression<Func<PartBatch, bool>>? predicate,
+                    Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>? orderBy,
+                    string _) =>
+                {
+                    var query = batches.AsQueryable();
+                    if (predicate != null) query = query.Where(predicate);
+                    if (orderBy != null) query = orderBy(query);
+                    var items = query.Skip((page - 1) * limit).Take(limit).ToList();
+                    var total = query.Count();
+                    return new PaginatedList<PartBatch>(items, page, limit, (int)Math.Ceiling(total / (double)limit), total);
+                });
+        }
+
+        private static List<PartBatch> CreateSampleBatchesForFiltering()
+        {
+            var warehouse = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 1, Name = "Warehouse 1" };
+            var smt = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 3, Name = "SMT" };
+            var assy = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Id = 4, Name = "Assembly" };
+
+            return
+            [
+                new PartBatch
+                {
+                    Id = 1,
+                    StkNumber = "STK-WH-IN",
+                    Status = "AVAILABLE",
+                    PartHistories =
+                    [
+                        new PartHistory { Id = 1, AreaId = 1, Area = warehouse, Action = PartBatchHistoryAction.Acceptance },
+                        new PartHistory { Id = 2, AreaId = 1, Area = warehouse, Action = PartBatchHistoryAction.StockIn }
+                    ]
+                },
+                new PartBatch
+                {
+                    Id = 2,
+                    StkNumber = "STK-SMT-REG",
+                    Status = "AVAILABLE",
+                    PartHistories =
+                    [
+                        new PartHistory { Id = 3, AreaId = 1, Area = warehouse, Action = PartBatchHistoryAction.StockIn },
+                        new PartHistory { Id = 4, AreaId = 3, Area = smt, Action = PartBatchHistoryAction.Register }
+                    ]
+                },
+                new PartBatch
+                {
+                    Id = 3,
+                    StkNumber = "STK-ASSY-FIN",
+                    Status = "AVAILABLE",
+                    PartHistories =
+                    [
+                        new PartHistory { Id = 5, AreaId = 3, Area = smt, Action = PartBatchHistoryAction.Finish },
+                        new PartHistory { Id = 6, AreaId = 4, Area = assy, Action = PartBatchHistoryAction.Finish }
+                    ]
+                },
+                new PartBatch
+                {
+                    Id = 4,
+                    StkNumber = "STK-NO-HIST",
+                    Status = "AVAILABLE",
+                    PartHistories = []
+                }
+            ];
         }
     }
 }
