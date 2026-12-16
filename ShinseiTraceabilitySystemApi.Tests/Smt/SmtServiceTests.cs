@@ -237,8 +237,10 @@ public class SmtServiceTests
         smtRepository.Verify(repository => repository.AddAsync(It.IsAny<Smt>()), Times.Never);
     }
 
-    [Fact]
-    public async Task FinishAsync_WhenPrintingFails_Throws()
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 2)]
+    public async Task FinishAsync_WhenPrintingFails_StopsAndThrows(int printCount, int failOnCopy)
     {
         var smtRepository = new Mock<ISmtRepository>(MockBehavior.Strict);
         var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
@@ -281,11 +283,18 @@ public class SmtServiceTests
                 AreaId = 3,
                 IP = "127.0.0.1"
             });
+        var printAttempts = 0;
         printerService
             .Setup(service => service.PrintSmtFinishAsync(
                 It.IsAny<PrintSmtFinish>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Printer unavailable"));
+            .Returns(() =>
+            {
+                printAttempts++;
+                return printAttempts == failOnCopy
+                    ? Task.FromException(new InvalidOperationException("Printer unavailable"))
+                    : Task.CompletedTask;
+            });
 
         var service = new SmtService(
             smtRepository.Object,
@@ -298,9 +307,12 @@ public class SmtServiceTests
             NullLogger<SmtService>.Instance);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.FinishAsync(new SmtFinishDto { LotNumber = "LOT-1" }));
+            service.FinishAsync(new SmtFinishDto { LotNumber = "LOT-1", PrintCount = printCount }));
 
         Assert.Equal("Printer unavailable", exception.Message);
+        printerService.Verify(service => service.PrintSmtFinishAsync(
+            It.IsAny<PrintSmtFinish>(), It.IsAny<CancellationToken>()), Times.Exactly(failOnCopy));
+        smtRepository.Verify(repository => repository.UpdateAsync(smt), Times.Once);
         partHistoryService.Verify(service => service.CreatePartHistory(It.IsAny<PartHistoryCreateDto>()), Times.Never);
     }
 

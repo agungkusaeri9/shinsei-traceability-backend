@@ -49,8 +49,10 @@ public class SmtLotTests
         };
     }
 
-    [Fact]
-    public async Task FinishAsync_ReturnsOneLotAndUpdatesMatchingPartsWithoutAssignments()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task FinishAsync_PrintsRequestedCopiesAndUpdatesMatchingPartsOnce(int printCount)
     {
         var smts = new Mock<ISmtRepository>(MockBehavior.Strict);
         var orders = new Mock<IOrderRepository>(MockBehavior.Strict);
@@ -99,12 +101,16 @@ public class SmtLotTests
                 It.IsAny<Expression<Func<DomainPrinterConfig, bool>>>(), ""))
             .ReturnsAsync(new DomainPrinterConfig { AreaId = 3, IP = "127.0.0.1" });
         printer.Setup(service => service.PrintSmtFinishAsync(
-                It.Is<PrintSmtFinish>(label => label.LotNumber == lot.LotNumber),
+                It.Is<PrintSmtFinish>(label => label.LotNumber == lot.LotNumber &&
+                    label.IP == "127.0.0.1" && label.Model == "MODEL-A" && label.Customer == "CUSTOMER-A"),
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var result = Assert.Single(await CreateService(smts, orders, histories, printer, printerConfig)
-            .FinishAsync(new SmtFinishDto { LotNumber = lot.LotNumber }));
+            .FinishAsync(new SmtFinishDto
+            {
+                LotNumber = lot.LotNumber, Model = "MODEL-A", Customer = "CUSTOMER-A", PrintCount = printCount
+            }));
 
         Assert.Equal(lot.Id, result.LotId);
         Assert.Equal(lot.LotNumber, result.LotNumber);
@@ -118,7 +124,22 @@ public class SmtLotTests
         orders.Verify(repo => repo.UpdateAsync(It.IsAny<Order>()), Times.Once);
         histories.VerifyNoOtherCalls();
         printer.Verify(service => service.PrintSmtFinishAsync(
-            It.IsAny<PrintSmtFinish>(), It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<PrintSmtFinish>(), It.IsAny<CancellationToken>()), Times.Exactly(printCount));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task FinishAsync_RejectsNonPositivePrintCountBeforeChangingRecords(int printCount)
+    {
+        var smts = new Mock<ISmtRepository>(MockBehavior.Strict);
+        var service = CreateService(smts);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => service.FinishAsync(
+            new SmtFinishDto { LotNumber = "LOT-1", PrintCount = printCount }));
+
+        Assert.Equal("PrintCount must be greater than zero.", exception.Message);
+        smts.VerifyNoOtherCalls();
     }
 
     [Fact]

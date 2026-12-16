@@ -50,9 +50,10 @@ public class SmtFinishDto
 {
     public string LotNumber {get; set;} = null!;
 
-    // Label print (best-effort; the printer is resolved from PrinterConfig, not the request)
+    // The printer is resolved from PrinterConfig, not the request.
     public string? Model {get; set;}
     public string? Customer {get; set;}
+    public int PrintCount { get; set; } = 1;
 }
 
 public class SmtResponseDto
