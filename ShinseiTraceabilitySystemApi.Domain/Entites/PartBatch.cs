@@ -10,7 +10,7 @@ public class PartBatch : BaseEntity<int>, IActivityLogExcluded
     [Required]
     [MaxLength(50)]
     public string StkNumber { get; set; } = null!;
-    //STK:4digittahun:2digitbulan:2digithari:3digitnomor
+    //STK:4digittahun:2digitbulan:2digithari:4digitnomor
 
     public DateTime? ExpiredDate { get; set; }
 

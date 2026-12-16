@@ -18,9 +18,12 @@ public class OrderLotsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int limit = 20)
+    public async Task<IActionResult> GetAll(
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 20,
+        [FromQuery] string? search = null)
     {
-        var data = await _service.GetAllAsync(page, limit);
+        var data = await _service.GetAllAsync(page, limit, search);
         return ResponseFormatter.SuccessWithPagination(data);
     }
 

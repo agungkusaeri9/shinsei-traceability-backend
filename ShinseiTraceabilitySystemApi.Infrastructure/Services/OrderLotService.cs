@@ -27,14 +27,22 @@ public class OrderLotService : IOrderLotService
         _assyRepository = assyRepository;
     }
 
-    public async Task<PaginatedList<OrderLotListDto>> GetAllAsync(int page, int limit)
+    public async Task<PaginatedList<OrderLotListDto>> GetAllAsync(int page, int limit, string? search = null)
     {
         if (page <= 0 || limit <= 0)
             throw new ArgumentException("Page and limit must be greater than zero.");
 
+        search = search?.Trim();
+
         var data = await _orderLotRepository.GetPagedAsync(
             page,
             limit,
+            filter: lot =>
+                (string.IsNullOrEmpty(search) || lot.LotNumber.Contains(search)) &&
+                lot.OrderPoLots.Any(reference =>
+                    reference.Orders.Any(order =>
+                        order.Status == OrderStatus.Created ||
+                        order.Status == OrderStatus.Partial)),
             orderBy: query => query.OrderByDescending(lot => lot.CreatedAt)
                 .ThenByDescending(lot => lot.Id),
             includeProperties: "OrderLotProducts.Product.Customer");

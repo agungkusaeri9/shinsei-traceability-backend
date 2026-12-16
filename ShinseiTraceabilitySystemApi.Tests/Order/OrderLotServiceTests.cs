@@ -34,6 +34,20 @@ public class OrderLotServiceTests
         };
     }
 
+    private static OrderLot CreateLot(int id, string lotNumber, DateTime createdAt, params string[] statuses)
+    {
+        return new OrderLot
+        {
+            Id = id,
+            LotNumber = lotNumber,
+            CreatedAt = createdAt,
+            OrderPoLots = statuses.Select(status => new OrderPoLot
+            {
+                Orders = [new Order { Status = status }]
+            }).ToList()
+        };
+    }
+
     [Fact]
     public async Task GetAllAsync_ReturnsRequestedPageWithProductQuantitiesAndNewestFirstOrdering()
     {
@@ -41,24 +55,21 @@ public class OrderLotServiceTests
         var createdAt = new DateTime(2026, 11, 11, 8, 0, 0);
         var lots = new List<OrderLot>
         {
-            new() { Id = 1, LotNumber = "LOT-1", CreatedAt = createdAt.AddDays(-1) },
-            new()
-            {
-                Id = 2, LotNumber = "LOT-2", CreatedAt = createdAt,
-                OrderLotProducts = [CreateProduct(10, 100), CreateProduct(20, 250)]
-            },
-            new() { Id = 3, LotNumber = "LOT-3", CreatedAt = createdAt },
-            new() { Id = 4, LotNumber = "LOT-4", CreatedAt = createdAt.AddDays(1) }
+            CreateLot(1, "LOT-1", createdAt.AddDays(-1), OrderStatus.Created),
+            CreateLot(2, "LOT-2", createdAt, OrderStatus.Created),
+            CreateLot(3, "LOT-3", createdAt, OrderStatus.Partial),
+            CreateLot(4, "LOT-4", createdAt.AddDays(1), OrderStatus.Partial)
         };
+        lots[1].OrderLotProducts = [CreateProduct(10, 100), CreateProduct(20, 250)];
         repository.Setup(repo => repo.GetPagedAsync(
-                2, 2, null,
+                2, 2, It.IsAny<Expression<Func<OrderLot, bool>>>(),
                 It.IsAny<Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>>>(),
                 "OrderLotProducts.Product.Customer"))
             .ReturnsAsync((int page, int limit, Expression<Func<OrderLot, bool>>? filter,
                 Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>> orderBy, string includes) =>
             {
-                Assert.Null(filter);
-                var orderedLots = orderBy(lots.AsQueryable()).ToList();
+                Assert.NotNull(filter);
+                var orderedLots = orderBy(lots.AsQueryable().Where(filter)).ToList();
                 Assert.Equal(new[] { 4, 3, 2, 1 }, orderedLots.Select(lot => lot.Id));
                 return new PaginatedList<OrderLot>(orderedLots.Skip(2).Take(2).ToList(), page, limit, 2, 4);
             });
@@ -111,7 +122,7 @@ public class OrderLotServiceTests
     {
         var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
         repository.Setup(repo => repo.GetPagedAsync(
-                1, 20, null, It.IsAny<Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>>>(),
+                1, 20, It.IsAny<Expression<Func<OrderLot, bool>>>(), It.IsAny<Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>>>(),
                 "OrderLotProducts.Product.Customer"))
             .ReturnsAsync(new PaginatedList<OrderLot>([], 1, 20, 0, 0));
 
@@ -120,6 +131,83 @@ public class OrderLotServiceTests
         Assert.Empty(result.Items);
         Assert.Equal(0, result.Total);
         Assert.Equal(0, result.TotalPages);
+        repository.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Created, true)]
+    [InlineData(OrderStatus.Partial, true)]
+    [InlineData(OrderStatus.MaterialFeeding, false)]
+    [InlineData(OrderStatus.SmtRegister, false)]
+    [InlineData(OrderStatus.SmtCompleted, false)]
+    [InlineData(OrderStatus.AssyRegister, false)]
+    [InlineData(OrderStatus.AssyFinish, false)]
+    [InlineData(OrderStatus.OrderDelivered, false)]
+    [InlineData(null, false)]
+    public async Task GetAllAsync_IncludesOnlyLotsWithCreatedOrPartialOrders(string? status, bool expected)
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var lot = CreateLot(1, "LOT-1", DateTime.UtcNow, status == null ? [] : [status]);
+        repository.Setup(repo => repo.GetPagedAsync(
+                1, 20,
+                It.Is<Expression<Func<OrderLot, bool>>>(filter => filter.Compile()(lot) == expected),
+                It.IsAny<Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>>>(),
+                "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(new PaginatedList<OrderLot>(expected ? [lot] : [], 1, 20, expected ? 1 : 0, expected ? 1 : 0));
+
+        var result = await CreateService(repository).GetAllAsync(1, 20);
+
+        Assert.Equal(expected ? 1 : 0, result.Total);
+        Assert.Equal(expected ? 1 : 0, result.Items.Count);
+        repository.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(null, 4, new[] { 4, 3 })]
+    [InlineData("", 4, new[] { 4, 3 })]
+    [InlineData("   ", 4, new[] { 4, 3 })]
+    [InlineData(" TARGET ", 3, new[] { 3, 2 })]
+    [InlineData("OTHER", 1, new[] { 4 })]
+    [InlineData("INACTIVE", 0, new int[] { })]
+    [InlineData("MISSING", 0, new int[] { })]
+    public async Task GetAllAsync_FiltersActiveLotsBySearchBeforePagination(
+        string? search, int expectedTotal, int[] expectedIds)
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var createdAt = new DateTime(2026, 11, 11, 8, 0, 0);
+        var lots = new[]
+        {
+            CreateLot(1, "TARGET-1", createdAt.AddDays(-1), OrderStatus.Created),
+            CreateLot(2, "TARGET-2", createdAt, OrderStatus.Partial),
+            CreateLot(3, "TARGET-3", createdAt, OrderStatus.OrderDelivered, OrderStatus.Created),
+            CreateLot(4, "OTHER", createdAt.AddDays(1), OrderStatus.Created),
+            CreateLot(5, "TARGET-INACTIVE", createdAt.AddDays(2), OrderStatus.MaterialFeeding),
+            CreateLot(6, "TARGET-EMPTY", createdAt.AddDays(3)),
+            new OrderLot
+            {
+                Id = 7, LotNumber = "TARGET-EMPTY-PO", CreatedAt = createdAt.AddDays(4),
+                OrderPoLots = [new OrderPoLot()]
+            }
+        };
+        repository.Setup(repo => repo.GetPagedAsync(
+                1, 2, It.IsAny<Expression<Func<OrderLot, bool>>>(),
+                It.IsAny<Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>>>(),
+                "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync((int page, int limit, Expression<Func<OrderLot, bool>>? filter,
+                Func<IQueryable<OrderLot>, IOrderedQueryable<OrderLot>> orderBy, string includes) =>
+            {
+                Assert.NotNull(filter);
+                var filteredLots = orderBy(lots.AsQueryable().Where(filter)).ToList();
+                return new PaginatedList<OrderLot>(
+                    filteredLots.Skip((page - 1) * limit).Take(limit).ToList(), page, limit,
+                    (int)Math.Ceiling((double)filteredLots.Count / limit), filteredLots.Count);
+            });
+
+        var result = await CreateService(repository).GetAllAsync(1, 2, search);
+
+        Assert.Equal(expectedTotal, result.Total);
+        Assert.Equal(expectedIds, result.Items.Select(lot => lot.Id));
+        Assert.Equal((int)Math.Ceiling((double)expectedTotal / 2), result.TotalPages);
         repository.VerifyAll();
     }
 
