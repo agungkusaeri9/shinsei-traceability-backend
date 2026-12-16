@@ -405,6 +405,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 await _printerService.PrintSmtFinishAsync(new PrintSmtFinish
                 {
                     IP = printerConfig.IP,
+                    AreaId = SmtAreaId,
                     LotNumber = dto.LotNumber,
                     Model = dto.Model ?? "-",
                     Customer = dto.Customer ?? "-"

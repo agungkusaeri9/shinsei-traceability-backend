@@ -233,6 +233,7 @@ public class PartAcceptanceService : IPartAcceptanceService
                 await _printerService.PrintPartAcceptanceAsync(new PrintPartAcceptance
                 {
                     IP = printerConfig.IP,
+                    AreaId = dto.AreaId,
                     STK = newStkNumber,
                     PartNo = dto.PartNo ?? "-",
                     Qty = dto.Quantity.ToString(),

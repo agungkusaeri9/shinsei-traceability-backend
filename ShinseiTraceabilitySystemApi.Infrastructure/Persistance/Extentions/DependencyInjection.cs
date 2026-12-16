@@ -22,6 +22,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Extentions
             services.AddScoped<IFileStorageService, LocalFileStorageService>();
             services.AddScoped<IUrlBuilderService, UrlBuilderService>();
             services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddScoped<IPrintLogService, PrintLogService>();
             services.AddScoped<IPrinterService, PrinterService>();
             services.AddHttpContextAccessor();
 
