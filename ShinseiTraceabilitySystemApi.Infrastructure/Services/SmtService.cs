@@ -367,6 +367,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task<List<SmtResponseDto>> FinishAsync(SmtFinishDto dto)
         {
+            if (dto.PrintCount <= 0)
+                throw new ArgumentException("PrintCount must be greater than zero.");
+
             var smts = (await _smtRepository.GetAllAsync(
                 filter: s => s.Lot!.LotNumber == dto.LotNumber,
                 orderBy: q => q.OrderBy(x => x.Id),
@@ -395,20 +398,22 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 await _smtRepository.UpdateAsync(smt);
             }
 
-            // Print one finish label for the lot, regardless of the number of orders.
+            // Print the requested copies for the lot, regardless of the number of orders.
             var printerConfig = await _printerConfigRepository.GetByAsync(pc => pc.AreaId == SmtAreaId);
             if (printerConfig == null)
                 throw new KeyNotFoundException($"No printer configured for area {SmtAreaId}.");
 
             try
             {
-                await _printerService.PrintSmtFinishAsync(new PrintSmtFinish
+                var label = new PrintSmtFinish
                 {
                     IP = printerConfig.IP,
                     LotNumber = dto.LotNumber,
                     Model = dto.Model ?? "-",
                     Customer = dto.Customer ?? "-"
-                });
+                };
+                for (var copy = 0; copy < dto.PrintCount; copy++)
+                    await _printerService.PrintSmtFinishAsync(label);
             }
             catch (Exception ex)
             {

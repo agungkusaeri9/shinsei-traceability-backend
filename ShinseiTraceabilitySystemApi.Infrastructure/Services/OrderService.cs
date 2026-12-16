@@ -933,36 +933,56 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             return dto;
         }
 
-        public async Task<OrderCombinedRequirementsDto> GetByOrderNumbersAsync(IEnumerable<string> orderNumbers)
+        public async Task<OrderCombinedRequirementsDto> GetByLotNumbersAsync(IEnumerable<string> lotNumbers)
         {
-            var requestedNumbers = orderNumbers?.ToList() ?? [];
-            if (requestedNumbers.Count == 0)
-                throw new ArgumentException("At least one order number is required.");
-            if (requestedNumbers.Any(string.IsNullOrWhiteSpace))
-                throw new ArgumentException("Order numbers cannot be blank.");
+            var requestedLotNumbers = lotNumbers?.ToList() ?? [];
+            if (requestedLotNumbers.Count == 0)
+                throw new ArgumentException("At least one lot number is required.");
+            if (requestedLotNumbers.Any(string.IsNullOrWhiteSpace))
+                throw new ArgumentException("Lot numbers cannot be blank.");
 
-            requestedNumbers = requestedNumbers
+            requestedLotNumbers = requestedLotNumbers
                 .Select(number => number.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             var orders = (await _orderRepository.GetAllAsync(
-                filter: order => requestedNumbers.Contains(order.OrderNumber),
-                includeProperties: "Customer,OrderLotProduct.Product,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderItems,UpdatedByUser,OrderParts.Part"))
+                filter: order => order.OrderPoLot != null &&
+                    order.OrderPoLot.OrderLot != null &&
+                    requestedLotNumbers.Contains(order.OrderPoLot.OrderLot.LotNumber),
+                includeProperties: "Customer,OrderLotProduct.Product,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderItems,UpdatedByUser,OrderParts.Part,MaterialFeedings.MaterialFeedingItems.PartBatch.Part"))
                 .ToList();
             if (orders.GroupBy(order => order.OrderNumber, StringComparer.OrdinalIgnoreCase)
                 .Any(group => group.Count() > 1))
                 throw new InvalidOperationException("Multiple orders share an order number; resolve duplicate order numbers before combining requirements.");
 
-            var ordersByNumber = orders.ToDictionary(order => order.OrderNumber, StringComparer.OrdinalIgnoreCase);
-            var missingNumbers = requestedNumbers.Where(number => !ordersByNumber.ContainsKey(number)).ToList();
-            if (missingNumbers.Count != 0)
-                throw new KeyNotFoundException($"Orders not found: {string.Join(", ", missingNumbers)}.");
+            var ordersByLot = orders.ToLookup(
+                order => order.OrderPoLot.OrderLot.LotNumber, StringComparer.OrdinalIgnoreCase);
+            var missingLotNumbers = requestedLotNumbers.Where(number => !ordersByLot.Contains(number)).ToList();
+            if (missingLotNumbers.Count != 0)
+                throw new KeyNotFoundException($"No orders found for lots: {string.Join(", ", missingLotNumbers)}.");
 
-            var selectedOrders = requestedNumbers.Select(number => ordersByNumber[number]).ToList();
+            var selectedOrders = requestedLotNumbers
+                .SelectMany(number => ordersByLot[number].OrderBy(order => order.Id))
+                .ToList();
             var result = new OrderCombinedRequirementsDto
             {
-                Orders = selectedOrders.Select(OrderMapper.ToOrderSimpleDto).ToList()
+                Orders = selectedOrders.Select(order =>
+                {
+                    var summary = OrderMapper.ToOrderSimpleDto(order).Adapt<OrderCombinedOrderDto>();
+                    summary.FinishParts = order.MaterialFeedings
+                        .SelectMany(feeding => feeding.MaterialFeedingItems)
+                        .DistinctBy(item => item.PartBatchId)
+                        .Select(item => new OrderPartDto
+                        {
+                            PartId = item.PartBatchId,
+                            StkNumber = item.PartBatch?.StkNumber,
+                            PartNumber = item.PartBatch?.Part?.Name ?? string.Empty,
+                            StkCount = 1
+                        })
+                        .ToList();
+                    return summary;
+                }).ToList()
             };
             await PopulatePartAvailabilityAsync(
                 result.AvailableParts, result.MissingParts,

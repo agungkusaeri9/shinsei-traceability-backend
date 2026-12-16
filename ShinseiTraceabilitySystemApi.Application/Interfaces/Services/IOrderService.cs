@@ -11,7 +11,7 @@ public interface IOrderService
     Task<List<OrderSimpleDto>> GetAllWithoutPagination(OrderFilter filter);
     Task<OrderDto> GetByIdAsync(int id);
     Task<OrderDto> GetByOrderNumberAsync(string orderNumber);
-    Task<OrderCombinedRequirementsDto> GetByOrderNumbersAsync(IEnumerable<string> orderNumbers);
+    Task<OrderCombinedRequirementsDto> GetByLotNumbersAsync(IEnumerable<string> lotNumbers);
     Task<OrderDto> CreateByPartAsync(OrderCreateByPartDto dto);
     Task<OrderDto> CreateByPartRequirementAsync(OrderCreateByPartRequirementDto dto);
     Task<OrderDto> CreateByProductAsync(OrderCreateByProductDto dto);

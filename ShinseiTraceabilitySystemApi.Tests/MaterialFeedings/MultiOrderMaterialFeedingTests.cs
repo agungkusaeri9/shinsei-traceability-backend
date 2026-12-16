@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
@@ -108,6 +109,60 @@ public class MultiOrderMaterialFeedingTests
         };
 
         public void Dispose() => Context.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialFeeding_TwoOfFiveStksLeavesThreeAvailable(bool retryFeeding)
+    {
+        using var fixture = new Fixture(quantity: 400, firstDeficit: 1000, secondDeficit: 1000);
+        var part = await fixture.Context.Parts.SingleAsync();
+        part.Qty = 400;
+        await fixture.Context.SaveChangesAsync();
+        for (var id = 2; id <= 5; id++)
+            fixture.AddBatch(id, 400);
+        fixture.Context.ChangeTracker.Clear();
+
+        var orderService = new OrderService(
+            new OrderRepository(fixture.Context),
+            Mock.Of<ILineRepository>(),
+            Mock.Of<IMachineRepository>(),
+            Mock.Of<ICustomerRepository>(),
+            Mock.Of<IProductRepository>(),
+            Mock.Of<IPartRepository>(),
+            Mock.Of<IProductPartRepository>(),
+            Mock.Of<IPCBModelRepository>(),
+            new PartBatchRepository(fixture.Context),
+            Mock.Of<IAreaService>(),
+            NullLogger<OrderService>.Instance,
+            fixture.Context,
+            Mock.Of<ICurrentUserService>(),
+            Mock.Of<IOrderLotService>(),
+            Mock.Of<IGenericRepository<OrderPO>>(),
+            fixture.History.Object);
+        var initial = await orderService.GetByLotNumbersAsync(["LOT-1"]);
+        Assert.Equal(5, initial.AvailableParts.Count);
+        Assert.Empty(initial.MissingParts);
+
+        await fixture.Service.CreateByOrderNumbersAsync(fixture.Request(1, 2));
+        fixture.Context.ChangeTracker.Clear();
+        if (retryFeeding)
+        {
+            await fixture.Service.CreateByOrderNumbersAsync(fixture.Request(1, 2));
+            fixture.Context.ChangeTracker.Clear();
+        }
+
+        var refreshed = await orderService.GetByLotNumbersAsync(["LOT-1"]);
+
+        Assert.Equal(2000, await fixture.Context.OrderParts.SumAsync(row => row.PartCount));
+        Assert.Equal(1200, await fixture.Context.OrderParts.SumAsync(row => row.Deficit));
+        Assert.Equal(800, await fixture.Context.MaterialFeedingItems.SumAsync(item => item.AllocatedQuantity));
+        Assert.Equal(2, await fixture.Context.MaterialFeedingItems.CountAsync());
+        Assert.Equal(2, await fixture.Context.PartHistories.CountAsync());
+        Assert.Equal(new[] { 3, 4, 5 }, refreshed.AvailableParts.Select(item => item.PartId));
+        Assert.Empty(refreshed.MissingParts);
+        Assert.Equal(2, refreshed.Orders.Sum(order => order.FinishParts.Count));
     }
 
     [Theory]

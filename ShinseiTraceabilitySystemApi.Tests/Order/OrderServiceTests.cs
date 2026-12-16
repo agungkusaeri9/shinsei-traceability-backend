@@ -229,11 +229,85 @@ public class OrderServiceTests
         orderRepositoryMock.VerifyAll();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetByLotNumbersAsync_ReturnsDistinctFedStksPerOrder(bool reverseOrder)
+    {
+        var part = new Part { Id = 11, Name = "PART-11" };
+        var sharedBatch = new PartBatch
+        {
+            Id = 101, StkNumber = "STK-101", PartId = part.Id, Part = part
+        };
+        var secondBatch = new PartBatch
+        {
+            Id = 102, StkNumber = "STK-102", PartId = part.Id, Part = part
+        };
+        var firstOrder = CreateAvailabilityOrder(1, part, 0);
+        var secondOrder = CreateAvailabilityOrder(2, part, 0);
+        firstOrder.OrderPoLot = CreateOrderPoLot("PO-1", "LOT-1");
+        firstOrder.OrderItems.Add(new OrderItem { PartBatchId = 103 });
+        firstOrder.MaterialFeedings =
+        [
+            new MaterialFeeding
+            {
+                Id = 1, OrderId = 1,
+                MaterialFeedingItems =
+                [new MaterialFeedingItem { Id = 1, PartBatchId = sharedBatch.Id, PartBatch = sharedBatch }]
+            },
+            new MaterialFeeding
+            {
+                Id = 2, OrderId = 1,
+                MaterialFeedingItems =
+                [new MaterialFeedingItem { Id = 2, PartBatchId = sharedBatch.Id, PartBatch = sharedBatch }]
+            }
+        ];
+        secondOrder.MaterialFeedings =
+        [
+            new MaterialFeeding
+            {
+                Id = 3, OrderId = 2,
+                MaterialFeedingItems =
+                [
+                    new MaterialFeedingItem { Id = 3, PartBatchId = sharedBatch.Id, PartBatch = sharedBatch },
+                    new MaterialFeedingItem { Id = 4, PartBatchId = secondBatch.Id, PartBatch = secondBatch }
+                ]
+            }
+        ];
+        var sut = CreateAvailabilitySut([firstOrder, secondOrder]);
+        var requestedLotNumbers = reverseOrder
+            ? new[] { "LOT-2", "LOT-1" }
+            : new[] { "LOT-1", "LOT-2" };
+        var expectedOrderNumbers = reverseOrder
+            ? new[] { "ORD-2", "ORD-1" }
+            : new[] { "ORD-1", "ORD-2" };
+
+        var result = await sut.GetByLotNumbersAsync(requestedLotNumbers);
+
+        Assert.Equal(expectedOrderNumbers, result.Orders.Select(order => order.OrderNumber));
+        var firstSummary = Assert.Single(result.Orders, order => order.Id == firstOrder.Id);
+        var secondSummary = Assert.Single(result.Orders, order => order.Id == secondOrder.Id);
+        Assert.Equal("PO-1", firstSummary.PoNumber);
+        Assert.Equal("LOT-1", firstSummary.LotNumber);
+        Assert.Equal(101, Assert.Single(firstSummary.FinishParts).PartId);
+        Assert.Equal(new[] { 101, 102 }, secondSummary.FinishParts.Select(item => item.PartId).OrderBy(id => id));
+        Assert.Equal(new[] { "STK-101", "STK-102" }, secondSummary.FinishParts.OrderBy(item => item.PartId).Select(item => item.StkNumber));
+        Assert.All(result.Orders.SelectMany(order => order.FinishParts), item =>
+        {
+            Assert.Equal(part.Name, item.PartNumber);
+            Assert.Equal(1, item.StkCount);
+        });
+        Assert.Empty(result.AvailableParts);
+        Assert.Empty(result.MissingParts);
+    }
+
     private static Order CreateAvailabilityOrder(int id, Part part, int deficit)
     {
         return new Order
         {
             Id = id, OrderNumber = $"ORD-{id}", OrderType = "PART",
+            OrderPoLotId = id,
+            OrderPoLot = CreateOrderPoLot($"PO-{id}", $"LOT-{id}", id),
             OrderParts =
             [
                 new OrderParts
@@ -256,7 +330,7 @@ public class OrderServiceTests
         orderRepository.Setup(repo => repo.GetAllAsync(
                 It.IsAny<Expression<Func<Order, bool>>>(),
                 It.IsAny<Func<IQueryable<Order>, IOrderedQueryable<Order>>>(),
-                "Customer,OrderLotProduct.Product,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderItems,UpdatedByUser,OrderParts.Part", false))
+                "Customer,OrderLotProduct.Product,OrderPoLot.OrderLot,OrderPoLot.OrderPO,OrderItems,UpdatedByUser,OrderParts.Part,MaterialFeedings.MaterialFeedingItems.PartBatch.Part", false))
             .ReturnsAsync((Expression<Func<Order, bool>> predicate,
                 Func<IQueryable<Order>, IOrderedQueryable<Order>> orderBy, string includes, bool tracking) =>
                 orders.Where(predicate.Compile()).ToList());
@@ -280,26 +354,28 @@ public class OrderServiceTests
     }
 
     [Theory]
-    [InlineData(400, 400, 1)]
-    [InlineData(600, 600, 2)]
-    [InlineData(1000, 1, 2)]
-    public async Task GetByOrderNumbersAsync_CombinesDeficitsBeforeRoundingAndSelectsFifo(
-        int firstDeficit, int secondDeficit, int expectedStks)
+    [InlineData(400, 400, 1, 1000)]
+    [InlineData(600, 600, 2, 1000)]
+    [InlineData(1000, 1, 2, 1000)]
+    [InlineData(800, 800, 4, 400)]
+    public async Task GetByLotNumbersAsync_CombinesDeficitsBeforeRoundingAndSelectsFifo(
+        int firstDeficit, int secondDeficit, int expectedStks, int baseQuantity)
     {
-        var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
+        var part = new Part { Id = 5, Name = "Part 5", Qty = baseQuantity };
         var orders = new[]
         {
             CreateAvailabilityOrder(1, part, firstDeficit),
             CreateAvailabilityOrder(2, part, secondDeficit)
         };
-        var batches = new[] { 3, 1, 2 }.Select(number => new PartBatch
+        var batches = new[] { 4, 3, 1, 2 }.Select(number => new PartBatch
         {
             Id = 100 + number, PartId = part.Id, StkNumber = $"STK-{number}",
+            Quantity = baseQuantity,
             Status = "AVAILABLE", ReceivedDate = new DateTime(2026, 1, number)
         }).ToList();
         var sut = CreateAvailabilitySut(orders, batches);
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-2", "ORD-1"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-2", "LOT-1"]);
 
         Assert.Equal(new[] { "ORD-2", "ORD-1" }, result.Orders.Select(order => order.OrderNumber));
         Assert.Equal(Enumerable.Range(1, expectedStks).Select(number => $"STK-{number}"),
@@ -308,13 +384,14 @@ public class OrderServiceTests
             result.AvailableParts.Select(stock => stock.PartId));
         Assert.All(result.AvailableParts, stock => Assert.Equal(1, stock.StkCount));
         Assert.Empty(result.MissingParts);
+        Assert.All(result.Orders, order => Assert.Empty(order.FinishParts));
         Assert.Equal(new[] { firstDeficit, secondDeficit }, orders.SelectMany(order => order.OrderParts).Select(row => row.Deficit));
         Assert.All(orders.SelectMany(order => order.OrderParts), row => Assert.Empty(row.OrderPartStks));
         Assert.All(batches, batch => Assert.Equal("AVAILABLE", batch.Status));
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_FiltersStockAndReportsCombinedShortagesPerPart()
+    public async Task GetByLotNumbersAsync_FiltersStockAndReportsCombinedShortagesPerPart()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var secondPart = new Part { Id = 6, Name = "Part 6", Qty = 500 };
@@ -330,7 +407,7 @@ public class OrderServiceTests
         var sut = CreateAvailabilitySut([firstOrder, secondOrder], batches,
             new HashSet<string> { "STK-1", "STK-3", "STK-4", "STK-5" });
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]);
 
         Assert.Equal(new[] { "STK-1", "STK-5" }, result.AvailableParts.Select(stock => stock.StkNumber));
         Assert.Collection(result.MissingParts,
@@ -348,14 +425,43 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_TrimsAndDeduplicatesRequestedNumbers()
+    public async Task GetByLotNumbersAsync_TrimsAndDeduplicatesRequestedLots()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var sut = CreateAvailabilitySut([CreateAvailabilityOrder(1, part, 400)]);
 
-        var result = await sut.GetByOrderNumbersAsync([" ORD-1 ", "ORD-1", "ord-1"]);
+        var result = await sut.GetByLotNumbersAsync([" LOT-1 ", "LOT-1", "lot-1"]);
 
         Assert.Equal("ORD-1", Assert.Single(result.Orders).OrderNumber);
+        Assert.Equal(1, Assert.Single(result.MissingParts).StkCount);
+    }
+
+    [Fact]
+    public async Task GetByLotNumbersAsync_IncludesAllLotOrdersAcrossProductsAndPosInIdOrder()
+    {
+        var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
+        var first = CreateAvailabilityOrder(3, part, 200);
+        first.OrderPoLot = CreateOrderPoLot("PO-A", "LOT-A", 7);
+        first.OrderLotProduct = new OrderLotProduct { ProductId = 10 };
+        var second = CreateAvailabilityOrder(1, part, 200);
+        second.OrderPoLot = CreateOrderPoLot("PO-B", "LOT-A", 8);
+        second.OrderPoLot.OrderLotId = first.OrderPoLot.OrderLotId;
+        second.OrderPoLot.OrderLot = first.OrderPoLot.OrderLot;
+        second.OrderLotProduct = new OrderLotProduct { ProductId = 20 };
+        second.Status = OrderStatus.Partial;
+        var delivered = CreateAvailabilityOrder(2, part, 0);
+        delivered.OrderPoLot = first.OrderPoLot;
+        delivered.Status = OrderStatus.OrderDelivered;
+        var otherLot = CreateAvailabilityOrder(4, part, 10000);
+        var unlinked = CreateAvailabilityOrder(5, part, 10000);
+        unlinked.OrderPoLot = null!;
+        var sut = CreateAvailabilitySut([first, otherLot, delivered, unlinked, second]);
+
+        var result = await sut.GetByLotNumbersAsync(["LOT-A"]);
+
+        Assert.Equal(new[] { 1, 2, 3 }, result.Orders.Select(order => order.Id));
+        Assert.Equal(new[] { "PO-B", "PO-A", "PO-A" }, result.Orders.Select(order => order.PoNumber));
+        Assert.All(result.Orders, order => Assert.Equal("LOT-A", order.LotNumber));
         Assert.Equal(1, Assert.Single(result.MissingParts).StkCount);
     }
 
@@ -366,7 +472,7 @@ public class OrderServiceTests
     [InlineData("whitespace")]
     [InlineData("null-entry")]
     [InlineData("mixed")]
-    public async Task GetByOrderNumbersAsync_RejectsInvalidInputBeforeQuerying(string invalidCase)
+    public async Task GetByLotNumbersAsync_RejectsInvalidInputBeforeQuerying(string invalidCase)
     {
         string[]? numbers = invalidCase switch
         {
@@ -375,12 +481,12 @@ public class OrderServiceTests
             "empty-value" => [""],
             "whitespace" => ["  "],
             "null-entry" => [null!],
-            _ => ["ORD-1", " "]
+            _ => ["LOT-1", " "]
         };
         var repository = new Mock<IOrderRepository>(MockBehavior.Strict);
         var sut = CreateSut(repository);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => sut.GetByOrderNumbersAsync(numbers!));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.GetByLotNumbersAsync(numbers!));
 
         repository.VerifyNoOtherCalls();
     }
@@ -388,22 +494,22 @@ public class OrderServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GetByOrderNumbersAsync_ReportsMissingOrdersWithoutReturningPartialRequirements(bool anyFound)
+    public async Task GetByLotNumbersAsync_ReportsLotsWithoutOrdersWithoutReturningPartialRequirements(bool anyFound)
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var sut = CreateAvailabilitySut(anyFound ? [CreateAvailabilityOrder(1, part, 400)] : []);
 
         var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-            sut.GetByOrderNumbersAsync(["ORD-1", "MISSING-A", "MISSING-B"]));
+            sut.GetByLotNumbersAsync(["LOT-1", "MISSING-A", "MISSING-B"]));
 
         Assert.Contains("MISSING-A", exception.Message);
         Assert.Contains("MISSING-B", exception.Message);
         if (!anyFound)
-            Assert.Contains("ORD-1", exception.Message);
+            Assert.Contains("LOT-1", exception.Message);
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_RejectsAmbiguousStoredOrderNumbers()
+    public async Task GetByLotNumbersAsync_RejectsAmbiguousStoredOrderNumbers()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var first = CreateAvailabilityOrder(1, part, 400);
@@ -411,11 +517,11 @@ public class OrderServiceTests
         second.OrderNumber = first.OrderNumber;
         var sut = CreateAvailabilitySut([first, second]);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetByOrderNumbersAsync(["ORD-1"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]));
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_ExcludesNonPositiveDeficitsBeforeSumming()
+    public async Task GetByLotNumbersAsync_ExcludesNonPositiveDeficitsBeforeSumming()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var sut = CreateAvailabilitySut([
@@ -424,7 +530,7 @@ public class OrderServiceTests
             CreateAvailabilityOrder(3, part, -1000)
         ]);
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2", "ORD-3"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-1", "LOT-2", "LOT-3"]);
 
         Assert.Equal(3, result.Orders.Count);
         Assert.Equal(1, Assert.Single(result.MissingParts).StkCount);
@@ -433,7 +539,7 @@ public class OrderServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GetByOrderNumbersAsync_WhenNoPositiveRequirements_ReturnsEmptyStockLists(bool noParts)
+    public async Task GetByLotNumbersAsync_WhenNoPositiveRequirements_ReturnsEmptyStockLists(bool noParts)
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1000 };
         var orders = new[] { CreateAvailabilityOrder(1, part, 0), CreateAvailabilityOrder(2, part, -1) };
@@ -442,7 +548,7 @@ public class OrderServiceTests
                 order.OrderParts.Clear();
         var sut = CreateAvailabilitySut(orders);
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]);
 
         Assert.Equal(2, result.Orders.Count);
         Assert.Empty(result.AvailableParts);
@@ -450,7 +556,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_SumsDeficitsBeyondIntMaxValueWithoutOverflow()
+    public async Task GetByLotNumbersAsync_SumsDeficitsBeyondIntMaxValueWithoutOverflow()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = int.MaxValue };
         var sut = CreateAvailabilitySut([
@@ -458,7 +564,7 @@ public class OrderServiceTests
             CreateAvailabilityOrder(2, part, int.MaxValue)
         ]);
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]);
 
         Assert.Equal(2, Assert.Single(result.MissingParts).StkCount);
     }
@@ -467,14 +573,14 @@ public class OrderServiceTests
     [InlineData(null)]
     [InlineData(0)]
     [InlineData(-1)]
-    public async Task GetByOrderNumbersAsync_WhenPackQuantityIsInvalid_ReportsPartAsMissing(int? quantity)
+    public async Task GetByLotNumbersAsync_WhenPackQuantityIsInvalid_ReportsPartAsMissing(int? quantity)
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = quantity };
         var sut = CreateAvailabilitySut([
             CreateAvailabilityOrder(1, part, 400), CreateAvailabilityOrder(2, part, 400)
         ]);
 
-        var result = await sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2"]);
+        var result = await sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]);
 
         var missing = Assert.Single(result.MissingParts);
         Assert.Equal(part.Id, missing.PartId);
@@ -483,7 +589,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByOrderNumbersAsync_WhenStkCountExceedsDtoLimit_Throws()
+    public async Task GetByLotNumbersAsync_WhenStkCountExceedsDtoLimit_Throws()
     {
         var part = new Part { Id = 5, Name = "Part 5", Qty = 1 };
         var sut = CreateAvailabilitySut([
@@ -492,7 +598,7 @@ public class OrderServiceTests
         ]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            sut.GetByOrderNumbersAsync(["ORD-1", "ORD-2"]));
+            sut.GetByLotNumbersAsync(["LOT-1", "LOT-2"]));
 
         Assert.Contains("supported limit", exception.Message);
     }
