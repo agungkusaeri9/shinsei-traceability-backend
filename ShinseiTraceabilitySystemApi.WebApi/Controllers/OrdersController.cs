@@ -46,10 +46,10 @@ namespace ShinseiTraceabilitySystemApi.WebApi.Controllers
             return ResponseFormatter.Success(data, "Retrieved order successfully");
         }
 
-        [HttpGet("ByOrderNumbers")]
-        public async Task<IActionResult> GetByOrderNumbers([FromQuery] string[] orderNumbers)
+        [HttpGet("ByLotNumbers")]
+        public async Task<IActionResult> GetByLotNumbers([FromQuery] string[] lotNumbers)
         {
-            var data = await _orderService.GetByOrderNumbersAsync(orderNumbers);
+            var data = await _orderService.GetByLotNumbersAsync(lotNumbers);
             return ResponseFormatter.Success(data, "Retrieved combined order requirements successfully");
         }
 

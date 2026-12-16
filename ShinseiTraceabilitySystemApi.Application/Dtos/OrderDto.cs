@@ -28,9 +28,14 @@ public class OrderDto
 
 public class OrderCombinedRequirementsDto
 {
-    public List<OrderSimpleDto> Orders { get; set; } = [];
+    public List<OrderCombinedOrderDto> Orders { get; set; } = [];
     public List<OrderPartDto> AvailableParts { get; set; } = [];
     public List<OrderPartDto> MissingParts { get; set; } = [];
+}
+
+public class OrderCombinedOrderDto : OrderSimpleDto
+{
+    public List<OrderPartDto> FinishParts { get; set; } = [];
 }
 
 public class OrderPartDto
