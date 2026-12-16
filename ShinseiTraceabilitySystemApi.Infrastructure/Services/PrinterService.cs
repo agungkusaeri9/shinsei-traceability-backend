@@ -25,15 +25,15 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
 
         public async Task PrintPartAcceptanceAsync(PrintPartAcceptance dto, CancellationToken cancellationToken = default)
         {
-            int qrX = 20;      // 2.0mm from left
+            int qrX = 10;      // 2.0mm from left
             int qrY = 5;      // 2.0mm from top
-            int cellWidth = 4; // dots per QR cell — bigger = larger QR
+            int cellWidth = 3; // dots per QR cell — bigger = larger QR
 
             // Rough QR physical size estimate for text positioning:
             // "HELLO" is short -> likely Version 1-2 QR (~21-25 modules + quiet zone)
             // At 4 dots/cell, 8 dots/mm (203dpi) -> width ~ (25*4)/8*10 = 1250 (0.1mm units) = 12.5mm
-            int estimatedQrWidthIn01mm = 120; // adjust after first print based on actual result
-            int gap = 10; // 2mm gap
+            int estimatedQrWidthIn01mm = 110; // adjust after first print based on actual result
+            int gap = 5; // 2mm gap
             int textX = qrX + estimatedQrWidthIn01mm + gap;
             int textYPDDM = qrY + 17; // rough vertical centering, adjust after first print
             int textYPART = qrY + 42;
@@ -41,7 +41,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             int textYRAK = qrY + 92;
             int textYSTK = qrY + 117;
             
-            string qrContent = $"{dto.STK};{dto.Pddm};{dto.Qty}";
+            string qrContent = $"{dto.STK};{dto.Pddm};{dto.Qty};{dto.PartNo}";
 
             string tpcl =
                 "{D0181,0400,0151|}\r\n" +
