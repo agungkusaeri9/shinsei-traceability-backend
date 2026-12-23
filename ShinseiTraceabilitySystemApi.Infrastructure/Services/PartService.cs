@@ -131,17 +131,17 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 return x => false;
             }
 
-            // Build OR'ed exact equality predicates against Part.Name (PartNumber) for each scanned segment
+            // Build OR'ed exact equality predicates against Part.BarcodeMatching for each scanned segment
             var parameter = basePredicate.Parameters[0];
-            var nameProperty = Expression.Property(parameter, nameof(Part.Name));
-            var notNullCheck = Expression.NotEqual(nameProperty, Expression.Constant(null, typeof(string)));
-            var lowerName = Expression.Call(nameProperty, StringToLowerMethod);
+            var barcodeMatchingProperty = Expression.Property(parameter, nameof(Part.BarcodeMatching));
+            var notNullCheck = Expression.NotEqual(barcodeMatchingProperty, Expression.Constant(null, typeof(string)));
+            var lowerBarcodeMatching = Expression.Call(barcodeMatchingProperty, StringToLowerMethod);
 
             Expression? barcodeOrExpression = null;
             foreach (var token in tokens)
             {
                 var tokenConstant = Expression.Constant(token, typeof(string));
-                var equalsCall = Expression.Equal(lowerName, tokenConstant);
+                var equalsCall = Expression.Equal(lowerBarcodeMatching, tokenConstant);
                 barcodeOrExpression = barcodeOrExpression == null
                     ? equalsCall
                     : Expression.OrElse(barcodeOrExpression, equalsCall);
