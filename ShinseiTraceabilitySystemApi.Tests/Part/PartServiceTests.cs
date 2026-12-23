@@ -8,6 +8,7 @@ using ShinseiTraceabilitySystemApi.Application.Filters;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Repositories;
 using ShinseiTraceabilitySystemApi.Domain.Entites;
 using ShinseiTraceabilitySystemApi.Infrastructure.Persistance;
+using ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Repositories;
 using ShinseiTraceabilitySystemApi.Infrastructure.Services;
 using ShinseiTraceabilitySystemApi.Application.Interfaces.Services;
 using System.Linq.Expressions;
@@ -328,6 +329,98 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             partRepositoryMock.VerifyAll();
             stkRepoMock.VerifyAll();
+        }
+
+        [Fact]
+        public async Task GetAllWithoutPagination_WhenBarcodeMatchingHasMultipleParts_MatchesExactPartNumberOnly()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+                .Options;
+
+            await using var dbContext = new AppDbContext(options);
+            dbContext.Parts.AddRange(
+                new Part { Id = 1, Name = "10009-8F0A8", Code = "PDDM002677" },
+                new Part { Id = 2, Name = "ACJ2112M15", Code = "PDDM003210" },
+                new Part { Id = 3, Name = "949815-1430", Code = "PDDM009999" },
+                new Part { Id = 4, Name = "ERJP06J101V", Code = "PDDM002978" }
+            );
+            await dbContext.SaveChangesAsync();
+
+            var partRepository = new PartRepository(dbContext);
+            var sut = new PartService(
+                dbContext,
+                partRepository,
+                new Mock<IProductPartRepository>().Object,
+                new Mock<IOrderItemRepository>().Object,
+                new Mock<IPartAreaRepository>().Object,
+                new Mock<ILocationRepository>().Object,
+                new Mock<IAreaRepository>().Object,
+                new Mock<ISTKNumberSequenceRepository>().Object,
+                new Mock<ISupplierRepository>().Object,
+                new Mock<ICustomerService>().Object,
+                new Mock<ISupplierService>().Object,
+                NullLogger<PartService>.Instance
+            );
+
+            var filter = new PartFilter
+            {
+                BarcodeMatching = "IPJP261015002011                032296    PDDM003210                              ACJ2112 M15                             1000      JP                                                         949815-1430",
+                Paginate = false
+            };
+
+            var result = await sut.GetAllWithoutPagination(filter);
+
+            Assert.Equal(2, result.Count);
+            Assert.Contains(result, p => p.PartNumber == "ACJ2112M15");
+            Assert.Contains(result, p => p.PartNumber == "949815-1430");
+            Assert.DoesNotContain(result, p => p.PartNumber == "10009-8F0A8");
+            Assert.DoesNotContain(result, p => p.PartNumber == "ERJP06J101V");
+        }
+
+        [Fact]
+        public async Task GetAllAsync_WhenBarcodeMatchingHasMultipleParts_ReturnsPagedExactMatchingPartNumbers()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+                .Options;
+
+            await using var dbContext = new AppDbContext(options);
+            dbContext.Parts.AddRange(
+                new Part { Id = 1, Name = "AE949569-8870", Code = "PAR001" },
+                new Part { Id = 2, Name = "AE949569-8870-EXTRA", Code = "PAR002" }
+            );
+            await dbContext.SaveChangesAsync();
+
+            var partRepository = new PartRepository(dbContext);
+            var sut = new PartService(
+                dbContext,
+                partRepository,
+                new Mock<IProductPartRepository>().Object,
+                new Mock<IOrderItemRepository>().Object,
+                new Mock<IPartAreaRepository>().Object,
+                new Mock<ILocationRepository>().Object,
+                new Mock<IAreaRepository>().Object,
+                new Mock<ISTKNumberSequenceRepository>().Object,
+                new Mock<ISupplierRepository>().Object,
+                new Mock<ICustomerService>().Object,
+                new Mock<ISupplierService>().Object,
+                NullLogger<PartService>.Instance
+            );
+
+            var filter = new PartFilter
+            {
+                Page = 1,
+                Limit = 10,
+                BarcodeMatching = "PARTA;ae949569-8870;200;LOT1;2026"
+            };
+
+            var result = await sut.GetAllAsync(filter);
+
+            Assert.Single(result.Items);
+            Assert.Equal("AE949569-8870", result.Items[0].PartNumber);
         }
     }
 }
