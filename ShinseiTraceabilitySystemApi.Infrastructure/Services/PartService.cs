@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.InkML;
 using Mapster;
@@ -65,26 +68,96 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             _logger = logger;
         }
 
+        private static readonly char[] BarcodeDelimiters = { ' ', '\t', '\r', '\n', ';', ',', '|' };
+        private static readonly Regex BarcodeSegmentSplitRegex = new(@"(?:\s{2,}|[\t\r\n;,|])+", RegexOptions.Compiled);
+        private static readonly MethodInfo StringToLowerMethod = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
+
+        private static string[] ExtractBarcodeCandidates(string barcodeInput)
+        {
+            var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Preserve multi-space/delimiter-separated segments (e.g. "ACJ2112 M15" or "K2D-LAM LH")
+            foreach (var rawSegment in BarcodeSegmentSplitRegex.Split(barcodeInput))
+            {
+                var segment = rawSegment.Trim();
+                if (string.IsNullOrEmpty(segment)) continue;
+
+                candidates.Add(segment.ToLowerInvariant());
+
+                if (segment.Contains(' '))
+                {
+                    var collapsed = string.Concat(segment.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                    if (!string.IsNullOrEmpty(collapsed))
+                    {
+                        candidates.Add(collapsed.ToLowerInvariant());
+                    }
+                }
+            }
+
+            // Also include individual whitespace/delimiter-separated tokens (e.g. "3N11107431630 200")
+            foreach (var token in barcodeInput.Split(BarcodeDelimiters, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                candidates.Add(token.ToLowerInvariant());
+            }
+
+            return candidates.ToArray();
+        }
+
+        private static Expression<Func<Part, bool>> BuildFilterExpression(PartFilter filter)
+        {
+            Expression<Func<Part, bool>> basePredicate = x =>
+                (string.IsNullOrEmpty(filter.Search) ||
+                    x.Name.Contains(filter.Search) ||
+                    x.Code.Contains(filter.Search) ||
+                    (x.Type != null && x.Type.Contains(filter.Search)))
+                &&
+                (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
+                &&
+                (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
+                &&
+                (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
+                &&
+                (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type);
+
+            if (string.IsNullOrWhiteSpace(filter.BarcodeMatching))
+            {
+                return basePredicate;
+            }
+
+            var tokens = ExtractBarcodeCandidates(filter.BarcodeMatching);
+
+            if (tokens.Length == 0)
+            {
+                return x => false;
+            }
+
+            // Build OR'ed exact equality predicates against Part.Name (PartNumber) for each scanned segment
+            var parameter = basePredicate.Parameters[0];
+            var nameProperty = Expression.Property(parameter, nameof(Part.Name));
+            var notNullCheck = Expression.NotEqual(nameProperty, Expression.Constant(null, typeof(string)));
+            var lowerName = Expression.Call(nameProperty, StringToLowerMethod);
+
+            Expression? barcodeOrExpression = null;
+            foreach (var token in tokens)
+            {
+                var tokenConstant = Expression.Constant(token, typeof(string));
+                var equalsCall = Expression.Equal(lowerName, tokenConstant);
+                barcodeOrExpression = barcodeOrExpression == null
+                    ? equalsCall
+                    : Expression.OrElse(barcodeOrExpression, equalsCall);
+            }
+
+            var barcodeCondition = Expression.AndAlso(notNullCheck, barcodeOrExpression!);
+            var combinedBody = Expression.AndAlso(basePredicate.Body, barcodeCondition);
+            return Expression.Lambda<Func<Part, bool>>(combinedBody, parameter);
+        }
+
         public async Task<PaginatedList<PartNewDto>> GetAllAsync(PartFilter filter)
         {
             var data = await _partRepository.GetPagedAsync(
                 filter.Page,
                 filter.Limit,
-                filter: x =>
-                            (string.IsNullOrEmpty(filter.Search) ||
-                            x.Name.Contains(filter.Search) ||
-                            x.Code.Contains(filter.Search) ||
-                            (x.Type != null && x.Type.Contains(filter.Search)))
-                            &&
-                            (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
-                            &&
-                            (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
-                            &&
-                            (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
-                            &&
-                            (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type)
-                            &&
-                            (string.IsNullOrEmpty(filter.BarcodeMatching) || x.BarcodeMatching == filter.BarcodeMatching),
+                filter: BuildFilterExpression(filter),
                 orderBy: q => q.OrderBy(x => x.Id),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
@@ -97,21 +170,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
         public async Task<List<PartNewDto>> GetAllWithoutPagination(PartFilter filter)
         {
             var data = await _partRepository.GetAllAsync(
-                filter: x =>
-                    (string.IsNullOrEmpty(filter.Search) ||
-                    x.Name.Contains(filter.Search) ||
-                    x.Code.Contains(filter.Search) ||
-                    (x.Type != null && x.Type.Contains(filter.Search)))
-                    &&
-                    (filter.SupplierId == null || x.SupplierId == filter.SupplierId.Value)
-                    &&
-                    (filter.CustomerId == null || x.CustomerId == filter.CustomerId.Value)
-                    &&
-                    (filter.AreaId == null || x.PartAreas.Any(pa => pa.AreaId == filter.AreaId.Value))
-                    &&
-                    (string.IsNullOrEmpty(filter.Type) || x.Type == filter.Type)
-                    &&
-                    (string.IsNullOrEmpty(filter.BarcodeMatching) || x.BarcodeMatching == filter.BarcodeMatching),
+                filter: BuildFilterExpression(filter),
                 orderBy: q => q.OrderBy(x => x.Name),
                 includeProperties: "PartLocations.Location.ParentLocation.ParentLocation.ParentLocation,Supplier,Customer,PartAreas.Area"
             );
