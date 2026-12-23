@@ -1,3 +1,4 @@
+using System.Transactions;
 using Mapster;
 using Microsoft.Extensions.Logging;
 using ShinseiTraceabilitySystemApi.Application.Common;
@@ -58,6 +59,7 @@ public class ProductService : IProductService
                 dto.CustomerName = entity.Customer?.Name;
                 dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
                 {
+                    ProductPartId = mp.Id,
                     Id = mp.PartId,
                     Name = mp.Part?.Name,
                     Code = mp.Part?.Code,
@@ -95,6 +97,7 @@ public class ProductService : IProductService
                 dto.CustomerName = entity.Customer?.Name;
                 dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
                 {
+                    ProductPartId = mp.Id,
                     Id = mp.PartId,
                     Name = mp.Part?.Name,
                     Code = mp.Part?.Code,
@@ -134,6 +137,7 @@ public class ProductService : IProductService
             CustomerName = x.Customer?.Name,
             Parts = x.ProductParts.Select(mp => new PartStkDto
             {
+                ProductPartId = mp.Id,
                 Id = mp.PartId,
                 InventoryCode = mp.Part?.Code ?? string.Empty,
                 PartNumber = mp.Part?.Name ?? string.Empty,
@@ -198,6 +202,7 @@ public class ProductService : IProductService
             CustomerName = entity.Customer?.Name,
             Parts = entity.ProductParts.Select(mp => new PartStkDto
             {
+                ProductPartId = mp.Id,
                 Id = mp.Id,
                 PartId = mp.PartId,
                 InventoryCode = mp.Part?.Code ?? string.Empty,
@@ -235,6 +240,7 @@ public class ProductService : IProductService
         dto.CustomerName = entity.Customer?.Name;
         dto.Parts = entity.ProductParts.OrderBy(mp => mp.JetNumber).Select(mp => new PartProductDto
         {
+            ProductPartId = mp.Id,
             Id = mp.PartId,
             Name = mp.Part?.Name,
             Code = mp.Part?.Code,
@@ -272,6 +278,7 @@ public class ProductService : IProductService
         resultDto.CustomerName = reFetched.Customer?.Name;
         resultDto.Parts = reFetched.ProductParts.Select(mp => new PartProductDto
         {
+            ProductPartId = mp.Id,
             Id = mp.PartId,
             Name = mp.Part?.Name,
             Code = mp.Part?.Code,
@@ -288,9 +295,13 @@ public class ProductService : IProductService
 
     public async Task<bool> DeleteAsync(int id)
     {
+        using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         var existing = await _productRepo.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("Product not found.");
+        if (await _productRepo.ExistsAsync(product => product.Id == id && product.ProductParts.Any(part => part.Smts.Any())))
+            throw new InvalidOperationException("Product has positions used by SMT and cannot be deleted.");
         await _productRepo.DeleteAsync(existing);
+        transaction.Complete();
         return true;
     }
 }

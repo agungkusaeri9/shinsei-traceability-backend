@@ -1,4 +1,6 @@
+using System.Transactions;
 using Mapster;
+using Microsoft.EntityFrameworkCore;
 using ShinseiTraceabilitySystemApi.Application.Common;
 using ShinseiTraceabilitySystemApi.Application.Dtos;
 using ShinseiTraceabilitySystemApi.Application.Filters;
@@ -53,14 +55,15 @@ public class ProductPartService : IProductPartService
     {
         if (dtos == null || dtos.Count == 0)
             throw new InvalidOperationException("At least one product part is required.");
-        if (dtos.GroupBy(x => new { x.ProductId, x.PartId }).Any(g => g.Count() > 1))
+        if (dtos.GroupBy(x => new { x.ProductId, x.PartId, x.JetNumber, x.LineId, x.MachineId }).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Duplicate product parts in request.");
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+        using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         foreach (var dto in dtos)
         {
-            await ValidateAsync(dto.ProductId, dto.PartId, dto.LineId, dto.MachineId, dto.Quantity);
-            if (await _productPartRepo.ExistsAsync(x => x.ProductId == dto.ProductId && x.PartId == dto.PartId))
+            await ValidateAsync(dto.ProductId, dto.PartId, dto.LineId, dto.MachineId, dto.Quantity, dto.JetNumber);
+            if (await _productPartRepo.ExistsAsync(x => x.ProductId == dto.ProductId && x.PartId == dto.PartId &&
+                x.JetNumber == dto.JetNumber && x.LineId == dto.LineId && x.MachineId == dto.MachineId))
                 throw new InvalidOperationException("ProductPart already exists.");
         }
 
@@ -70,7 +73,7 @@ public class ProductPartService : IProductPartService
             var saved = await _productPartRepo.AddAsync(dto.Adapt<ProductPart>());
             result.Add((await GetByIdAsync(saved.Id))!);
         }
-        await transaction.CommitAsync();
+        transaction.Complete();
         return result;
     }
 
@@ -83,22 +86,32 @@ public class ProductPartService : IProductPartService
 
     public async Task<ProductPartDto?> UpdateAsync(int id, ProductPartUpdateDto dto)
     {
+        using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         var existing = await _productPartRepo.GetByAsync(x => x.Id == id);
         if (existing == null) throw new KeyNotFoundException("ProductPart not found.");
 
-        await ValidateAsync(dto.ProductId, dto.PartId, dto.LineId, dto.MachineId, dto.Quantity);
+        if (existing.ProductId != dto.ProductId || existing.PartId != dto.PartId)
+            await EnsurePositionUnusedAsync(id);
+        if ((dto.LineId is not > 0 || dto.MachineId is not > 0) &&
+            await _dbContext.Smts.AnyAsync(smt => smt.ProductPartId == id))
+            throw new InvalidOperationException("Positions used by SMT require a valid line and machine.");
+        await ValidateAsync(dto.ProductId, dto.PartId, dto.LineId, dto.MachineId, dto.Quantity, dto.JetNumber);
         var duplicate = await _productPartRepo.GetByAsync(x =>
-            x.ProductId == dto.ProductId && x.PartId == dto.PartId && x.Id != id);
+            x.ProductId == dto.ProductId && x.PartId == dto.PartId && x.JetNumber == dto.JetNumber &&
+            x.LineId == dto.LineId && x.MachineId == dto.MachineId && x.Id != id);
         if (duplicate != null) throw new InvalidOperationException("ProductPart already exists.");
 
         dto.Adapt(existing);
         existing.UpdatedAt = DateTime.UtcNow;
         var updated = await _productPartRepo.UpdateAsync(existing);
-        return await GetByIdAsync(updated.Id);
+        var result = await GetByIdAsync(updated.Id);
+        transaction.Complete();
+        return result;
     }
 
-    private async Task ValidateAsync(int productId, int partId, int? lineId, int? machineId, int quantity)
+    private async Task ValidateAsync(int productId, int partId, int? lineId, int? machineId, int quantity, int jetNumber)
     {
+        if (jetNumber < 0) throw new ArgumentException("JetNumber must be zero or greater.");
         if (quantity <= 0) throw new InvalidOperationException("Quantity must be greater than zero.");
         if (!await _productRepo.ExistsAsync(x => x.Id == productId))
             throw new KeyNotFoundException("Product not found.");
@@ -110,11 +123,20 @@ public class ProductPartService : IProductPartService
             throw new KeyNotFoundException("Machine not found.");
     }
 
+    private async Task EnsurePositionUnusedAsync(int id)
+    {
+        if (await _dbContext.Smts.AnyAsync(smt => smt.ProductPartId == id))
+            throw new InvalidOperationException("ProductPart used by SMT cannot be deleted or reassigned to another product or part.");
+    }
+
     public async Task<bool> DeleteAsync(int id)
     {
+        using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         var existing = await _productPartRepo.GetByIdAsync(id);
         if (existing == null) throw new KeyNotFoundException("ProductPart not found.");
+        await EnsurePositionUnusedAsync(id);
         await _productPartRepo.DeleteAsync(existing);
+        transaction.Complete();
         return true;
     }
 }

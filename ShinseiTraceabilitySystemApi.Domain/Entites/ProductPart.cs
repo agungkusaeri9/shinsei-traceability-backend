@@ -34,4 +34,6 @@ public class ProductPart : BaseEntity<int>
 
     [Required]
     public int JetNumber { get; set; }
+
+    public ICollection<Smt> Smts { get; set; } = [];
 }

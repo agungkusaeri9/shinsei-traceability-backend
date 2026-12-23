@@ -1298,7 +1298,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
 
                     b.HasIndex("PartId");
 
-                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "PartId", "JetNumber", "LineId", "MachineId")
+                        .IsUnique();
 
                     b.ToTable("product_parts");
                 });
@@ -1432,6 +1433,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Property<DateTime?>("PrintStart")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("ProductPartId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ProductSelect")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -1447,6 +1451,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasIndex("LotId");
 
                     b.HasIndex("PartBatchId");
+
+                    b.HasIndex("ProductPartId");
 
                     b.HasIndex("UserId");
 
@@ -2165,12 +2171,12 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Line", "Line")
                         .WithMany()
                         .HasForeignKey("LineId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Machine", "Machine")
                         .WithMany()
                         .HasForeignKey("MachineId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.Part", "Part")
                         .WithMany("ProductParts")
@@ -2218,6 +2224,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.ProductPart", "ProductPart")
+                        .WithMany("Smts")
+                        .HasForeignKey("ProductPartId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ShinseiTraceabilitySystemApi.Domain.Entites.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -2227,6 +2238,8 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
                     b.Navigation("Lot");
 
                     b.Navigation("PartBatch");
+
+                    b.Navigation("ProductPart");
 
                     b.Navigation("User");
                 });
@@ -2389,6 +2402,11 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Migrations
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Product", b =>
                 {
                     b.Navigation("ProductParts");
+                });
+
+            modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.ProductPart", b =>
+                {
+                    b.Navigation("Smts");
                 });
 
             modelBuilder.Entity("ShinseiTraceabilitySystemApi.Domain.Entites.Rack", b =>

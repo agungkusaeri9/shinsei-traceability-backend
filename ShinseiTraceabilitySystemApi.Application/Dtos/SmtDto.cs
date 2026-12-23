@@ -19,6 +19,7 @@ public class SmtGetOrderResponseDto
 
 public class ItemDetail
 {
+    public int ProductPartId { get; set; }
     public required string InventoryCode { get; set; }
     public required string PartNumber { get; set; }
     public required int ZNumber { get; set; }
@@ -37,8 +38,14 @@ public class SmtRegisterDto
 {
     public required string LotNumber {get; set;}
     public int ProductId {get; set;}
-    public List<int> PartBatchIds {get; set;} = [];
+    public List<SmtRegisterItemDto> Items { get; set; } = [];
     public string? ProductSelect {get; set;}
+}
+
+public class SmtRegisterItemDto
+{
+    public int PartBatchId { get; set; }
+    public int ProductPartId { get; set; }
 }
 
 public class SmtAcceptanceDto
@@ -58,6 +65,7 @@ public class SmtFinishDto
 
 public class SmtResponseDto
 {
+    public int? ProductPartId { get; set; }
     public int LotId {get; set;}
     public int UserId {get; set;}
     public string? LotNumber {get; set;}

@@ -494,9 +494,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     );
 
                 // 2. Hitung total kebutuhan per part
-                var requiredMap = productParts.ToDictionary(
-                    x => x.PartId,
-                    x => x.Quantity * (dto.LotQuantity ?? 0)
+                var requiredMap = productParts.GroupBy(part => part.PartId).ToDictionary(
+                    group => group.Key,
+                    group => checked(group.Sum(part => (long)part.Quantity) * (dto.LotQuantity ?? 0))
                 );
 
                 var partIds = requiredMap.Keys.ToList();
@@ -559,7 +559,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 }
 
                 // 7. Penampung hasil
-                var collectedMap = partIds.ToDictionary(id => id, _ => 0);
+                var collectedMap = partIds.ToDictionary(id => id, _ => 0L);
                 var selectedPartBatches = new List<PartBatch>();
 
                 foreach (var batch in partBatches)
@@ -672,9 +672,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         $"Product with ID {product.Id} does not have any parts."
                     );
 
-                var productPartById = productParts.ToDictionary(part => part.PartId);
+                var productPartsByPartId = productParts.ToLookup(part => part.PartId);
                 var invalidPartIds = dto.Parts
-                    .Where(part => !productPartById.ContainsKey(part.PartId))
+                    .Where(part => !productPartsByPartId.Contains(part.PartId))
                     .Select(part => part.PartId)
                     .ToList();
 
@@ -703,15 +703,16 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 // 4. Simpan kebutuhan part ke OrderParts (Deficit = PartCount saat pertama dibuat)
                 foreach (var requestedPart in dto.Parts)
                 {
-                    var productPart = productPartById[requestedPart.PartId];
+                    var positions = productPartsByPartId[requestedPart.PartId].ToList();
+                    var uniquePosition = positions.Count == 1 ? positions[0] : null;
                     order.OrderParts.Add(new OrderParts
                     {
                         OrderId = order.Id,
                         PartId = requestedPart.PartId,
                         PartCount = requestedPart.Quantity,
                         Deficit = requestedPart.Quantity,
-                        LineId = productPart.LineId,
-                        MachineId = productPart.MachineId
+                        LineId = uniquePosition?.LineId,
+                        MachineId = uniquePosition?.MachineId
                     });
                 }
 
@@ -782,9 +783,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         $"Product with ID {dto.ProductId} does not have any parts."
                     );
 
-                var requiredMap = productParts.ToDictionary(
-                    x => x.PartId,
-                    x => x.Quantity * dto.LotQuantity
+                var requiredMap = productParts.GroupBy(part => part.PartId).ToDictionary(
+                    group => group.Key,
+                    group => checked(group.Sum(part => (long)part.Quantity) * dto.LotQuantity)
                 );
 
                 var partIds = requiredMap.Keys.ToList();
@@ -842,7 +843,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                     }
                 }
 
-                var collectedMap = partIds.ToDictionary(id => id, _ => 0);
+                var collectedMap = partIds.ToDictionary(id => id, _ => 0L);
                 var selectedPartBatches = new List<PartBatch>();
 
                 foreach (var batch in partBatches)
@@ -1117,7 +1118,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 filter: x => x.OrderPoLot.OrderLotId == orderLot.Id &&
                     x.OrderLotProduct != null && x.OrderLotProduct.ProductId == productId,
                 orderBy: q => q.OrderBy(x => x.Id),
-                includeProperties: "Customer,OrderLotProduct.Product.ProductParts,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderParts.Line,OrderParts.Machine,OrderPoLot.OrderLot,OrderPoLot.OrderPO"
+                includeProperties: "Customer,OrderLotProduct.Product.ProductParts.Line,OrderLotProduct.Product.ProductParts.Machine,OrderParts.Part,OrderParts.OrderPartStks.PartBatch.Part,OrderParts.OrderPartStks.PartBatch.PartHistories,OrderPoLot.OrderLot,OrderPoLot.OrderPO"
             );
 
             var orderList = orders.ToList();
@@ -1167,6 +1168,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         history.Action == PartBatchHistoryAction.Register &&
                         !smt.PartBatch.PartHistories.Any(newer => newer.Id > history.Id)))
                 .Include(smt => smt.PartBatch)
+                .Include(smt => smt.ProductPart)
                 .ToListAsync();
 
             var sourceLotIds = activeSmts.Select(smt => smt.LotId).Distinct().ToList();
@@ -1176,75 +1178,54 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 includeProperties: "OrderPoLot,OrderLotProduct.Product.ProductParts,OrderParts"))
                 .ToList();
             var sourceOrdersByLot = sourceOrders.ToLookup(order => order.OrderPoLot.OrderLotId);
-            var targetPositions = partIds.ToDictionary(
-                partId => partId, partId => FindUniqueSmtPosition(orderList, partId));
-
-            foreach (var smt in activeSmts)
+            var targetPositions = orderList.SelectMany(order => order.OrderLotProduct!.Product.ProductParts)
+                .Where(part => partIds.Contains(part.PartId)).DistinctBy(part => part.Id).ToList();
+            var acceptedBatchIds = acceptedStks.Select(item => item.PartBatch.Id).Distinct().ToList();
+            var currentRegistrations = await _dbContext.Smts.AsNoTracking()
+                .Where(smt => smt.LotId == orderLot.Id && acceptedBatchIds.Contains(smt.PartBatchId))
+                .ToListAsync();
+            var registrationsByBatch = currentRegistrations.ToLookup(smt => smt.PartBatchId);
+            var details = new List<ItemDetail>();
+            foreach (var target in targetPositions.OrderBy(part => part.JetNumber).ThenBy(part => part.Id))
             {
-                var batch = smt.PartBatch!;
-                var sourcePosition = FindUniqueSmtPosition(sourceOrdersByLot[smt.LotId], batch.PartId);
-                if (!sourcePosition.HasValue || sourcePosition != targetPositions[batch.PartId])
+                var candidates = acceptedStks.Where(item => item.PartBatch.PartId == target.PartId &&
+                    (!registrationsByBatch[item.PartBatch.Id].Any(smt => smt.ProductPartId.HasValue) ||
+                     registrationsByBatch[item.PartBatch.Id].Any(smt => smt.ProductPartId == target.Id)))
+                    .Select(item => item.PartBatch.StkNumber).ToHashSet();
+                foreach (var smt in activeSmts.Where(smt => smt.PartBatch!.PartId == target.PartId))
+                {
+                    var recorded = smt.ProductPart;
+                    var sourcePosition = recorded == null
+                        ? FindUniqueSmtPosition(sourceOrdersByLot[smt.LotId], target.PartId)
+                        : recorded.LineId is > 0 && recorded.MachineId is > 0 && recorded.JetNumber >= 0
+                            ? (recorded.ProductId, recorded.PartId, recorded.JetNumber,
+                                recorded.LineId.Value, recorded.MachineId.Value)
+                            : ((int, int, int, int, int)?)null;
+                    if (target.LineId.HasValue && target.MachineId.HasValue && sourcePosition ==
+                        (productId, target.PartId, target.JetNumber, target.LineId.Value, target.MachineId.Value))
+                        candidates.Add(smt.PartBatch!.StkNumber);
+                }
+                if (candidates.Count == 0)
                     continue;
-
-                acceptedStks.AddRange(orderParts
-                    .Where(orderPart => orderPart.PartId == batch.PartId)
-                    .Select(orderPart => new { OrderPart = orderPart, PartBatch = batch }));
+                var part = orderParts.First(p => p.PartId == target.PartId).Part;
+                details.Add(new ItemDetail
+                {
+                    ProductPartId = target.Id,
+                    InventoryCode = part.Code,
+                    PartNumber = part.Name,
+                    ZNumber = target.JetNumber,
+                    Line = target.Line?.Adapt<LineDto>(),
+                    Machine = target.Machine?.Adapt<MachineDto>(),
+                    StkList = candidates.ToList()
+                });
             }
-
-            var firstCompleteRouteByInventoryCode = acceptedStks
-                .Where(item =>
-                    item.OrderPart.LineId.HasValue &&
-                    item.OrderPart.MachineId.HasValue)
-                .GroupBy(item => item.OrderPart.Part.Code)
-                .ToDictionary(group => group.Key, group => group.First().OrderPart);
 
             return new SmtGetOrderResponseDto
             {
                 Customer = first.Customer?.Adapt<CustomerDto>(),
                 Product = first.OrderLotProduct?.Product?.Adapt<ProductDto>(),
                 PCBModelFace = first.PCBModelFace,
-                Details = [.. acceptedStks
-                    .GroupBy(item =>
-                    {
-                        var routing = item.OrderPart;
-                        if ((!routing.LineId.HasValue || !routing.MachineId.HasValue) &&
-                            firstCompleteRouteByInventoryCode.TryGetValue(
-                                routing.Part.Code,
-                                out var completeRouting))
-                        {
-                            routing = completeRouting;
-                        }
-
-                        return new
-                        {
-                            InventoryCode = item.OrderPart.Part.Code,
-                            routing.LineId,
-                            routing.MachineId
-                        };
-                    })
-                    .Select(group =>
-                    {
-                        var routedOrderPart = group
-                            .Select(item => item.OrderPart)
-                            .FirstOrDefault(orderPart =>
-                                orderPart.LineId == group.Key.LineId &&
-                                orderPart.MachineId == group.Key.MachineId);
-
-                        return new ItemDetail
-                        {
-                            InventoryCode = group.Key.InventoryCode,
-                            PartNumber = group.First().OrderPart.Part.Name,
-                            ZNumber = first.OrderLotProduct?.Product?.ProductParts
-                                .FirstOrDefault(productPart =>
-                                    productPart.PartId == group.First().OrderPart.PartId)
-                                ?.JetNumber ?? 0,
-                            Line = routedOrderPart?.Line?.Adapt<LineDto>(),
-                            Machine = routedOrderPart?.Machine?.Adapt<MachineDto>(),
-                            StkList = [.. group
-                                .Select(item => item.PartBatch.StkNumber)
-                                .Distinct()]
-                        };
-                    })]
+                Details = details
             };
         }
 

@@ -19,6 +19,9 @@ namespace ShinseiTraceabilitySystemApi.Domain.Entites
         [Required]
         public required int UserId { get; set; }
 
+        public int? ProductPartId { get; set; }
+        public ProductPart? ProductPart { get; set; }
+
         public DateTime? PrintStart {get; set;}
         
         public DateTime? PrintEnd {get; set;}

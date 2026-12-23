@@ -98,7 +98,7 @@ public class SmtChangeoverTests
                 Product = new Product
                 {
                     Id = 100,
-                    ProductParts = [new ProductPart { PartId = 11, JetNumber = 12, LineId = 3, MachineId = 4 }]
+                    ProductParts = [new ProductPart { Id = 55, ProductId = 100, PartId = 11, JetNumber = 12, LineId = 3, MachineId = 4 }]
                 }
             },
             OrderPoLot = new OrderPoLot
@@ -120,11 +120,115 @@ public class SmtChangeoverTests
         };
     }
 
+    [Fact]
+    public async Task CreateAsync_UsesSelectedAlternatePositionInsteadOfLegacyOrderRouting()
+    {
+        _incomingOrder.OrderLotProduct!.Product.ProductParts.Add(
+            new ProductPart { Id = 56, ProductId = 100, PartId = 11, JetNumber = 99, LineId = 5, MachineId = 6 });
+        var response = Assert.Single(await _service.CreateAsync(new SmtRegisterDto
+        {
+            LotNumber = "LOT-NEW", ProductId = 100,
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 56 }]
+        }));
+        Assert.Equal(56, response.ProductPartId);
+        Assert.Equal(PartBatchHistoryAction.Register, Assert.Single(_histories).Action);
+        _smtRepository.Verify(repo => repo.AddAsync(It.Is<Smt>(smt => smt.ProductPartId == 56)), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAsync_UsesRecordedPreviousPositionInsteadOfCurrentOrderRouting(bool samePosition)
+    {
+        _previousSmt.ProductPartId = 80;
+        _previousSmt.ProductPart = new ProductPart
+        {
+            Id = 80, ProductId = 100, PartId = 11,
+            LineId = 3, MachineId = 4, JetNumber = samePosition ? 12 : 99
+        };
+        _previousOrder.OrderLotProduct!.Product.ProductParts.Clear();
+        await RegisterAsync();
+        Assert.Equal(samePosition ? 1 : 0, _histories.Count(h => h.Action == PartBatchHistoryAction.Finish));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(999)]
+    public async Task CreateAsync_RejectsMissingOrUnknownPositionWithoutWriting(int productPartId)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync(new SmtRegisterDto
+        {
+            LotNumber = "LOT-NEW", ProductId = 100,
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = productPartId }]
+        }));
+        Assert.Empty(_histories);
+        _smtRepository.Verify(repo => repo.AddAsync(It.IsAny<Smt>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAsync_RejectsPositionForAnotherProductOrPart(bool wrongProduct)
+    {
+        _incomingOrder.OrderLotProduct!.Product.ProductParts.Add(new ProductPart
+        {
+            Id = 56, ProductId = wrongProduct ? 200 : 100, PartId = wrongProduct ? 11 : 22,
+            LineId = 3, MachineId = 4, JetNumber = 12
+        });
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync(new SmtRegisterDto
+        {
+            LotNumber = "LOT-NEW", ProductId = 100,
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 56 }]
+        }));
+        Assert.Empty(_histories);
+        _smtRepository.Verify(repo => repo.AddAsync(It.IsAny<Smt>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RejectsDuplicateStkBeforeRepositoryAccess()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync(new SmtRegisterDto
+        {
+            LotNumber = "LOT-NEW", ProductId = 100,
+            Items = [new() { PartBatchId = 2, ProductPartId = 55 }, new() { PartBatchId = 2, ProductPartId = 56 }]
+        }));
+        _smtRepository.VerifyNoOtherCalls();
+        _orderRepository.VerifyNoOtherCalls();
+        _batchRepository.VerifyNoOtherCalls();
+        _historyService.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CreateAsync_AllowsSamePartAtDifferentPositionsWithoutChangingRequirements()
+    {
+        var secondBatch = new PartBatch { Id = 3, PartId = 11, StkNumber = "STK-SECOND" };
+        _incomingOrder.OrderLotProduct!.Product.ProductParts.Add(
+            new ProductPart { Id = 56, ProductId = 100, PartId = 11, JetNumber = 99, LineId = 3, MachineId = 4 });
+        var requirement = _incomingOrder.OrderParts.Single();
+        requirement.PartCount = requirement.Deficit = 500;
+        _batchRepository.Setup(repo => repo.GetAllAsync(
+            It.IsAny<Expression<Func<PartBatch, bool>>>(),
+            It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+            "PartHistories", It.IsAny<bool>())).ReturnsAsync([_incomingBatch, secondBatch]);
+
+        var result = await _service.CreateAsync(new SmtRegisterDto
+        {
+            LotNumber = "LOT-NEW", ProductId = 100,
+            Items = [new() { PartBatchId = 2, ProductPartId = 55 }, new() { PartBatchId = 3, ProductPartId = 56 }]
+        });
+        Assert.Equal(new int?[] { 55, 56 }, result.Select(r => r.ProductPartId));
+        Assert.Equal(2, requirement.OrderPartStks.Count);
+        Assert.Equal(500, requirement.PartCount);
+        Assert.Equal(500, requirement.Deficit);
+        _orderRepository.Verify(repo => repo.UpdateAsync(_incomingOrder), Times.Once);
+    }
+
     private Task<List<SmtResponseDto>> RegisterAsync() => _service.CreateAsync(new SmtRegisterDto
     {
         LotNumber = "LOT-NEW",
         ProductId = 100,
-        PartBatchIds = [_incomingBatch.Id]
+        Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 55 }]
     });
 
     [Theory]
@@ -215,18 +319,19 @@ public class SmtChangeoverTests
     }
 
     [Fact]
-    public async Task CreateAsync_RejectsAmbiguousBomRoutingBeforeWriting()
+    public async Task CreateAsync_SelectsExplicitPositionWhenPartHasSeveralPositions()
     {
         var requirement = Assert.Single(_incomingOrder.OrderParts);
         requirement.LineId = null;
         requirement.MachineId = null;
         _incomingOrder.OrderLotProduct!.Product.ProductParts.Add(
-            new ProductPart { PartId = 11, JetNumber = 13, LineId = 5, MachineId = 6 });
+            new ProductPart { Id = 56, ProductId = 100, PartId = 11, JetNumber = 13, LineId = 5, MachineId = 6 });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(RegisterAsync);
+        var response = Assert.Single(await RegisterAsync());
 
-        Assert.Empty(_histories);
-        _smtRepository.Verify(repo => repo.AddAsync(It.IsAny<Smt>()), Times.Never);
+        Assert.Equal(55, response.ProductPartId);
+        _smtRepository.Verify(repo => repo.AddAsync(It.Is<Smt>(smt => smt.ProductPartId == 55)), Times.Once);
+        Assert.Contains(_histories, history => history.Action == PartBatchHistoryAction.Finish);
     }
 
     [Theory]
@@ -337,7 +442,8 @@ public class SmtChangeoverTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync(new SmtRegisterDto
         {
-            LotNumber = "LOT-NEW", ProductId = productId, PartBatchIds = [_incomingBatch.Id]
+            LotNumber = "LOT-NEW", ProductId = productId,
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 55 }]
         }));
 
         _orderRepository.VerifyNoOtherCalls();
@@ -357,7 +463,8 @@ public class SmtChangeoverTests
 
         var error = await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.CreateAsync(new SmtRegisterDto
         {
-            LotNumber = "LOT-NEW", ProductId = productId, PartBatchIds = [_incomingBatch.Id]
+            LotNumber = "LOT-NEW", ProductId = productId,
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 55 }]
         }));
 
         Assert.Contains($"product {productId}", error.Message);
@@ -376,7 +483,7 @@ public class SmtChangeoverTests
         otherProductOrder.OrderLotProduct!.ProductId = 200;
         _orders.Add(otherProductOrder);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(RegisterAsync);
+        await Assert.ThrowsAsync<ArgumentException>(RegisterAsync);
 
         Assert.Empty(_histories);
         _smtRepository.Verify(repo => repo.AddAsync(It.IsAny<Smt>()), Times.Never);
@@ -532,7 +639,7 @@ public class SmtChangeoverTests
     {
         _incomingOrder.OrderParts.Clear();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(RegisterAsync);
+        await Assert.ThrowsAsync<ArgumentException>(RegisterAsync);
 
         Assert.Empty(_histories);
         _smtRepository.Verify(repo => repo.AddAsync(It.IsAny<Smt>()), Times.Never);
@@ -613,7 +720,7 @@ public class SmtChangeoverTests
         var newBatch = new PartBatch { Id = 3, PartId = 22, StkNumber = "STK-FIRST-REGISTER" };
         _incomingOrder.OrderParts.Add(new OrderParts { PartId = 22, LineId = 3, MachineId = 4 });
         _incomingOrder.OrderLotProduct!.Product.ProductParts.Add(
-            new ProductPart { PartId = 22, JetNumber = 13, LineId = 3, MachineId = 4 });
+            new ProductPart { Id = 56, ProductId = 100, PartId = 22, JetNumber = 13, LineId = 3, MachineId = 4 });
         _batchRepository.Setup(repo => repo.GetAllAsync(
                 It.IsAny<Expression<Func<PartBatch, bool>>>(),
                 It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
@@ -624,7 +731,8 @@ public class SmtChangeoverTests
         {
             LotNumber = "LOT-NEW",
             ProductId = 100,
-            PartBatchIds = [_incomingBatch.Id, newBatch.Id, newBatch.Id]
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 55 },
+                new() { PartBatchId = newBatch.Id, ProductPartId = 56 }]
         });
 
         Assert.Equal(2, results.Count);
@@ -655,7 +763,8 @@ public class SmtChangeoverTests
         {
             LotNumber = "LOT-NEW",
             ProductId = 100,
-            PartBatchIds = [_incomingBatch.Id, secondBatch.Id]
+            Items = [new() { PartBatchId = _incomingBatch.Id, ProductPartId = 55 },
+                new() { PartBatchId = secondBatch.Id, ProductPartId = 55 }]
         }));
 
         Assert.Empty(_histories);

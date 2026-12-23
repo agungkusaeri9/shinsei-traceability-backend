@@ -118,9 +118,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
             if (dto.ProductId <= 0)
                 throw new ArgumentException("ProductId must be greater than zero.");
 
-            var partBatchIds = dto.PartBatchIds?.Distinct().ToList() ?? [];
-            if (partBatchIds.Count == 0)
-                throw new InvalidOperationException("PartBatchIds cannot be empty.");
+            if (dto.Items == null || dto.Items.Count == 0)
+                throw new InvalidOperationException("Items cannot be empty.");
+            if (dto.Items.Any(item => item == null || item.PartBatchId <= 0 || item.ProductPartId <= 0))
+                throw new ArgumentException("Each item requires a positive PartBatchId and ProductPartId.");
+            if (dto.Items.Select(item => item.PartBatchId).Distinct().Count() != dto.Items.Count)
+                throw new ArgumentException("An STK cannot be submitted more than once.");
+            var partBatchIds = dto.Items.Select(item => item.PartBatchId).ToList();
+            var productPartIdByBatchId = dto.Items.ToDictionary(item => item.PartBatchId, item => item.ProductPartId);
 
             using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
 
@@ -163,8 +168,19 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 throw new KeyNotFoundException($"Orders for product {dto.ProductId} with lot number {dto.LotNumber} not found.");
 
             var lotId = orders.Select(order => order.OrderPoLot.OrderLotId).Distinct().Single();
-            var positionByPartBatchId = partBatchIds.ToDictionary(id => id,
-                id => ResolvePosition(orders, id, partBatchById[id].PartId));
+            var availablePositions = orders.SelectMany(order => order.OrderLotProduct!.Product.ProductParts)
+                .DistinctBy(part => part.Id).ToDictionary(part => part.Id);
+            var positionByPartBatchId = partBatchIds.ToDictionary(id => id, id =>
+            {
+                if (!availablePositions.TryGetValue(productPartIdByBatchId[id], out var position) ||
+                    position.ProductId != dto.ProductId || position.PartId != partBatchById[id].PartId ||
+                    !orders.Any(order => order.OrderParts.Any(part => part.PartId == position.PartId)))
+                    throw new ArgumentException($"ProductPart {productPartIdByBatchId[id]} does not match the product and required part for PartBatch {id}.");
+                if (position.LineId is not > 0 || position.MachineId is not > 0 || position.JetNumber < 0)
+                    throw new InvalidOperationException($"ProductPart {position.Id} has incomplete or invalid SMT routing.");
+                return (ProductId: dto.ProductId, position.PartId, position.JetNumber,
+                    LineId: position.LineId.Value, MachineId: position.MachineId.Value);
+            });
 
             if (positionByPartBatchId.Values.Distinct().Count() != partBatchIds.Count)
                 throw new InvalidOperationException("Only one STK per SMT position can be registered in a request.");
@@ -177,7 +193,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                         history.AreaId == SmtAreaId && history.Action == PartBatchHistoryAction.Register &&
                         !smt.PartBatch.PartHistories.Any(newer => newer.Id > history.Id)),
                 orderBy: query => query.OrderByDescending(smt => smt.Id),
-                includeProperties: "PartBatch"))
+                includeProperties: "PartBatch,ProductPart"))
                 .OrderByDescending(smt => smt.Id)
                 .DistinctBy(smt => smt.PartBatchId)
                 .ToList();
@@ -206,6 +222,20 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 // Keep routing-based resolution for legacy SMT records without assignments.
                 if (assignedOrders.Count > 0)
                     batchOrders = assignedOrders;
+
+                if (previousSmt.ProductPart is { } recordedPosition)
+                {
+                    if (recordedPosition.PartId != batch.PartId || recordedPosition.LineId is not > 0 ||
+                        recordedPosition.MachineId is not > 0 || recordedPosition.JetNumber < 0)
+                        throw new InvalidOperationException($"SMT {previousSmt.Id} has invalid recorded routing.");
+                    var sourcePosition = (recordedPosition.ProductId, recordedPosition.PartId, recordedPosition.JetNumber,
+                        recordedPosition.LineId.Value, recordedPosition.MachineId.Value);
+                    if (!positionByPartBatchId.ContainsValue(sourcePosition))
+                        continue;
+                    if (!previousBatchByPosition.TryAdd(sourcePosition, batch))
+                        throw new InvalidOperationException($"Multiple active STKs were found at SMT position {sourcePosition}; resolve them before registering a replacement.");
+                    continue;
+                }
 
                 if (!batchOrders.Any(order => positionByPartBatchId.Values.Any(position =>
                     position.ProductId == order.OrderLotProduct?.ProductId)))
@@ -243,6 +273,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 {
                     LotId = lotId,
                     PartBatchId = partBatchId,
+                    ProductPartId = productPartIdByBatchId[partBatchId],
                     ProductSelect = dto.ProductSelect ?? string.Empty,
                     UserId = _currentUserService.UserId
                 });
@@ -271,6 +302,7 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Services
                 responses.Add(new SmtResponseDto
                 {
                     LotId = result.LotId,
+                    ProductPartId = result.ProductPartId,
                     UserId = result.UserId,
                     LotNumber = dto.LotNumber,
                     ProductSelect = result.ProductSelect,

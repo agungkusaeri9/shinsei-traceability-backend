@@ -151,9 +151,9 @@ public class PartBatchService : IPartBatchService
             );
 
         // 2. Hitung total kebutuhan per PartId
-        var requiredMap = productParts.ToDictionary(
-            x => x.PartId,
-            x => x.Quantity * quantity
+        var requiredMap = productParts.GroupBy(part => part.PartId).ToDictionary(
+            group => group.Key,
+            group => checked(group.Sum(part => (long)part.Quantity) * quantity)
         );
 
         var partIds = requiredMap.Keys.ToList();
@@ -189,7 +189,7 @@ public class PartBatchService : IPartBatchService
             );
 
         // 4. Siapkan penampung hasil
-        var collectedMap = partIds.ToDictionary(id => id, _ => 0);
+        var collectedMap = partIds.ToDictionary(id => id, _ => 0L);
         var selectedPartBatches = new List<PartBatch>();
 
         // 5. Pilih batch sampai kebutuhan terpenuhi
