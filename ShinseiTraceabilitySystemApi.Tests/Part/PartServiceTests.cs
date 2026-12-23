@@ -332,7 +332,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
         }
 
         [Fact]
-        public async Task GetAllWithoutPagination_WhenBarcodeMatchingHasMultipleParts_MatchesExactPartNumberOnly()
+        public async Task GetAllWithoutPagination_WhenBarcodeMatchingHasMultipleParts_MatchesExactBarcodeMatchingOnly()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
@@ -341,10 +341,10 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             await using var dbContext = new AppDbContext(options);
             dbContext.Parts.AddRange(
-                new Part { Id = 1, Name = "10009-8F0A8", Code = "PDDM002677" },
-                new Part { Id = 2, Name = "ACJ2112M15", Code = "PDDM003210" },
-                new Part { Id = 3, Name = "949815-1430", Code = "PDDM009999" },
-                new Part { Id = 4, Name = "ERJP06J101V", Code = "PDDM002978" }
+                new Part { Id = 1, Name = "10009-8F0A8", Code = "PDDM002677", BarcodeMatching = "10009-8F0A8" },
+                new Part { Id = 2, Name = "ACJ2112M15", Code = "PDDM003210", BarcodeMatching = "ACJ2112M15" },
+                new Part { Id = 3, Name = "PART-X", Code = "PDDM009999", BarcodeMatching = "949815-1430" },
+                new Part { Id = 4, Name = "ERJP06J101V", Code = "PDDM002978", BarcodeMatching = null }
             );
             await dbContext.SaveChangesAsync();
 
@@ -373,14 +373,14 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var result = await sut.GetAllWithoutPagination(filter);
 
             Assert.Equal(2, result.Count);
-            Assert.Contains(result, p => p.PartNumber == "ACJ2112M15");
-            Assert.Contains(result, p => p.PartNumber == "949815-1430");
-            Assert.DoesNotContain(result, p => p.PartNumber == "10009-8F0A8");
+            Assert.Contains(result, p => p.BarcodeMatching == "ACJ2112M15");
+            Assert.Contains(result, p => p.BarcodeMatching == "949815-1430");
+            Assert.DoesNotContain(result, p => p.BarcodeMatching == "10009-8F0A8");
             Assert.DoesNotContain(result, p => p.PartNumber == "ERJP06J101V");
         }
 
         [Fact]
-        public async Task GetAllAsync_WhenBarcodeMatchingHasMultipleParts_ReturnsPagedExactMatchingPartNumbers()
+        public async Task GetAllAsync_WhenBarcodeMatchingHasMultipleParts_ReturnsPagedExactBarcodeMatching()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
@@ -389,8 +389,8 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
 
             await using var dbContext = new AppDbContext(options);
             dbContext.Parts.AddRange(
-                new Part { Id = 1, Name = "AE949569-8870", Code = "PAR001" },
-                new Part { Id = 2, Name = "AE949569-8870-EXTRA", Code = "PAR002" }
+                new Part { Id = 1, Name = "PART-1", Code = "PAR001", BarcodeMatching = "AE949569-8870" },
+                new Part { Id = 2, Name = "AE949569-8870", Code = "PAR002", BarcodeMatching = "AE949569-8870-EXTRA" }
             );
             await dbContext.SaveChangesAsync();
 
@@ -420,7 +420,7 @@ namespace ShinseiTraceabilitySystemApi.Tests.Parts
             var result = await sut.GetAllAsync(filter);
 
             Assert.Single(result.Items);
-            Assert.Equal("AE949569-8870", result.Items[0].PartNumber);
+            Assert.Equal("AE949569-8870", result.Items[0].BarcodeMatching);
         }
     }
 }
