@@ -114,7 +114,7 @@ public class SmtServiceTests
                     Id = 10,
                     ProductParts =
                     [
-                        new ProductPart { PartId = 11, JetNumber = 12, LineId = 3, MachineId = 4 }
+                        new ProductPart { Id = 55, ProductId = 10, PartId = 11, JetNumber = 12, LineId = 3, MachineId = 4 }
                     ]
                 }
             },
@@ -184,7 +184,7 @@ public class SmtServiceTests
         {
             LotNumber = "LOT-1",
             ProductId = 10,
-            PartBatchIds = [batch.Id]
+            Items = [new() { PartBatchId = batch.Id, ProductPartId = 55 }]
         });
 
         var response = Assert.Single(result);
@@ -231,7 +231,7 @@ public class SmtServiceTests
             {
                 LotNumber = "LOT-1",
                 ProductId = 10,
-                PartBatchIds = [1]
+                Items = [new() { PartBatchId = 1, ProductPartId = 55 }]
             }));
 
         smtRepository.Verify(repository => repository.AddAsync(It.IsAny<Smt>()), Times.Never);

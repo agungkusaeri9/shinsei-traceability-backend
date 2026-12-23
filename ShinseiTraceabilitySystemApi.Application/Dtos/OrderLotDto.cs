@@ -27,6 +27,19 @@ public class OrderLotReferenceDto
     public List<OrderLotProductDto> Products { get; set; } = [];
 }
 
+public class OrderLotCustomerDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+}
+
+public class OrderLotProductCodeGroupDto
+{
+    public string Code { get; set; } = string.Empty;
+    public OrderLotCustomerDto? Customer { get; set; }
+    public List<OrderLotProductDto> Products { get; set; } = [];
+}
+
 public class OrderLotProductDto
 {
     public int Id { get; set; }

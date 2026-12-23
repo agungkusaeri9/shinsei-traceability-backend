@@ -15,6 +15,7 @@ public class ProductDto
 
  public class PartProductDto
 {
+    public int ProductPartId { get; set; }
     public int Id { get; set; }
     public string? Name { get; set; }
     public string? Code { get; set; }
@@ -64,6 +65,7 @@ public class ProductStkDto
 
 public class PartStkDto
 {
+    public int ProductPartId { get; set; }
     public int Id { get; set; }
     public int PartId {get; set;}
     public string InventoryCode { get; set; } = string.Empty;

@@ -41,6 +41,13 @@ public class OrderLotsController : ControllerBase
         return ResponseFormatter.Success(histories);
     }
 
+    [HttpGet("{lotNumber}/products/grouped-by-code")]
+    public async Task<IActionResult> GetProductsGroupedByCode(string lotNumber)
+    {
+        var groups = await _service.GetProductsGroupedByCodeAsync(lotNumber);
+        return ResponseFormatter.Success(groups);
+    }
+
     [HttpGet("{lotNumber}")]
     public async Task<IActionResult> GetListProduct(string lotNumber)
     {

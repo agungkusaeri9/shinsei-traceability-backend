@@ -83,6 +83,14 @@ public class OrderServiceTests
         );
     }
 
+    private static ProductPart CreateSmtProductPart(int partId, int id = 55, int jetNumber = 12) => new()
+    {
+        Id = id, ProductId = 10, PartId = partId, Quantity = 1, JetNumber = jetNumber,
+        LineId = 3, MachineId = 4,
+        Line = new Line { Id = 3, Name = "Line 3" },
+        Machine = new Machine { Id = 4, Name = "Machine 4" }
+    };
+
     private static OrderPoLot CreateOrderPoLot(
         string poNumber,
         string lotNumber = "LOT-1",
@@ -802,8 +810,12 @@ public class OrderServiceTests
         partBatchRepositoryMock.VerifyAll();
     }
 
-    [Fact]
-    public async Task CreateByProductAsync_WhenValid_ReservesBatchesAndCreatesOrder()
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(int.MaxValue, false)]
+    public async Task CreateByProductAsync_SumsPositionQuantitiesBeforeStockValidation(int additionalQuantity, bool enoughStock)
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var lineRepositoryMock = new Mock<ILineRepository>(MockBehavior.Strict);
@@ -860,6 +872,8 @@ public class OrderServiceTests
         {
             new() { Id = 1, ProductId = 99, PartId = 1, Quantity = 1 }
         };
+        if (additionalQuantity > 0)
+            productParts.Add(new ProductPart { Id = 2, ProductId = 99, PartId = 1, Quantity = additionalQuantity, JetNumber = 1 });
 
         productPartRepositoryMock
             .Setup(r => r.GetAllAsync(
@@ -909,6 +923,13 @@ public class OrderServiceTests
             .Setup(r => r.GetByAsync(It.IsAny<Expression<Func<Order, bool>>>(), It.IsAny<string>()))
             .ReturnsAsync(() => savedProductOrder!);
 
+        if (!enoughStock)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateByProductAsync(dto));
+            Assert.Contains("Not enough quantity", exception.Message);
+            orderRepositoryMock.Verify(repo => repo.AddAsync(It.IsAny<Order>()), Times.Never);
+            return;
+        }
         var result = await sut.CreateByProductAsync(dto);
 
         Assert.NotNull(result);
@@ -925,8 +946,12 @@ public class OrderServiceTests
         partBatchRepositoryMock.VerifyAll();
     }
 
-    [Fact]
-    public async Task UpdateByProductAsync_WhenValid_UpdatesOrderAndReservesNewBatches()
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    [InlineData(5, false)]
+    [InlineData(int.MaxValue, false)]
+    public async Task UpdateByProductAsync_SumsPositionQuantitiesBeforeStockValidation(int additionalQuantity, bool enoughStock)
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var lineRepositoryMock = new Mock<ILineRepository>(MockBehavior.Strict);
@@ -1006,6 +1031,8 @@ public class OrderServiceTests
         {
             new() { Id = 1, ProductId = 99, PartId = 1, Quantity = 1 }
         };
+        if (additionalQuantity > 0)
+            productParts.Add(new ProductPart { Id = 2, ProductId = 99, PartId = 1, Quantity = additionalQuantity, JetNumber = 1 });
 
         productPartRepositoryMock
             .Setup(r => r.GetAllAsync(
@@ -1053,6 +1080,13 @@ public class OrderServiceTests
             .Setup(r => r.UpdateAsync(It.IsAny<Order>()))
             .ReturnsAsync((Order o) => o);
 
+        if (!enoughStock)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.UpdateByProductAsync(10, dto));
+            Assert.Contains("Not enough quantity", exception.Message);
+            orderRepositoryMock.Verify(repo => repo.UpdateAsync(It.IsAny<Order>()), Times.Never);
+            return;
+        }
         var result = await sut.UpdateByProductAsync(10, dto);
 
         Assert.NotNull(result);
@@ -1183,8 +1217,10 @@ public class OrderServiceTests
         orderLotServiceMock.Verify(service => service.ResolveOrderLotProductIdAsync(orderLot.Id, 2, 100), Times.Once);
     }
 
-    [Fact]
-    public async Task CreateByProductWithPartsAsync_UsesRequestedQuantitiesAndBomRouting()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateByProductWithPartsAsync_UsesFinalQuantityAndCopiesOnlyUniqueRouting(bool multiplePositions)
     {
         var orderRepository = new Mock<IOrderRepository>();
         var customerRepository = new Mock<ICustomerRepository>();
@@ -1214,7 +1250,7 @@ public class OrderServiceTests
                 It.IsAny<string>(), false))
             .ReturnsAsync([
                 new ProductPart { PartId = 5, Quantity = 2, LineId = 3, MachineId = 4 },
-                new ProductPart { PartId = 6, Quantity = 10 }
+                new ProductPart { PartId = multiplePositions ? 5 : 6, Quantity = 10, LineId = 7, MachineId = 8 }
             ]);
         orderLotService.Setup(service => service.ResolveOrderLotIdAsync("LOT-1"))
             .ReturnsAsync(reference.OrderLotId);
@@ -1269,8 +1305,8 @@ public class OrderServiceTests
         Assert.Equal(5, requirement.PartId);
         Assert.Equal(250, requirement.PartCount);
         Assert.Equal(250, requirement.Deficit);
-        Assert.Equal(3, requirement.LineId);
-        Assert.Equal(4, requirement.MachineId);
+        Assert.Equal(multiplePositions ? (int?)null : 3, requirement.LineId);
+        Assert.Equal(multiplePositions ? (int?)null : 4, requirement.MachineId);
         Assert.Equal(100, result.LotQuantity);
         Assert.Equal(5, Assert.Single(result.MissingParts).StkCount);
         Assert.Empty(savedOrder.OrderItems);
@@ -1343,7 +1379,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByLotNumber_InheritsFirstCompleteRouteForIncompleteRouting()
+    public async Task GetByLotNumber_UsesConfiguredPositionsInsteadOfLegacyOrderRouting()
     {
         var orderRepositoryMock = new Mock<IOrderRepository>(MockBehavior.Strict);
         var orderLotServiceMock = new Mock<IOrderLotService>(MockBehavior.Strict);
@@ -1362,7 +1398,9 @@ public class OrderServiceTests
                     ProductId = 10,
                     PartId = part.Id,
                     Quantity = 1,
-                    JetNumber = 12
+                    JetNumber = 12,
+                    LineId = 3, Line = new Line { Id = 3, Name = "Line 3" },
+                    MachineId = 4, Machine = new Machine { Id = 4, Name = "Machine 4" }
                 }
             ]
         };
@@ -1370,6 +1408,7 @@ public class OrderServiceTests
         {
             Id = 1,
             StkNumber = "STK-ACCEPTED",
+            PartId = part.Id,
             Part = part,
             PartHistories =
             [
@@ -1381,6 +1420,7 @@ public class OrderServiceTests
         {
             Id = 2,
             StkNumber = "STK-MOVED",
+            PartId = part.Id,
             Part = part,
             PartHistories =
             [
@@ -1392,6 +1432,7 @@ public class OrderServiceTests
         {
             Id = 3,
             StkNumber = "STK-PARTIAL-ROUTE",
+            PartId = part.Id,
             Part = part,
             PartHistories =
             [
@@ -1475,8 +1516,9 @@ public class OrderServiceTests
         var detail = Assert.Single(result.Details);
         Assert.Equal(product.Id, result.Product!.Id);
         Assert.Equal(12, detail.ZNumber);
-        Assert.Equal(line.Id, detail.Line?.Id);
-        Assert.Equal(machine.Id, detail.Machine?.Id);
+        Assert.Equal(1, detail.ProductPartId);
+        Assert.Equal(3, detail.Line?.Id);
+        Assert.Equal(4, detail.Machine?.Id);
         Assert.Equal(
             ["STK-ACCEPTED", "STK-MOVED", "STK-PARTIAL-ROUTE"],
             detail.StkList);
@@ -1484,6 +1526,7 @@ public class OrderServiceTests
 
     [Theory]
     [InlineData("accepted-used", 1)]
+    [InlineData("multiple-positions", 2)]
     [InlineData("accepted-available", 1)]
     [InlineData("fed-other-order", 1)]
     [InlineData("prior-lot-record", 1)]
@@ -1523,7 +1566,7 @@ public class OrderServiceTests
                 Product = new Product
                 {
                     Id = 10, Code = "PRODUCT-10", Name = "Product 10",
-                    ProductParts = [new ProductPart { PartId = part.Id, JetNumber = 12, LineId = 3, MachineId = 4 }]
+                    ProductParts = [CreateSmtProductPart(part.Id)]
                 }
             },
             OrderParts = [requirement]
@@ -1537,6 +1580,9 @@ public class OrderServiceTests
         };
         switch (scenario)
         {
+            case "multiple-positions":
+                order.OrderLotProduct!.Product.ProductParts.Add(CreateSmtProductPart(part.Id, 56, 13));
+                break;
             case "no-history": batch.PartHistories.Clear(); break;
             case "warehouse-acceptance": batch.PartHistories.Single().AreaId = 2; break;
             case "assembly-acceptance": batch.PartHistories.Single().AreaId = 4; break;
@@ -1605,6 +1651,11 @@ public class OrderServiceTests
         {
             Assert.Empty(result.Details);
         }
+        else if (expectedCount == 2)
+        {
+            Assert.Equal(new[] { 55, 56 }, result.Details.Select(detail => detail.ProductPartId));
+            Assert.All(result.Details, detail => Assert.Equal(batch.StkNumber, Assert.Single(detail.StkList)));
+        }
         else
         {
             var detail = Assert.Single(result.Details);
@@ -1630,6 +1681,10 @@ public class OrderServiceTests
 
     [Theory]
     [InlineData("assigned-only", 1)]
+    [InlineData("assigned-recorded-position", 1)]
+    [InlineData("recorded-position", 1)]
+    [InlineData("recorded-wrong-jet", 0)]
+    [InlineData("recorded-wrong-product", 0)]
     [InlineData("assigned-and-current-registration", 1)]
     [InlineData("assigned-and-prior-registration", 1)]
     [InlineData("assigned-then-delivered", 1)]
@@ -1656,7 +1711,7 @@ public class OrderServiceTests
     [InlineData("duplicate-source-orders", 1)]
     [InlineData("conflicting-source-orders", 0)]
     [InlineData("ambiguous-source-routing", 0)]
-    [InlineData("ambiguous-target-routing", 0)]
+    [InlineData("ambiguous-target-routing", 1)]
     [InlineData("fed-only", 0)]
     [InlineData("fed-and-assigned", 1)]
     [InlineData("fed-no-acceptance", 0)]
@@ -1722,7 +1777,7 @@ public class OrderServiceTests
             Machine = new Machine { Id = 4, Name = "Machine 4" }
         };
         if (scenario is "assigned-only" or "assigned-and-current-registration" or
-            "assigned-and-prior-registration" or "assigned-then-delivered" or "fed-and-assigned")
+            "assigned-and-prior-registration" or "assigned-then-delivered" or "fed-and-assigned" or "assigned-recorded-position")
         {
             orderPart.OrderPartStks.Add(new OrderPartStk { PartBatchId = batch.Id, PartBatch = batch });
         }
@@ -1755,12 +1810,14 @@ public class OrderServiceTests
                     Id = 10, Code = "PRODUCT-10", Name = "Product 10",
                     ProductParts =
                     [
-                        new ProductPart { PartId = part.Id, JetNumber = 12, LineId = 3, MachineId = 4 }
+                        CreateSmtProductPart(part.Id)
                     ]
                 }
             },
             OrderParts = [orderPart]
         };
+        if (scenario == "assigned-recorded-position")
+            order.OrderLotProduct!.Product.ProductParts.Add(CreateSmtProductPart(part.Id, 56, 13));
         Order? otherFeedingOrder = null;
         if (scenario.StartsWith("fed-", StringComparison.Ordinal))
         {
@@ -1785,7 +1842,7 @@ public class OrderServiceTests
             });
         }
         var sourcePart = new OrderParts { PartId = part.Id, LineId = 3, MachineId = 4 };
-        var sourceBom = new ProductPart { PartId = part.Id, JetNumber = 12, LineId = 3, MachineId = 4 };
+        var sourceBom = CreateSmtProductPart(part.Id);
         var sourceOrder = new Order
         {
             Id = 2,
@@ -1811,8 +1868,7 @@ public class OrderServiceTests
                     new ProductPart { PartId = part.Id, JetNumber = 13, LineId = 3, MachineId = 4 });
                 break;
             case "ambiguous-target-routing":
-                order.OrderLotProduct!.Product.ProductParts.Add(
-                    new ProductPart { PartId = part.Id, JetNumber = 13, LineId = 3, MachineId = 4 });
+                order.OrderLotProduct!.Product.ProductParts.Add(CreateSmtProductPart(part.Id, 56, 13));
                 break;
         }
         var allOrders = new List<Order> { order };
@@ -1856,10 +1912,19 @@ public class OrderServiceTests
         if (scenario != "assigned-only" &&
             (!scenario.StartsWith("fed-", StringComparison.Ordinal) || scenario == "fed-mixed-reuse"))
         {
+            var recordedPosition = scenario.StartsWith("recorded-", StringComparison.Ordinal) || scenario == "assigned-recorded-position"
+                ? CreateSmtProductPart(part.Id, scenario == "assigned-recorded-position" ? 55 : 80,
+                    scenario == "recorded-wrong-jet" ? 99 : 12) : null;
+            if (recordedPosition != null && scenario == "recorded-wrong-product")
+                recordedPosition.ProductId = 20;
+            if (scenario.StartsWith("recorded-", StringComparison.Ordinal))
+                sourceOrder.OrderLotProduct.Product.ProductParts.Clear();
             dbContext.Smts.Add(new DomainEntites.Smt
             {
                 Id = 1,
-                LotId = scenario is "current-lot-only" or "assigned-and-current-registration" ? lot.Id : 2,
+                ProductPartId = recordedPosition?.Id,
+                ProductPart = recordedPosition,
+                LotId = scenario is "current-lot-only" or "assigned-and-current-registration" or "assigned-recorded-position" ? lot.Id : 2,
                 PartBatchId = batch.Id,
                 PartBatch = batch,
                 UserId = 42,

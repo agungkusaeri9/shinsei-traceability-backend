@@ -284,6 +284,197 @@ public class OrderLotServiceTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateService(repository).GetListProductAsync("MISSING"));
     }
 
+    [Fact]
+    public async Task GetProductsGroupedByCodeAsync_PreservesEveryProductAndItsMetadataInProductIdOrder()
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var first = CreateProduct(10, 100);
+        first.Product.Code = "MODEL-Z";
+        first.Product.Description = "First variant";
+        first.Product.CustomerId = 1;
+        first.Product.Customer = new Customer { Id = 1, Name = "Customer A" };
+        var second = CreateProduct(30, null);
+        second.Product.Code = "MODEL-Z";
+        second.Product.Description = "Second variant";
+        second.Product.CustomerId = 2;
+        second.Product.Customer = new Customer { Id = 2, Name = "Customer B" };
+        var differentCode = CreateProduct(20, 250);
+        differentCode.Product.Code = "MODEL-A";
+        var lot = CreateLot(1, "LOT-1", DateTime.UtcNow, OrderStatus.OrderDelivered);
+        lot.OrderLotProducts = [second, differentCode, first];
+        repository.Setup(repo => repo.GetByAsync(
+                It.Is<Expression<Func<OrderLot, bool>>>(filter => filter.Compile()(lot) &&
+                    !filter.Compile()(new OrderLot { LotNumber = "OTHER" })),
+                "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(lot);
+
+        var result = await CreateService(repository).GetProductsGroupedByCodeAsync("LOT-1");
+
+        Assert.Equal(new[] { "MODEL-Z", "MODEL-A" }, result.Select(group => group.Code));
+        Assert.All(result, group => Assert.Null(group.Customer));
+        Assert.Collection(result,
+            group =>
+            {
+                Assert.Equal(new[] { 10, 30 }, group.Products.Select(product => product.Id));
+                Assert.Equal(new[] { "Product 10", "Product 30" }, group.Products.Select(product => product.Name));
+                Assert.All(group.Products, product => Assert.Equal("MODEL-Z", product.Code));
+                Assert.Equal(new int?[] { 100, null }, group.Products.Select(product => product.Quantity));
+                Assert.Equal(new[] { "First variant", "Second variant" }, group.Products.Select(product => product.Description));
+                Assert.Equal(new int?[] { 1, 2 }, group.Products.Select(product => product.CustomerId));
+                Assert.Equal(new[] { "Customer A", "Customer B" }, group.Products.Select(product => product.CustomerName));
+            },
+            group =>
+            {
+                var product = Assert.Single(group.Products);
+                Assert.Equal(20, product.Id);
+                Assert.Equal(250, product.Quantity);
+            });
+        Assert.Equal(new[] { 30, 20, 10 }, lot.OrderLotProducts.Select(product => product.ProductId));
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(
+            result, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        var firstGroup = json.RootElement[0];
+        Assert.Equal(new[] { "code", "customer", "products" }, firstGroup.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(JsonValueKind.Null, firstGroup.GetProperty("customer").ValueKind);
+        Assert.Equal(30, firstGroup.GetProperty("products")[1].GetProperty("id").GetInt32());
+        Assert.Equal(JsonValueKind.Null, firstGroup.GetProperty("products")[1].GetProperty("quantity").ValueKind);
+        repository.Verify(repo => repo.GetByAsync(It.IsAny<Expression<Func<OrderLot, bool>>>(),
+            "OrderLotProducts.Product.Customer"), Times.Once);
+        repository.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(2, 2, 2)]
+    [InlineData(1, 2, null)]
+    [InlineData(1, null, null)]
+    [InlineData(null, 1, null)]
+    [InlineData(null, null, null)]
+    public async Task GetProductsGroupedByCodeAsync_ReturnsOnlyASharedNonNullCustomer(
+        int? firstCustomerId, int? secondCustomerId, int? expectedCustomerId)
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var first = CreateProduct(10, 100);
+        first.Product.Code = "MODEL-A";
+        first.Product.CustomerId = firstCustomerId;
+        first.Product.Customer = firstCustomerId.HasValue
+            ? new Customer { Id = firstCustomerId.Value, Name = $"Customer {firstCustomerId}" }
+            : null;
+        var second = CreateProduct(20, 250);
+        second.Product.Code = "MODEL-A";
+        second.Product.CustomerId = secondCustomerId;
+        second.Product.Customer = secondCustomerId.HasValue
+            ? new Customer { Id = secondCustomerId.Value, Name = $"Customer {secondCustomerId}" }
+            : null;
+        repository.Setup(repo => repo.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(), "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(new OrderLot { LotNumber = "LOT-1", OrderLotProducts = [second, first] });
+
+        var result = await CreateService(repository).GetProductsGroupedByCodeAsync("LOT-1");
+
+        var group = Assert.Single(result);
+        Assert.Equal("MODEL-A", group.Code);
+        if (expectedCustomerId.HasValue)
+        {
+            Assert.NotNull(group.Customer);
+            Assert.Equal(expectedCustomerId.Value, group.Customer.Id);
+            Assert.Equal($"Customer {expectedCustomerId}", group.Customer.Name);
+        }
+        else
+        {
+            Assert.Null(group.Customer);
+        }
+        Assert.Equal(new[] { 10, 20 }, group.Products.Select(product => product.Id));
+        Assert.Equal(new int?[] { 100, 250 }, group.Products.Select(product => product.Quantity));
+        Assert.Equal(new[] { firstCustomerId, secondCustomerId }, group.Products.Select(product => product.CustomerId));
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(
+            result, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        var customerJson = json.RootElement[0].GetProperty("customer");
+        if (expectedCustomerId.HasValue)
+        {
+            Assert.Equal(new[] { "id", "name" }, customerJson.EnumerateObject().Select(property => property.Name));
+            Assert.Equal(expectedCustomerId.Value, customerJson.GetProperty("id").GetInt32());
+            Assert.Equal($"Customer {expectedCustomerId}", customerJson.GetProperty("name").GetString());
+        }
+        else
+        {
+            Assert.Equal(JsonValueKind.Null, customerJson.ValueKind);
+        }
+        repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetProductsGroupedByCodeAsync_ReturnsCustomerForSingleProduct()
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var product = CreateProduct(10, 100);
+        product.Product.CustomerId = 1;
+        product.Product.Customer = new Customer { Id = 1, Name = "Customer A" };
+        repository.Setup(repo => repo.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(), "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(new OrderLot { LotNumber = "LOT-1", OrderLotProducts = [product] });
+
+        var result = await CreateService(repository).GetProductsGroupedByCodeAsync("LOT-1");
+
+        var group = Assert.Single(result);
+        Assert.NotNull(group.Customer);
+        Assert.Equal(1, group.Customer.Id);
+        Assert.Equal("Customer A", group.Customer.Name);
+        Assert.Equal(10, Assert.Single(group.Products).Id);
+        repository.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData("MODEL-A", 1)]
+    [InlineData("model-a", 2)]
+    [InlineData("MODEL-A ", 2)]
+    public async Task GetProductsGroupedByCodeAsync_UsesExactCaseSensitiveCodes(string secondCode, int expectedGroups)
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        var first = CreateProduct(10, 100);
+        first.Product.Code = "MODEL-A";
+        var second = CreateProduct(20, 200);
+        second.Product.Code = secondCode;
+        repository.Setup(repo => repo.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(), "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(new OrderLot { LotNumber = "LOT-1", OrderLotProducts = [first, second] });
+
+        var result = await CreateService(repository).GetProductsGroupedByCodeAsync("LOT-1");
+
+        Assert.Equal(expectedGroups, result.Count);
+        Assert.Equal(new[] { 10, 20 }, result.SelectMany(group => group.Products).Select(product => product.Id));
+        Assert.Equal(new int?[] { 100, 200 }, result.SelectMany(group => group.Products).Select(product => product.Quantity));
+        repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetProductsGroupedByCodeAsync_WhenLotHasNoProducts_ReturnsEmptyList()
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        repository.Setup(repo => repo.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(), "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync(new OrderLot { LotNumber = "LOT-1" });
+
+        var result = await CreateService(repository).GetProductsGroupedByCodeAsync("LOT-1");
+
+        Assert.Empty(result);
+        repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetProductsGroupedByCodeAsync_WhenLotDoesNotExist_ThrowsNotFound()
+    {
+        var repository = new Mock<IGenericRepository<OrderLot>>(MockBehavior.Strict);
+        repository.Setup(repo => repo.GetByAsync(
+                It.IsAny<Expression<Func<OrderLot, bool>>>(), "OrderLotProducts.Product.Customer"))
+            .ReturnsAsync((OrderLot?)null);
+
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            CreateService(repository).GetProductsGroupedByCodeAsync("MISSING"));
+
+        Assert.Equal("Order lot with number MISSING not found.", exception.Message);
+        repository.VerifyAll();
+    }
+
     [Theory]
     [InlineData(null, 100, 100, true)]
     [InlineData(100, 100, 100, false)]

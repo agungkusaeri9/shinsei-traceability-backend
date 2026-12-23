@@ -46,6 +46,53 @@ namespace ShinseiTraceabilitySystemApi.Tests.PartBatchTests
             );
         }
 
+        [Theory]
+        [InlineData(2, 3, 100, 200, 3, true)]
+        [InlineData(2, 3, 100, 200, 2, false)]
+        [InlineData(int.MaxValue, 1, 1, int.MaxValue, 2, true)]
+        public async Task GetAllPartBatchesByProductLotQuantity_SumsAllPositionsForEachPart(
+            int firstQuantity, int secondQuantity, int lotQuantity, int batchQuantity, int batchCount, bool enoughStock)
+        {
+            _mockProductRepo.Setup(repo => repo.GetByIdAsync(1))
+                .ReturnsAsync(new Product { Id = 1, Name = "Product", Code = "P" });
+            _mockProductPartRepo.Setup(repo => repo.GetAllAsync(
+                It.IsAny<Expression<Func<ProductPart, bool>>>(),
+                It.IsAny<Func<IQueryable<ProductPart>, IOrderedQueryable<ProductPart>>>(),
+                It.IsAny<string>(), It.IsAny<bool>())).ReturnsAsync([
+                    new ProductPart { Id = 55, ProductId = 1, PartId = 11, Quantity = firstQuantity, JetNumber = 10 },
+                    new ProductPart { Id = 56, ProductId = 1, PartId = 11, Quantity = secondQuantity, JetNumber = 20 }
+                ]);
+            var batches = Enumerable.Range(1, batchCount).Select(id => new PartBatch
+            {
+                Id = id, PartId = 11, StkNumber = $"STK-{id}", Quantity = batchQuantity, Status = "AVAILABLE",
+                PartHistories = [new PartHistory { Id = id, Action = PartBatchHistoryAction.StockIn,
+                    Area = new ShinseiTraceabilitySystemApi.Domain.Entites.Area { Name = "Warehouse" } }]
+            }).ToList();
+            _mockRepo.Setup(repo => repo.GetAllAsync(
+                It.IsAny<Expression<Func<PartBatch, bool>>>(),
+                It.IsAny<Func<IQueryable<PartBatch>, IOrderedQueryable<PartBatch>>>(),
+                It.IsAny<string>(), It.IsAny<bool>())).ReturnsAsync(batches);
+            _mockPartRepo.Setup(repo => repo.GetAllAsync(
+                It.IsAny<Expression<Func<Part, bool>>>(),
+                It.IsAny<Func<IQueryable<Part>, IOrderedQueryable<Part>>>(),
+                It.IsAny<string>(), It.IsAny<bool>())).ReturnsAsync([new Part { Id = 11, Name = "Part", Code = "PART" }]);
+
+            if (enoughStock)
+            {
+                var result = await _service.GetAllPartBatchesByProductLotQuantity(1, lotQuantity);
+                Assert.Equal(batchCount, result.Count);
+                Assert.Equal(batches.Select(batch => batch.Id), result.Select(batch => batch.Id));
+            }
+            else
+            {
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    _service.GetAllPartBatchesByProductLotQuantity(1, lotQuantity));
+                Assert.Contains("does not have enough quantity", exception.Message);
+            }
+            Assert.All(batches, batch => Assert.Equal("AVAILABLE", batch.Status));
+            _mockRepo.Verify(repo => repo.UpdateAsync(It.IsAny<PartBatch>()), Times.Never);
+        }
+
         [Fact]
         public async Task GetAvailableByPartIdAsync_ShouldReturnMappedDtos()
         {

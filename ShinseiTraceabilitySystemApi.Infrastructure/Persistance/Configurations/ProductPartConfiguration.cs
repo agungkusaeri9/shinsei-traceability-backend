@@ -8,6 +8,9 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
     {
         public void Configure(EntityTypeBuilder<ProductPart> builder)
         {
+            builder.HasIndex(pp => new { pp.ProductId, pp.PartId, pp.JetNumber, pp.LineId, pp.MachineId })
+                .IsUnique();
+
             // Relationship: ProductPart -> Product
             builder
                 .HasOne(pp => pp.Product)
@@ -29,14 +32,14 @@ namespace ShinseiTraceabilitySystemApi.Infrastructure.Persistance.Configurations
                 .HasOne(pp => pp.Line)
                 .WithMany()
                 .HasForeignKey(pp => pp.LineId)
-                .OnDelete(DeleteBehavior.SetNull);
+                .OnDelete(DeleteBehavior.Restrict);
 
             // Relationship: ProductPart -> Machine (Many-to-One)
             builder
                 .HasOne(pp => pp.Machine)
                 .WithMany()
                 .HasForeignKey(pp => pp.MachineId)
-                .OnDelete(DeleteBehavior.SetNull);
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

@@ -19,7 +19,7 @@ public class ProductServiceTests
         var sut = CreateSut(repository);
         var part = new ProductPart
         {
-            PartId = 9, Quantity = 20, JetNumber = 3, LineId = 4, MachineId = 5,
+            Id = 55, PartId = 9, Quantity = 20, JetNumber = 3, LineId = 4, MachineId = 5,
             Part = new Part { Id = 9, Name = "Part A", Code = "PA" }
         };
         var product = new Product
@@ -53,8 +53,29 @@ public class ProductServiceTests
         Assert.Equal(7, result.CustomerId);
         var resultPart = Assert.Single(result.Parts);
         Assert.Equal(9, resultPart.Id);
+        Assert.Equal(55, resultPart.ProductPartId);
         Assert.Equal(20, resultPart.Quantity);
         repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RejectsProductWithPositionsUsedBySmt()
+    {
+        var repository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var product = new Product
+        {
+            Id = 1, Name = "Product", Code = "P",
+            ProductParts = [new ProductPart { Smts = [new ShinseiTraceabilitySystemApi.Domain.Entites.Smt
+            {
+                UserId = 42, ProductSelect = string.Empty
+            }] }]
+        };
+        repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(product);
+        repository.Setup(r => r.ExistsAsync(It.IsAny<Expression<Func<Product, bool>>>()))
+            .ReturnsAsync((Expression<Func<Product, bool>> predicate) => predicate.Compile()(product));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateSut(repository).DeleteAsync(1));
+        repository.Verify(r => r.DeleteAsync(It.IsAny<Product>()), Times.Never);
     }
 
     [Fact]
