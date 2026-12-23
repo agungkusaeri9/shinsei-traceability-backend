@@ -100,6 +100,33 @@ public class OrderLotService : IOrderLotService
         return orderLot.OrderLotProducts.ToProductDtos();
     }
 
+    public async Task<List<OrderLotProductCodeGroupDto>> GetProductsGroupedByCodeAsync(string lotNumber)
+    {
+        var products = await GetListProductAsync(lotNumber);
+
+        return products
+            .GroupBy(product => product.Code, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var first = group.First();
+
+                return new OrderLotProductCodeGroupDto
+                {
+                    Code = group.Key,
+                    Customer = first.CustomerId.HasValue &&
+                        group.All(product => product.CustomerId == first.CustomerId)
+                            ? new OrderLotCustomerDto
+                            {
+                                Id = first.CustomerId.Value,
+                                Name = first.CustomerName
+                            }
+                            : null,
+                    Products = group.ToList()
+                };
+            })
+            .ToList();
+    }
+
     public async Task<List<PartHistoryGroupDto>> GetStkHistoryAsync(string lotNumber, int productId)
     {
         if (string.IsNullOrWhiteSpace(lotNumber))
